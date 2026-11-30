@@ -1468,6 +1468,79 @@ body.news-detail-mode .news-page-section {
   text-transform: uppercase;
 }
 
+.result-tournament[id],
+.result-section[id] {
+  scroll-margin-top: 110px;
+}
+
+.result-tournament-grouped .result-tournament-date {
+  align-content: start;
+  min-height: 0;
+}
+
+.result-highlights {
+  margin-top: 22px;
+  padding: 14px;
+  background: #f5f7fa;
+  border: 1px solid var(--line);
+}
+
+.result-highlights h4 {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+
+.result-highlights .result-places b {
+  padding: 1px 0;
+}
+
+.result-highlights small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.result-sections {
+  display: grid;
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.result-section {
+  min-width: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.result-section > summary {
+  display: list-item;
+  min-height: 44px;
+  padding: 11px 4px;
+  color: var(--navy);
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.result-section > summary:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+
+.result-section-body {
+  padding: 4px 4px 14px;
+}
+
+.result-section-body .result-legacy-text,
+.result-section-body .result-no-places,
+.result-section-body .result-participants {
+  margin-top: 0;
+  padding-top: 0;
+  border: 0;
+}
+
 .result-places {
   display: grid;
   margin: 0;

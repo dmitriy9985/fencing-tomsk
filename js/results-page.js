@@ -8,6 +8,7 @@
   const resetButton = document.getElementById("results-reset");
   const count = document.getElementById("results-count");
   let results = [];
+  let tournaments = [];
 
   if (!container || !filters || !yearSelect || !weaponSelect || !resetButton || !count) {
     return;
@@ -19,6 +20,7 @@
     weaponSelect.value = "";
     renderResults();
   });
+  window.addEventListener("hashchange", revealLinkedResult);
 
   loadResults().catch(showFallbackNotice);
 
@@ -47,7 +49,8 @@
         city,
         protocol_url,
         created_at,
-        event:competition_events(id,title,location),
+        event_id,
+        event:competition_events(id,title,location,category_label,start_date,end_date,date_precision),
         news:news(id,title),
         entries:competition_result_entries(
           id,
@@ -73,11 +76,36 @@
     }
 
     results = data.map(normalizeResult);
+    tournaments = groupTournaments(results);
     populateFilters();
     renderResults();
-    if (/^#result-\d+$/.test(location.hash)) {
-      document.getElementById(location.hash.slice(1))?.scrollIntoView();
+    revealLinkedResult();
+  }
+
+  function groupTournaments(items) {
+    const groups = new Map();
+    for (const item of items) {
+      const key = item.event_id == null ? `result-${item.id}` : `event-${item.event_id}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(item);
     }
+    return [...groups.values()];
+  }
+
+  function revealLinkedResult() {
+    if (!/^#result-\d+$/.test(location.hash)) return;
+    const id = location.hash.slice(1);
+    let target = document.getElementById(id);
+    if (!target && results.some((item) => `result-${item.id}` === id)) {
+      yearSelect.value = "";
+      weaponSelect.value = "";
+      renderResults();
+      target = document.getElementById(id);
+    }
+    if (!target) return;
+    const linkedSections = target.closest("article").querySelectorAll(`[data-result-section="${id}"]`);
+    linkedSections.forEach((section) => { section.open = true; });
+    target.scrollIntoView();
   }
 
   function normalizeResult(item) {
@@ -117,11 +145,13 @@
   function renderResults() {
     const selectedYear = yearSelect.value;
     const selectedWeapon = weaponSelect.value;
-    const filtered = results.filter((item) => {
+    const matchesFilters = (item) => {
       const matchesYear = !selectedYear || String(item.competition_date || "").startsWith(selectedYear);
       const matchesWeapon = !selectedWeapon || item.entries.some((entry) => entry.weapon === selectedWeapon);
       return matchesYear && matchesWeapon;
-    });
+    };
+    const filtered = tournaments.map((items) => ({ items, visible: items.filter(matchesFilters) }))
+      .filter(({ visible }) => visible.length > 0);
 
     resetButton.hidden = !selectedYear && !selectedWeapon;
     count.textContent = resultCountText(filtered.length);
@@ -137,70 +167,170 @@
     }
 
     const fragment = document.createDocumentFragment();
-    filtered.forEach((item) => fragment.append(createTournament(item, selectedWeapon)));
+    filtered.forEach(({ items, visible }) => {
+      const card = items.length > 1 || items[0].event
+        ? createGroupedTournament(items, visible, selectedWeapon)
+        : createTournament(visible[0], selectedWeapon);
+      fragment.append(card);
+    });
     container.replaceChildren(fragment);
   }
 
+  function createGroupedTournament(items, visible, selectedWeapon) {
+    const event = items.find((item) => item.event)?.event;
+    const dates = items.map((item) => item.competition_date).filter(Boolean).sort();
+    const start = event?.start_date || dates[0];
+    const end = event?.end_date || (event?.start_date ? start : dates.at(-1));
+    const title = event?.title || items[0].title;
+    const category = event?.category_label || items.find((item) => item.category)?.category;
+    const city = items.find((item) => item.city)?.city || event?.location;
+    const dateLabel = event?.date_precision === "exact"
+      ? formatDateRange(start, end)
+      : (items.length === 1 && items[0].date_label) || formatDateRange(start, end);
+    const { article, main } = createCard({ title, category, city, date: start, dateLabel });
+    article.classList.add("result-tournament-grouped");
+
+    const sections = document.createElement("div");
+    sections.className = "result-sections";
+    const highlights = [];
+    for (const item of visible) {
+      const entries = entriesForWeapon(item, selectedWeapon);
+      highlights.push(...entries.filter(isHighlight));
+      const groups = [...groupEntries(entries).values()];
+      const id = `result-${item.id}`;
+      groups.forEach((group, index) => {
+        sections.append(createResultSection(id, groupTitle(group[0]), createPlaces(group), index === 0));
+      });
+      const otherParticipants = getOtherParticipants(item);
+      if (!groups.length || otherParticipants.length > 0) {
+        const content = document.createElement("div");
+        if (!groups.length) appendUnstructuredResult(content, item, otherParticipants);
+        if (otherParticipants.length > 0) {
+          content.append(createOtherParticipants(otherParticipants, groups.length > 0));
+        }
+        sections.append(createResultSection(
+          id, groups.length ? "Другие участники Томской области" : item.title || "Подробности", content, !groups.length
+        ));
+      }
+    }
+    if (highlights.length > 0) {
+      const section = document.createElement("section");
+      section.className = "result-highlights";
+      const heading = document.createElement("h4");
+      heading.textContent = "Главные результаты";
+      highlights.sort((left, right) => numberValue(left.place) - numberValue(right.place));
+      section.append(heading, createPlaces(highlights, true));
+      main.append(section);
+    }
+    main.append(sections);
+    const actions = createTournamentActions(items, event);
+    if (actions.childElementCount > 0) main.append(actions);
+    return article;
+  }
+
+  function createResultSection(id, title, content, isFirst) {
+    const details = document.createElement("details");
+    details.className = "result-section";
+    details.dataset.resultSection = id;
+    if (isFirst) details.id = id;
+    const summary = document.createElement("summary");
+    summary.textContent = title;
+    const body = document.createElement("div");
+    body.className = "result-section-body";
+    body.append(content);
+    details.append(summary, body);
+    return details;
+  }
+
+  function isHighlight(entry) {
+    const place = numberValue(entry.place);
+    return place >= 1 && (place <= 3 || (entry.competition_format === "individual" && place <= 8));
+  }
+
   function createTournament(item, selectedWeapon) {
+    const { article, main } = createCard({
+      title: item.title,
+      category: item.category || categoryFromEntries(item.entries),
+      city: item.city,
+      date: item.competition_date,
+      dateLabel: item.date_label
+    });
+    article.id = `result-${item.id}`;
+    const visibleEntries = entriesForWeapon(item, selectedWeapon);
+    const otherParticipants = getOtherParticipants(item);
+    if (visibleEntries.length > 0) {
+      main.append(createGroups(visibleEntries));
+    } else {
+      appendUnstructuredResult(main, item, otherParticipants);
+    }
+    if (otherParticipants.length > 0) main.append(createOtherParticipants(otherParticipants, true));
+
+    const actions = createTournamentActions([item]);
+    if (actions.childElementCount > 0) main.append(actions);
+    return article;
+  }
+
+  function createCard({ title, category, city, date, dateLabel }) {
     const article = document.createElement("article");
     article.className = "result-tournament";
-    article.id = "result-" + item.id;
 
     const dateBlock = document.createElement("div");
     dateBlock.className = "result-tournament-date";
     const time = document.createElement("time");
-    time.dateTime = item.competition_date || "";
-    time.textContent = item.date_label || formatFullDate(item.competition_date);
+    time.dateTime = date || "";
+    time.textContent = dateLabel || formatFullDate(date);
     dateBlock.append(time);
 
     const main = document.createElement("div");
     main.className = "result-tournament-main";
     const eyebrow = document.createElement("p");
     eyebrow.className = "result-eyebrow";
-    eyebrow.textContent = item.category || categoryFromEntries(item.entries) || "Результаты соревнований";
-    const title = document.createElement("h3");
-    title.textContent = item.title || "Без названия";
-    main.append(eyebrow, title);
-
-    const metadata = createMetadata(item);
-    if (metadata.childElementCount > 0) {
+    eyebrow.textContent = category || "Результаты соревнований";
+    const heading = document.createElement("h3");
+    heading.textContent = title || "Без названия";
+    main.append(eyebrow, heading);
+    if (city) {
+      const metadata = document.createElement("div");
+      metadata.className = "result-metadata";
+      metadata.append(createMetaItem("Место", city));
       main.append(metadata);
     }
+    article.append(dateBlock, main);
+    return { article, main };
+  }
 
-    const visibleEntries = selectedWeapon
+  function entriesForWeapon(item, selectedWeapon) {
+    return selectedWeapon
       ? item.entries.filter((entry) => entry.weapon === selectedWeapon)
       : item.entries;
-    const otherParticipants = getOtherParticipants(item);
-    if (visibleEntries.length > 0) {
-      main.append(createGroups(visibleEntries));
-    } else if (item.result_text) {
+  }
+
+  function appendUnstructuredResult(container, item, otherParticipants) {
+    if (item.result_text) {
       const legacy = document.createElement("p");
       legacy.className = "result-legacy-text";
       legacy.textContent = item.result_text;
-      main.append(legacy);
+      container.append(legacy);
     } else if (otherParticipants.length === 0) {
       const noPlaces = document.createElement("p");
       noPlaces.className = "result-no-places";
       noPlaces.textContent = "Призовые места не указаны.";
-      main.append(noPlaces);
+      container.append(noPlaces);
     }
-    if (otherParticipants.length > 0) {
-      const section = document.createElement("section");
-      section.className = "result-group result-participants";
+  }
+
+  function createOtherParticipants(otherParticipants, showHeading) {
+    const section = document.createElement("section");
+    section.className = "result-group result-participants";
+    if (showHeading) {
       const heading = document.createElement("h4");
       heading.textContent = "Другие участники Томской области";
-      const names = document.createElement("p");
-      names.textContent = otherParticipants.join(", ");
-      section.append(heading, names);
-      main.append(section);
+      section.append(heading);
     }
-
-    const actions = createActions(item);
-    if (actions.childElementCount > 0) {
-      main.append(actions);
-    }
-    article.append(dateBlock, main);
-    return article;
+    const names = document.createElement("p");
+    names.textContent = otherParticipants.join(", ");
+    section.append(names);
+    return section;
   }
 
   function getOtherParticipants(item) {
@@ -221,19 +351,6 @@
     });
   }
 
-  function createMetadata(item) {
-    const metadata = document.createElement("div");
-    metadata.className = "result-metadata";
-    const city = item.city || (item.event && item.event.location) || "";
-    if (city) {
-      metadata.append(createMetaItem("Место", city));
-    }
-    if (item.event && item.event.title) {
-      metadata.append(createLink("/calendar/event/?id=" + encodeURIComponent(item.event.id), item.event.title, false));
-    }
-    return metadata;
-  }
-
   function createMetaItem(label, value) {
     const item = document.createElement("span");
     const labelElement = document.createElement("b");
@@ -245,6 +362,11 @@
   function createGroups(entries) {
     const wrapper = document.createElement("div");
     wrapper.className = "result-groups";
+    groupEntries(entries).forEach((group) => wrapper.append(createGroup(group)));
+    return wrapper;
+  }
+
+  function groupEntries(entries) {
     const groups = new Map();
     entries.forEach((entry) => {
       const key = [entry.weapon, entry.age_category, entry.competition_format].join("\u0000");
@@ -253,8 +375,7 @@
       }
       groups.get(key).push(entry);
     });
-    groups.forEach((groupEntries) => wrapper.append(createGroup(groupEntries)));
-    return wrapper;
+    return groups;
   }
 
   function createGroup(entries) {
@@ -266,7 +387,7 @@
     return section;
   }
 
-  function createPlaces(entries) {
+  function createPlaces(entries, summaryOnly = false) {
     const list = document.createElement("ol");
     list.className = "result-places";
     entries.forEach((entry) => {
@@ -281,7 +402,11 @@
       name.textContent = entry.participant_name || "Участник не указан";
       content.append(name);
       const members = cleanTeamMembers(entry.team_members);
-      if (entry.competition_format === "team" && members.length > 0) {
+      if (summaryOnly) {
+        const discipline = document.createElement("small");
+        discipline.textContent = groupTitle(entry);
+        content.append(discipline);
+      } else if (entry.competition_format === "team" && members.length > 0) {
         const details = document.createElement("details");
         details.className = "team-members";
         const summary = document.createElement("summary");
@@ -301,16 +426,38 @@
     return list;
   }
 
-  function createActions(item) {
+  function createTournamentActions(items, event) {
     const actions = document.createElement("div");
     actions.className = "result-actions";
-    if (isSafeHttpUrl(item.protocol_url)) {
-      actions.append(createLink(item.protocol_url, "Официальный протокол", true));
+    if (event?.id) {
+      actions.append(createLink(`/calendar/event/?id=${encodeURIComponent(event.id)}`, "Карточка соревнований", false));
     }
-    if (item.news && item.news.id) {
-      actions.append(createLink(`/news/?id=${encodeURIComponent(item.news.id)}`, "Новость о соревновании", false));
+    const news = new Map();
+    const protocols = new Map();
+    for (const item of items) {
+      if (item.news?.id) news.set(item.news.id, item.news);
+      if (isSafeHttpUrl(item.protocol_url)) {
+        const url = new URL(item.protocol_url).href;
+        if (!protocols.has(url)) protocols.set(url, []);
+        protocols.get(url).push(item);
+      }
+    }
+    for (const article of news.values()) {
+      const label = news.size > 1 && article.title ? article.title : "Новость о соревновании";
+      actions.append(createLink(`/news/?id=${encodeURIComponent(article.id)}`, label, false));
+    }
+    for (const [url, sources] of protocols) {
+      const label = protocols.size === 1 ? "Официальный протокол" : `Протокол · ${protocolTitle(sources)}`;
+      actions.append(createLink(url, label, true));
     }
     return actions;
+  }
+
+  function protocolTitle(sources) {
+    return [...new Set(sources.flatMap((item) => {
+      const titles = item.entries.map(groupTitle);
+      return titles.length ? titles : [item.title || formatFullDate(item.competition_date)];
+    }))].join(" / ");
   }
 
   function createLink(href, label, external) {
@@ -359,6 +506,16 @@
       year: "numeric",
       timeZone: "UTC"
     }).format(date);
+  }
+
+  function formatDateRange(start, end) {
+    if (!start || !end || start === end) return formatFullDate(start || end);
+    const from = new Date(`${start}T00:00:00Z`);
+    const to = new Date(`${end}T00:00:00Z`);
+    if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from > to) return formatFullDate(start);
+    return new Intl.DateTimeFormat("ru-RU", {
+      day: "numeric", month: "long", year: "numeric", timeZone: "UTC"
+    }).formatRange(from, to);
   }
 
   function cleanTeamMembers(value) {

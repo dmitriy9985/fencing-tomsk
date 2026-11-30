@@ -103,8 +103,10 @@
       target = document.getElementById(id);
     }
     if (!target) return;
-    const linkedSections = target.closest("article").querySelectorAll(`[data-result-section="${id}"]`);
-    linkedSections.forEach((section) => { section.open = true; });
+    if (target.matches("details")) {
+      const linkedSections = target.closest("article").querySelectorAll(`[data-result-section="${id}"]`);
+      linkedSections.forEach((section) => { section.open = true; });
+    }
     target.scrollIntoView();
   }
 
@@ -167,28 +169,26 @@
     }
 
     const fragment = document.createDocumentFragment();
-    filtered.forEach(({ items, visible }) => {
-      const card = items.length > 1 || items[0].event
-        ? createGroupedTournament(items, visible, selectedWeapon)
-        : createTournament(visible[0], selectedWeapon);
-      fragment.append(card);
-    });
+    filtered.forEach(({ items, visible }) => fragment.append(createTournament(items, visible, selectedWeapon)));
     container.replaceChildren(fragment);
   }
 
-  function createGroupedTournament(items, visible, selectedWeapon) {
+  function createTournament(items, visible, selectedWeapon) {
+    const standalone = items.length === 1;
     const event = items.find((item) => item.event)?.event;
     const dates = items.map((item) => item.competition_date).filter(Boolean).sort();
     const start = event?.start_date || dates[0];
     const end = event?.end_date || (event?.start_date ? start : dates.at(-1));
-    const title = event?.title || items[0].title;
-    const category = event?.category_label || items.find((item) => item.category)?.category;
+    const title = (standalone && items[0].title) || event?.title || items[0].title;
+    const category = event?.category_label || items.find((item) => item.category)?.category
+      || categoryFromEntries(items[0].entries);
     const city = items.find((item) => item.city)?.city || event?.location;
     const dateLabel = event?.date_precision === "exact"
       ? formatDateRange(start, end)
-      : (items.length === 1 && items[0].date_label) || formatDateRange(start, end);
+      : (standalone && items[0].date_label) || formatDateRange(start, end);
     const { article, main } = createCard({ title, category, city, date: start, dateLabel });
     article.classList.add("result-tournament-grouped");
+    if (standalone) article.id = `result-${items[0].id}`;
 
     const sections = document.createElement("div");
     sections.className = "result-sections";
@@ -199,7 +199,7 @@
       const groups = [...groupEntries(entries).values()];
       const id = `result-${item.id}`;
       groups.forEach((group, index) => {
-        sections.append(createResultSection(id, groupTitle(group[0]), createPlaces(group), index === 0));
+        sections.append(createResultSection(id, groupTitle(group[0]), createPlaces(group), !standalone && index === 0));
       });
       const otherParticipants = getOtherParticipants(item);
       if (!groups.length || otherParticipants.length > 0) {
@@ -209,7 +209,7 @@
           content.append(createOtherParticipants(otherParticipants, groups.length > 0));
         }
         sections.append(createResultSection(
-          id, groups.length ? "Другие участники Томской области" : item.title || "Подробности", content, !groups.length
+          id, groups.length ? "Другие участники Томской области" : "Подробности", content, !standalone && !groups.length
         ));
       }
     }
@@ -245,29 +245,6 @@
   function isHighlight(entry) {
     const place = numberValue(entry.place);
     return place >= 1 && (place <= 3 || (entry.competition_format === "individual" && place <= 8));
-  }
-
-  function createTournament(item, selectedWeapon) {
-    const { article, main } = createCard({
-      title: item.title,
-      category: item.category || categoryFromEntries(item.entries),
-      city: item.city,
-      date: item.competition_date,
-      dateLabel: item.date_label
-    });
-    article.id = `result-${item.id}`;
-    const visibleEntries = entriesForWeapon(item, selectedWeapon);
-    const otherParticipants = getOtherParticipants(item);
-    if (visibleEntries.length > 0) {
-      main.append(createGroups(visibleEntries));
-    } else {
-      appendUnstructuredResult(main, item, otherParticipants);
-    }
-    if (otherParticipants.length > 0) main.append(createOtherParticipants(otherParticipants, true));
-
-    const actions = createTournamentActions([item]);
-    if (actions.childElementCount > 0) main.append(actions);
-    return article;
   }
 
   function createCard({ title, category, city, date, dateLabel }) {
@@ -359,13 +336,6 @@
     return item;
   }
 
-  function createGroups(entries) {
-    const wrapper = document.createElement("div");
-    wrapper.className = "result-groups";
-    groupEntries(entries).forEach((group) => wrapper.append(createGroup(group)));
-    return wrapper;
-  }
-
   function groupEntries(entries) {
     const groups = new Map();
     entries.forEach((entry) => {
@@ -376,15 +346,6 @@
       groups.get(key).push(entry);
     });
     return groups;
-  }
-
-  function createGroup(entries) {
-    const section = document.createElement("section");
-    section.className = "result-group";
-    const heading = document.createElement("h4");
-    heading.textContent = groupTitle(entries[0]);
-    section.append(heading, createPlaces(entries));
-    return section;
   }
 
   function createPlaces(entries, summaryOnly = false) {
@@ -447,7 +408,11 @@
       actions.append(createLink(`/news/?id=${encodeURIComponent(article.id)}`, label, false));
     }
     for (const [url, sources] of protocols) {
-      const label = protocols.size === 1 ? "Официальный протокол" : `Протокол · ${protocolTitle(sources)}`;
+      const source = new URL(url);
+      const isFfrCatalog = ["www.rusfencing.ru", "rusfencing.ru"].includes(source.hostname)
+        && source.pathname === "/result.php";
+      const label = isFfrCatalog ? "Протоколы в каталоге ФФР"
+        : protocols.size === 1 ? "Официальный протокол" : `Протокол · ${protocolTitle(sources)}`;
       actions.append(createLink(url, label, true));
     }
     return actions;
@@ -562,6 +527,6 @@
   }
 
   function showFallbackNotice() {
-    count.textContent = "Показаны сохранённые данные. Обновление из базы временно недоступно.";
+    count.textContent = "Показана сохранённая подборка. Полный архив временно недоступен.";
   }
 })();

@@ -7,6 +7,7 @@
   const weaponSelect = document.getElementById("results-weapon");
   const resetButton = document.getElementById("results-reset");
   const count = document.getElementById("results-count");
+  const textOrder = new Intl.Collator("ru", { numeric: true });
   let results = [];
   let tournaments = [];
 
@@ -53,15 +54,12 @@
         event:competition_events(id,title,location,category_label,start_date,end_date,date_precision),
         news:news(id,title),
         entries:competition_result_entries(
-          id,
           place,
           participant_name,
           weapon,
           age_category,
           competition_format,
-          team_members,
-          sort_order,
-          created_at
+          team_members
         )
       `)
       .eq("published", true)
@@ -112,11 +110,7 @@
 
   function normalizeResult(item) {
     const entries = Array.isArray(item.entries) ? [...item.entries] : [];
-    entries.sort((left, right) => (
-      numberValue(left.sort_order) - numberValue(right.sort_order)
-      || numberValue(left.place) - numberValue(right.place)
-      || String(left.participant_name || "").localeCompare(String(right.participant_name || ""), "ru")
-    ));
+    entries.sort(comparePlaces);
     return { ...item, entries };
   }
 
@@ -193,32 +187,40 @@
     const sections = document.createElement("div");
     sections.className = "result-sections";
     const highlights = [];
+    const resultGroups = [];
+    const additionalSections = [];
     for (const item of visible) {
       const entries = entriesForWeapon(item, selectedWeapon);
       highlights.push(...entries.filter(isHighlight));
-      const groups = [...groupEntries(entries).values()];
+      const groups = groupEntries(entries);
       const id = `result-${item.id}`;
-      groups.forEach((group, index) => {
-        sections.append(createResultSection(id, groupTitle(group[0]), createPlaces(group), !standalone && index === 0));
-      });
+      for (const group of groups.values()) resultGroups.push({ id, entries: group });
+
       const otherParticipants = getOtherParticipants(item);
-      if (!groups.length || otherParticipants.length > 0) {
+      if (!groups.size || otherParticipants.length > 0) {
         const content = document.createElement("div");
-        if (!groups.length) appendUnstructuredResult(content, item, otherParticipants);
+        if (!groups.size) appendUnstructuredResult(content, item, otherParticipants);
         if (otherParticipants.length > 0) {
-          content.append(createOtherParticipants(otherParticipants, groups.length > 0));
+          content.append(createOtherParticipants(otherParticipants, groups.size > 0));
         }
-        sections.append(createResultSection(
-          id, groups.length ? "Другие участники Томской области" : "Подробности", content, !standalone && !groups.length
-        ));
+        const title = groups.size ? "Другие участники Томской области" : "Подробности";
+        additionalSections.push({ id, title, content });
       }
+    }
+    const anchors = new Set();
+    for (const { id, entries } of resultGroups.sort(compareResultGroups)) {
+      sections.append(createResultSection(id, groupTitle(entries[0]), createPlaces(entries), !standalone && !anchors.has(id)));
+      anchors.add(id);
+    }
+    for (const { id, title, content } of additionalSections) {
+      sections.append(createResultSection(id, title, content, !standalone && !anchors.has(id)));
     }
     if (highlights.length > 0) {
       const section = document.createElement("section");
       section.className = "result-highlights";
       const heading = document.createElement("h4");
       heading.textContent = "Главные результаты";
-      highlights.sort((left, right) => numberValue(left.place) - numberValue(right.place));
+      highlights.sort((left, right) => comparePlaces(left, right) || compareCategories(left, right));
       section.append(heading, createPlaces(highlights, true));
       main.append(section);
     }
@@ -348,6 +350,54 @@
     return groups;
   }
 
+  function compareText(left, right) {
+    const byLocale = textOrder.compare(left, right);
+    if (byLocale || left === right) return byLocale;
+    return left < right ? -1 : 1;
+  }
+
+  function comparePlaces(left, right) {
+    return numberValue(left.place) - numberValue(right.place)
+      || compareText(left.participant_name || "", right.participant_name || "")
+      || compareText(cleanTeamMembers(left.team_members).join(", "), cleanTeamMembers(right.team_members).join(", "));
+  }
+
+  function categoryOrder(category) {
+    const words = category.toLocaleLowerCase("ru").match(/[а-яёa-z]+/g) || [];
+    const female = words.some((word) => /^(жен|дев|юниорк|юниорок|кадетк|кадеток|ветеранк|ж$)/.test(word));
+    const male = words.some((word) => /^(муж|юнош|юниор(?!к|ок)|мальчик|м$)/.test(word));
+    if ((male && female) || words.some((word) => /^(смешан|микст|mixed$)/.test(word))) return 3;
+    if (male) return 0;
+    return female ? 1 : 2;
+  }
+
+  function ageOrder(category) {
+    const ages = Array.from(category.matchAll(/(?:^|[^\d])(\d{1,2})(?!\d)/g), (match) => Number(match[1]));
+    return ages.length ? Math.max(...ages) : 100;
+  }
+
+  function compareCategories(left, right) {
+    const leftAge = left.age_category || "";
+    const rightAge = right.age_category || "";
+    return Number(left.competition_format === "team") - Number(right.competition_format === "team")
+      || categoryOrder(leftAge) - categoryOrder(rightAge)
+      || compareText(left.weapon || "", right.weapon || "")
+      || ageOrder(leftAge) - ageOrder(rightAge)
+      || compareText(leftAge, rightAge);
+  }
+
+  function compareResultGroups(left, right) {
+    const category = compareCategories(left.entries[0], right.entries[0]);
+    if (category) return category;
+    // Identically labelled sections can belong to separate records with their own links.
+    const commonLength = Math.min(left.entries.length, right.entries.length);
+    for (let index = 0; index < commonLength; index += 1) {
+      const place = comparePlaces(left.entries[index], right.entries[index]);
+      if (place) return place;
+    }
+    return left.entries.length - right.entries.length;
+  }
+
   function createPlaces(entries, summaryOnly = false) {
     const list = document.createElement("ol");
     list.className = "result-places";
@@ -362,12 +412,23 @@
       const name = document.createElement("b");
       name.textContent = entry.participant_name || "Участник не указан";
       content.append(name);
-      const members = cleanTeamMembers(entry.team_members);
+      const members = entry.competition_format === "team" ? cleanTeamMembers(entry.team_members) : [];
       if (summaryOnly) {
         const discipline = document.createElement("small");
         discipline.textContent = groupTitle(entry);
         content.append(discipline);
-      } else if (entry.competition_format === "team" && members.length > 0) {
+        if (members.length > 0) {
+          const roster = document.createElement("small");
+          roster.className = "result-highlight-members";
+          members.forEach((member, index) => {
+            const fullName = document.createElement("span");
+            fullName.textContent = index === members.length - 1 ? member : `${member},`;
+            if (index > 0) roster.append(" ");
+            roster.append(fullName);
+          });
+          content.append(roster);
+        }
+      } else if (members.length > 0) {
         const details = document.createElement("details");
         details.className = "team-members";
         const summary = document.createElement("summary");
@@ -450,7 +511,11 @@
   }
 
   function groupTitle(entry) {
-    return [entry.weapon, entry.age_category, formatLabel(entry.competition_format)].filter(Boolean).join(" · ") || "Результат";
+    return [
+      entry.weapon || "Оружие не указано",
+      entry.age_category || "Возрастная категория не указана",
+      formatLabel(entry.competition_format)
+    ].join(" · ");
   }
 
   function formatLabel(value) {

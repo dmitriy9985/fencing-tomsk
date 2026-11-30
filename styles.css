@@ -1501,6 +1501,16 @@ body.news-detail-mode .news-page-section {
   line-height: 1.4;
 }
 
+.result-highlights .result-highlight-members {
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.result-highlight-members > span {
+  display: inline-block;
+  max-width: 100%;
+}
+
 .result-sections {
   display: grid;
   margin-top: 18px;

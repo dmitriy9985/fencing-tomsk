@@ -17,6 +17,7 @@ insert into auth.users values ('00000000-0000-4000-8000-000000000001');
 \ir ../../supabase/calendar-flexible-dates.sql
 \ir ../../supabase/calendar-event-details.sql
 \ir ../../supabase/calendar-participants.sql
+\ir ../../supabase/gallery-event-link.sql
 
 insert into admin_users(user_id) values ('00000000-0000-4000-8000-000000000001');
 insert into competition_events (id,title,start_date,published,location,category_label,description) values

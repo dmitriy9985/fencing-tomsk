@@ -4232,30 +4232,88 @@ html.calendar-dialog-open {
   }
 }
 
-.gallery-album {
+body[data-page="gallery"] .gallery-album-list,
+body[data-page="gallery"] .gallery-album-detail {
   scroll-margin-top: 88px;
 }
 
-.gallery-album-summary {
-  cursor: pointer;
+.gallery-album-list:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 380px));
+  gap: 16px;
 }
 
-.gallery-album-summary h2 {
-  display: inline;
-}
-
-.gallery-album-cover {
+.gallery-album-card {
   display: block;
-  width: min(100%, 380px);
-  height: auto;
-  max-height: 245px;
-  object-fit: contain;
-  object-position: left center;
-  border-radius: 10px;
-  margin-bottom: 10px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--navy-2);
+  color: inherit;
+  text-decoration: none;
 }
 
-.gallery-album details > .start-link {
-  display: inline-block;
-  margin-bottom: 14px;
+.gallery-album-card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+}
+
+.gallery-album-card .gallery-album-heading {
+  margin: 0;
+  padding: 14px;
+}
+
+.gallery-detail-open .page-hero {
+  display: none;
+}
+
+.gallery-album-detail .gallery-album-heading,
+.gallery-album-card .gallery-album-heading {
+  display: block;
+}
+
+.gallery-album-heading h2 + p {
+  margin-top: 5px;
+}
+
+.gallery-album + .gallery-album-detail {
+  margin-top: 0;
+}
+
+.gallery-album-detail .start-link {
+  color: #fff;
+}
+
+.gallery-album-detail .gallery-album-heading {
+  margin: 10px 0 16px;
+  padding: 0;
+  background: none;
+}
+
+.gallery-album-detail .gallery-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  align-items: start;
+  gap: 10px;
+}
+
+.gallery-album-detail .gallery-photo,
+.gallery-album-detail .gallery-photo-frame {
+  border: 0;
+  background: none;
+}
+
+.gallery-album-detail .gallery-photo-frame {
+  aspect-ratio: auto;
+  overflow: hidden;
+  border-radius: 9px;
+}
+
+.gallery-album-detail .gallery-photo-frame img {
+  display: block;
+  height: auto;
+}
+
+.gallery-album-detail figcaption {
+  display: none;
 }

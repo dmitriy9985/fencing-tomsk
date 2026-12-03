@@ -3,6 +3,24 @@
 
   const albums = document.getElementById("gallery-albums");
   const viewer = document.getElementById("gallery-viewer");
+  function showAlbumRoute() {
+    const list = albums.querySelector(".gallery-album-list");
+    if (!list) return;
+    const id = location.hash.slice(1);
+    let active;
+    albums.querySelectorAll(".gallery-album-detail").forEach((album) => {
+      album.hidden = album.id !== id;
+      if (!album.hidden) active = album;
+    });
+    list.hidden = Boolean(active);
+    document.body.classList.toggle("gallery-detail-open", Boolean(active));
+    if (location.hash) (active || list).scrollIntoView({ block: "start" });
+  }
+
+  window.addEventListener("hashchange", showAlbumRoute);
+  albums.addEventListener("gallery:ready", showAlbumRoute);
+  showAlbumRoute();
+
   if (typeof viewer.showModal !== "function") return;
 
   const image = document.getElementById("gallery-viewer-image");

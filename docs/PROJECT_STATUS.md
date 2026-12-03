@@ -2,6 +2,11 @@
 
 Обновлено 4 декабря 2026 года по Томску.
 
+## QR-код и ресурсы GitHub Pages
+
+- Сборщик пропускал `support/payment-qr.png` и `training/training.css`. Оба файла добавлены точечно, содержимое совпадает с исходниками. В сборку добавлена проверка наличия обязательных ресурсов и ссылок HTML/CSS на локальные файлы. Шесть тестов и сборка из опубликованного API прошли.
+- GitHub Actions включён, `public-pages.yml` активен на ветке по умолчанию `main`. GitHub API показывает 0 запусков `schedule`. Сбой происходит до запуска заданий. Точная причина отсутствия событий в данных GitHub не указана; cron и настройки не менялись.
+
 ## Календарь и фотоальбомы
 
 - Выпуск завершён. [PR №58](https://github.com/dmitriy9985/fencing-tomsk/pull/58) · [GitHub Pages](https://github.com/dmitriy9985/fencing-tomsk/actions/runs/47187818294). Код подготовлен в `work/competition-album-links`, коммит main `b3ef251`. Применена совместимая миграция `supabase/gallery-event-link.sql`. RLS остался включённым, политики сохранены.

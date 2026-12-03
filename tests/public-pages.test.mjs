@@ -121,6 +121,14 @@ test("generated detail pages link only published materials and one result per to
   assert.doesNotMatch(await readFile(join(output, "calendar/event/11/index.html"), "utf8"), /href="\/news\/15\//);
 });
 
+test("build publishes reviewed local resources byte for byte", async (t) => {
+  const output = join(await tempDirectory(t), "site");
+  await buildPublicPages(output, fixture());
+  for (const path of ["support/payment-qr.png", "training/training.css"]) {
+    assert.deepEqual(await readFile(join(output, path)), await readFile(new URL("../" + path, import.meta.url)));
+  }
+});
+
 test("API failure or unexpected draft refuses to produce a deployable artifact", async (t) => {
   const dir = await tempDirectory(t);
   const target = join(dir, "site");

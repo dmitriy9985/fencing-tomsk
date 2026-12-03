@@ -47,6 +47,13 @@ function decodePublicImagePath(url, sourceFiles) {
   }
 }
 
+function publicDocument(value) {
+  const url = absoluteHttps(value);
+  if (!url || /^\/storage\/v1\/object\/(sign|authenticated)\//i.test(url.pathname)
+      || [...url.searchParams.keys()].some(key => /token|signature|password|secret|^key$|credential/i.test(key))) return null;
+  return url;
+}
+
 function getDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value || "")) return null;
   const date = new Date(value + "T00:00:00Z");
@@ -96,6 +103,7 @@ function detailPage(template, { item, kind, description, image, content }) {
   const bodyAttributes = kind === "news" ? 'class="news-detail-mode" data-page="news"' : 'data-page="calendar"';
   page = replaceRequired(page, /<body[^>]*>/, `<body data-publication-id="${item.id}" ${bodyAttributes}>`);
   if (kind === "news") {
+    page = replaceRequired(page, /<section class="page-hero">[^]*?<\/section>/, "");
     page = replaceRequired(page, /<div class="news-page-list" id="news-list"[^>]*>[\s\S]*?<!-- PUBLIC_NEWS_END -->\s*<\/div>/, '<div id="news-list" hidden></div>');
     return replaceRequired(page, /<div class="news-detail-view" id="news-detail"[^>]*><\/div>/,
       `<div class="news-detail-view" id="news-detail" aria-live="polite">${content}</div>`);
@@ -135,7 +143,7 @@ function eventContent(item) {
   ].filter(([, value]) => value).map(([label, value]) => `<dt>${label}</dt><dd>${escape(value)}</dd>`).join("");
   const link = (label, url) => `<a class="result-action" href="${escape(url)}">${escape(label)}</a>`;
   const documents = [["Положение о соревновании", item.regulation_url], [item.document_title, item.document_url]]
-    .map(([label, url]) => [label, absoluteHttps(url)]).filter(([label, url]) => label && url).map(([label, url]) => link(label, url.href)).join("");
+    .map(([label, url]) => [label, publicDocument(url)]).filter(([label, url]) => label && url).map(([label, url]) => link(label, url.href)).join("");
   let calendars = "";
   try {
     if (calendarFile(item)) {

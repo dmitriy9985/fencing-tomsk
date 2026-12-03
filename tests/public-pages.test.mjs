@@ -39,6 +39,7 @@ function checkMarkup(html, path, title, content) {
   assert.ok(html.includes(`property="og:url" content="${origin + path}"`));
   assert.ok(html.includes(`property="og:title" content="${title}"`));
   assert.ok(html.includes(`<h1>${title}</h1>`));
+  assert.equal((html.match(/<h1>/g) || []).length, 1);
   assert.ok(html.includes(content));
 }
 
@@ -48,8 +49,9 @@ test("separate public HTML, metadata, sitemap, and fingerprint on successive bui
   const published = news(1, { title: 'Шпага <script> & "Томск"', image_url: photo });
   const hidden = news(2, { published: false, content: "PRIVATE_NEWS_SENTINEL" });
   const current = fixture({ newsRows: [published, hidden, news(9)], eventRows: [
-    event(8, { results: [{ published: true, news_id: 1 }] }),
-    event(10, { results: [{ published: false, news_id: 1 }, { published: true, news_id: 2 }] }),
+    event(8, { results: [{ published: true, news_id: 1 }], regulation_url: "https://example.org/rules?id=8" }),
+    event(10, { results: [{ published: false, news_id: 1 }, { published: true, news_id: 2 }],
+      regulation_url: "https://example.org/file?token=PRIVATE_LINK_SENTINEL" }),
     event(11, { published: false, description: "PRIVATE_EVENT_SENTINEL" })
   ], pageSize: 1 });
   const result = await buildPublicPages(initial, current);
@@ -62,6 +64,8 @@ test("separate public HTML, metadata, sitemap, and fingerprint on successive bui
   checkMarkup(ninth, "/news/9/", "Новость 9", "Полный текст новости 9");
   checkMarkup(eighth, "/calendar/event/8/", "Соревнование 8", "Большой зал предоставлен до 14:00.");
   checkMarkup(tenth, "/calendar/event/10/", "Соревнование 10", "10:00 по Томску");
+  assert.match(eighth, /https:\/\/example\.org\/rules\?id=8/);
+  assert.doesNotMatch(tenth, /PRIVATE_LINK_SENTINEL/);
   for (const html of [first, eighth]) assert.ok(html.includes(`property="og:image" content="${origin + photo}"`));
   for (const html of [ninth, tenth]) assert.doesNotMatch(html, /property="og:image"/);
   assert.doesNotMatch(first, /<script> &/);

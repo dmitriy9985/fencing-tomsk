@@ -4292,15 +4292,20 @@ body[data-page="gallery"] .gallery-album-detail {
 }
 
 .gallery-album-detail .gallery-grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
-  align-items: start;
-  gap: 10px;
+  display: block;
+  columns: 4;
+  column-gap: 12px;
 }
 
 .gallery-album-detail .gallery-photo,
 .gallery-album-detail .gallery-photo-frame {
   border: 0;
   background: none;
+}
+
+.gallery-album-detail .gallery-photo {
+  break-inside: avoid;
+  margin-bottom: 12px;
 }
 
 .gallery-album-detail .gallery-photo-frame {
@@ -4316,4 +4321,16 @@ body[data-page="gallery"] .gallery-album-detail {
 
 .gallery-album-detail figcaption {
   display: none;
+}
+
+@media (max-width: 1050px) {
+  .gallery-album-detail .gallery-grid { columns: 3; }
+}
+
+@media (max-width: 680px) {
+  .gallery-album-detail .gallery-grid { columns: 2; }
+}
+
+@media (max-width: 320px) {
+  .gallery-album-detail .gallery-grid { column-gap: 8px; }
 }

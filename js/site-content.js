@@ -761,7 +761,7 @@
     }
 
     const caption = document.createElement("figcaption");
-    caption.textContent = photo.caption || photo.alt_text || albumTitle || "";
+    caption.textContent = photo.caption || "";
     frame.append(image);
     figure.append(frame, caption);
     return figure;

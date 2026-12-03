@@ -13,6 +13,8 @@ const federation = "Федерация фехтования Томской об�
 const pageSize = 200;
 const assetExtensions = new Set([".html", ".css", ".js", ".mjs", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".ico", ".woff", ".woff2", ".avif", ".gif", ".pdf"]);
 const sourceFolders = new Set(["admin", "images", "js"]);
+// Resources outside the public asset directories are reviewed individually.
+const requiredAssets = new Set(["support/payment-qr.png", "training/training.css"]);
 const rootFiles = new Set(["CNAME", "styles.css", "robots.txt", "sitemap.xml", "index.html"]);
 const newsFields = "id,published,title,date,date_label,summary,content,image_url,photos:news_photos(id,image_url,caption,alt_text,sort_order)";
 const eventFields = "id,published,title,start_date,end_date,date_precision,date_month,date_year,location,category_label,description,start_time,meeting_time,time_zone,organizer_contact,regulation_url,document_title,document_url,participant_groups,weapon_label,updated_at,results:competition_results(id,news_id,published,competition_date)";
@@ -230,6 +232,27 @@ function publicKeyFromConfig(config) {
   throw new Error("Expected a public Supabase key");
 }
 
+async function checkLocalResources(stage, files) {
+  for (const path of requiredAssets) {
+    if (!files.has(path)) throw new Error(`Missing required public resource: ${path}`);
+  }
+  for (const file of files) {
+    if (![".html", ".css"].includes(extname(file))) continue;
+    const content = await readFile(join(stage, file), "utf8");
+    const refs = extname(file) === ".html"
+      ? [...content.matchAll(/\s(?:src|href)\s*=\s*(["'])([^"'<>]+)\1/gi)].map(match => match[2])
+      : [...content.matchAll(/url\(\s*["']?([^"'()]+?)["']?\s*\)/gi)].map(match => match[1]);
+    for (const value of refs) {
+      const url = new URL(value, origin + "/" + file);
+      if (url.origin !== origin) continue;
+      const path = decodeURIComponent(url.pathname.slice(1));
+      const ext = extname(path).toLowerCase();
+      if (!assetExtensions.has(ext) || ext === ".html") continue;
+      if (!files.has(path)) throw new Error(`Missing local resource: ${path} (referenced by ${file})`);
+    }
+  }
+}
+
 export async function buildPublicPages(output, request = fetch, sourceRoot = root) {
   const target = resolve(output);
   sourceRoot = resolve(sourceRoot);
@@ -241,7 +264,7 @@ export async function buildPublicPages(output, request = fetch, sourceRoot = roo
   if (!mainPaths.includes("/") || mainPaths.some(path => !/^\/(?:[a-z-]+\/)*$/.test(path))) throw new Error("Invalid base sitemap");
   const mainFiles = new Set([...mainPaths, "/calendar/event/", "/privacy/analytics-consent/"].map(path => path.slice(1) + "index.html"));
   const tracked = execFileSync("git", ["ls-files", "-z", "--cached"], { cwd: sourceRoot }).toString().split("\0").filter(Boolean);
-  const files = new Set(tracked.filter(file => rootFiles.has(file) || mainFiles.has(file)
+  const files = new Set(tracked.filter(file => rootFiles.has(file) || mainFiles.has(file) || requiredAssets.has(file)
     || /^(google[0-9a-f]+|yandex_[0-9a-f]+)\.html$/.test(file)
     || (sourceFolders.has(file.split("/")[0]) && assetExtensions.has(extname(file)))));
   const config = await readFile(join(sourceRoot, "js/supabase-config.js"), "utf8");
@@ -318,6 +341,7 @@ export async function buildPublicPages(output, request = fetch, sourceRoot = roo
     const detailUrls = Object.entries(ids).flatMap(([kind, list]) => list.map(id => `  <url><loc>${origin + route(kind, id)}</loc></url>`));
     await write("sitemap.xml", replaceRequired(sitemap, /<\/urlset>/, [...detailUrls, "</urlset>"].join("\n")));
     await write(".nojekyll", "");
+    await checkLocalResources(stage, created);
     const digest = createHash("sha256");
     for (const file of [...created].sort()) {
       const hash = createHash("sha256").update(await readFile(join(stage, file))).digest("hex");

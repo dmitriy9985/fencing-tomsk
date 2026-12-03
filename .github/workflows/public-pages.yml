@@ -1,20 +1,37 @@
 name: Publish FFTO Pages
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/public-pages.yml'
+      - 'tools/build-public-pages.mjs'
+      - 'tests/public-pages.test.mjs'
   push:
     branches: [main]
   schedule:
-    - cron: '7,22,37,52 * * * *'
+    - cron: '11,26,41,56 * * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ffto-public-pages
+  group: ${{ github.event_name == 'pull_request' && format('ffto-public-pages-pr-{0}', github.event.pull_request.number) || 'ffto-public-pages' }}
   cancel-in-progress: false
 
 jobs:
+  verify:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/public-pages.test.mjs
+
   build:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04

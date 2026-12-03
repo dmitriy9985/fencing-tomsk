@@ -91,6 +91,41 @@ test("separate public HTML, metadata, sitemap, and fingerprint on successive bui
   assert.doesNotMatch(await readFile(join(updated, "sitemap.xml"), "utf8"), /news\/1\/|event\/8\//);
 });
 
+test("a fresh build reflects published and edited records with stable URLs", async (t) => {
+  const dir = await tempDirectory(t);
+  const draftNews = news(50, { published: false, title: "Черновик новости" });
+  const draftEvent = event(60, { published: false, title: "Черновик турнира" });
+  const build = async (name, newsRow, eventRow) => {
+    const path = join(dir, name);
+    const result = await buildPublicPages(path, fixture({ newsRows: [newsRow], eventRows: [eventRow] }));
+    return { path, hash: result.hash, sitemap: await readFile(join(path, "sitemap.xml"), "utf8") };
+  };
+
+  const before = await build("before", draftNews, draftEvent);
+  assert.doesNotMatch(before.sitemap, /\/news\/50\/|\/calendar\/event\/60\//);
+  await assert.rejects(readFile(join(before.path, "news/50/index.html")), { code: "ENOENT" });
+  await assert.rejects(readFile(join(before.path, "calendar/event/60/index.html")), { code: "ENOENT" });
+
+  const newsRow = { ...draftNews, published: true, title: "Новая новость", image_url: photo };
+  const eventRow = { ...draftEvent, published: true, title: "Новый турнир",
+    results: [{ id: 70, news_id: 50, published: true }] };
+  const first = await build("published", newsRow, eventRow);
+  for (const route of ["/news/50/", "/calendar/event/60/"]) assert.ok(first.sitemap.includes(origin + route));
+  assert.notEqual(first.hash, before.hash);
+
+  const second = await build("edited", { ...newsRow, title: "Уточнённая новость", summary: "Новый анонс" },
+    { ...eventRow, title: "Уточнённый турнир", location: "Другой зал" });
+  assert.notEqual(second.hash, first.hash);
+  assert.equal(second.sitemap, first.sitemap);
+  const article = await readFile(join(second.path, "news/50/index.html"), "utf8");
+  const card = await readFile(join(second.path, "calendar/event/60/index.html"), "utf8");
+  checkMarkup(article, "/news/50/", "Уточнённая новость", "Новый анонс");
+  checkMarkup(card, "/calendar/event/60/", "Уточнённый турнир", "Другой зал");
+  assert.match(article, /property="og:description" content="Новый анонс"/);
+  assert.match(card, /property="og:description" content="[^"]*Другой зал/);
+  for (const html of [article, card]) assert.ok(html.includes(`property="og:image" content="${origin + photo}"`));
+});
+
 test("generated detail pages link only published materials and one result per tournament", async (t) => {
   const output = join(await tempDirectory(t), "site");
   await buildPublicPages(output, fixture({

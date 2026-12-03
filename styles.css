@@ -4231,3 +4231,31 @@ html.calendar-dialog-open {
     gap: 0;
   }
 }
+
+.gallery-album {
+  scroll-margin-top: 88px;
+}
+
+.gallery-album-summary {
+  cursor: pointer;
+}
+
+.gallery-album-summary h2 {
+  display: inline;
+}
+
+.gallery-album-cover {
+  display: block;
+  width: min(100%, 380px);
+  height: auto;
+  max-height: 245px;
+  object-fit: contain;
+  object-position: left center;
+  border-radius: 10px;
+  margin-bottom: 10px;
+}
+
+.gallery-album details > .start-link {
+  display: inline-block;
+  margin-bottom: 14px;
+}

@@ -687,15 +687,28 @@
       fragment.append(createAlbum(album, photos));
     });
     container.replaceChildren(fragment);
+    openLinkedAlbum();
+    window.addEventListener("hashchange", openLinkedAlbum);
+  }
+
+  function openLinkedAlbum() {
+    const id = window.location.hash.slice(1);
+    if (!/^album-\d+$/.test(id)) return;
+    const album = document.getElementById(id);
+    if (!album) return;
+    album.querySelector("details").open = true;
+    album.scrollIntoView({ block: "start" });
   }
 
   function createAlbum(album, photos) {
     const section = document.createElement("section");
     section.className = "gallery-album";
+    section.id = "album-" + album.id;
     section.setAttribute("aria-label", album.title || "Фотоальбом");
 
-    const heading = document.createElement("div");
-    heading.className = "gallery-album-heading";
+    const details = document.createElement("details");
+    const heading = document.createElement("summary");
+    heading.className = "gallery-album-heading gallery-album-summary";
     const title = document.createElement("h2");
     title.textContent = album.title || "Фотоальбом";
     heading.append(title);
@@ -705,17 +718,32 @@
       description.textContent = [album.description, formatLongDate(album.event_date)].filter(Boolean).join(" • ");
       heading.append(description);
     }
-    section.append(heading);
-
-    if (photos.length === 0) {
-      section.append(createEmptyState("В этом альбоме пока нет фотографий."));
-      return section;
+    if (photos.length) {
+      const coverUrl = resolveUrl(photos[0].image_url);
+      if (coverUrl) {
+        const cover = document.createElement("img");
+        cover.src = coverUrl;
+        cover.alt = "";
+        cover.loading = "lazy";
+        cover.className = "gallery-album-cover";
+        heading.prepend(cover);
+      }
     }
-
-    const grid = document.createElement("div");
-    grid.className = "gallery-grid";
-    photos.forEach((photo) => grid.append(createPhoto(photo, album.title)));
-    section.append(grid);
+    details.append(heading);
+    const link = document.createElement("a");
+    link.className = "start-link";
+    link.href = "#" + section.id;
+    link.textContent = "Прямая ссылка на альбом";
+    details.append(link);
+    if (photos.length) {
+      const grid = document.createElement("div");
+      grid.className = "gallery-grid";
+      photos.forEach((photo) => grid.append(createPhoto(photo, album.title)));
+      details.append(grid);
+    } else {
+      details.append(createEmptyState("В этом альбоме пока нет фотографий."));
+    }
+    section.append(details);
     return section;
   }
 

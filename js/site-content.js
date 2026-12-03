@@ -2,13 +2,15 @@
   "use strict";
 
   const config = window.SUPABASE_CONFIG;
+  const publications = window.FFTO_PUBLICATIONS;
+  if (publications?.redirecting) return;
   const calendar = document.querySelector("#calendar-list");
   const detail = document.getElementById("event-detail");
   const dialog = document.getElementById("calendar-dialog");
   const calendarPage = document.body.dataset.page === "calendar";
 
   if (!isConfigured(config) || (!calendarPage && typeof window.supabase?.createClient !== "function")) {
-    showCalendarError();
+    if (!detail?.dataset.buildSnapshot) showCalendarError();
     showSnapshotNotices();
     return;
   }
@@ -29,7 +31,7 @@
     loaders.push(loadNews().catch((error) => { showSnapshotNotice("news-list"); throw error; }));
   }
   if (detail) {
-    const id = new URLSearchParams(location.search).get("id");
+    const id = document.body.dataset.publicationId || new URLSearchParams(location.search).get("id");
     loadCard(id, detail).then(title => {
       if (title) document.title = title + " · Федерация фехтования Томской области";
     });
@@ -219,7 +221,7 @@
     if (preview) {
       const link = document.createElement("a");
       link.className = "home-news-link";
-      link.href = "/news/?id=" + encodeURIComponent(item.id);
+      link.href = publications?.href("news", item.id) || "/news/?id=" + encodeURIComponent(item.id);
       link.textContent = titleText;
       title.append(link);
     } else {
@@ -315,7 +317,9 @@
       renderCard(item, target, exportModule);
       return item.title;
     } catch {
-      if (!signal?.aborted) cardMessage(target, "Не удалось загрузить соревнование. Обновите страницу позже.");
+      if (!signal?.aborted && !target.dataset.buildSnapshot) {
+        cardMessage(target, "Не удалось загрузить соревнование. Обновите страницу позже.");
+      }
     }
   }
 
@@ -345,7 +349,7 @@
         return;
       }
       opener = document.querySelector(`a.event-detail-link[data-event-id="${CSS.escape(id)}"]`) || opener;
-      permalink.href = "/calendar/event/?id=" + encodeURIComponent(id);
+      permalink.href = publications?.href("event", id) || "/calendar/event/?id=" + encodeURIComponent(id);
       cardMessage(card, "Загружаем соревнование…");
       if (!dialog.open) {
         document.documentElement.classList.add("calendar-dialog-open");
@@ -536,7 +540,7 @@
     category.textContent = item.category_label || "Соревнование";
     const title = document.createElement("h3");
     const link = document.createElement("a");
-    link.href = "/calendar/event/?id=" + encodeURIComponent(item.id);
+    link.href = publications?.href("event", item.id) || "/calendar/event/?id=" + encodeURIComponent(item.id);
     link.className = "event-detail-link";
     link.dataset.eventId = String(item.id);
     link.textContent = item.title || "Без названия";

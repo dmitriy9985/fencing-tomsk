@@ -1,0 +1,153 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { runInNewContext } from "node:vm";
+import { buildPublicPages } from "../tools/build-public-pages.mjs";
+
+const origin = "https://fencing-tomsk.ru";
+const photo = "/images/awards/shutova2026/shutova2026-960.webp";
+const news = (id, fields = {}) => ({ id, published: true, title: `Новость ${id}`, date: "2026-05-17",
+  summary: `Кратко о новости ${id}`, content: `Полный текст новости ${id}`, ...fields });
+const event = (id, fields = {}) => ({ id, published: true, title: `Соревнование ${id}`,
+  start_date: "2026-12-06", date_precision: "exact", location: "Акватика", meeting_time: "09:00",
+  start_time: "10:00", time_zone: "Asia/Tomsk", description: "Большой зал предоставлен до 14:00.",
+  participant_groups: [{ label: "Мужчины и женщины", birth_years: "2013 и старше" }], ...fields });
+
+function fixture({ newsRows = [], eventRows = [], pageSize = 200 } = {}) {
+  return async (url, request) => {
+    assert.ok(request.headers.apikey);
+    assert.equal(url.searchParams.get("published"), "eq.true");
+    assert.equal(url.searchParams.get("order"), "id.asc");
+    const rows = url.pathname.endsWith("/news") ? newsRows : eventRows;
+    if (rows === eventRows) assert.equal(url.searchParams.get("results.published"), "eq.true");
+    const after = Number(url.searchParams.get("id").slice(3));
+    return Response.json(rows.filter(row => row.published && row.id > after).slice(0, pageSize));
+  };
+}
+
+async function tempDirectory(t) {
+  const directory = await mkdtemp(join(tmpdir(), "ffto-public-test-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  return directory;
+}
+
+function checkMarkup(html, path, title, content) {
+  assert.equal((html.match(/rel="canonical"/g) || []).length, 1);
+  assert.ok(html.includes(`rel="canonical" href="${origin + path}"`));
+  assert.ok(html.includes(`property="og:url" content="${origin + path}"`));
+  assert.ok(html.includes(`property="og:title" content="${title}"`));
+  assert.ok(html.includes(`<h1>${title}</h1>`));
+  assert.equal((html.match(/<h1>/g) || []).length, 1);
+  assert.ok(html.includes(content));
+}
+
+test("separate public HTML, metadata, sitemap, and fingerprint on successive builds", async (t) => {
+  const dir = await tempDirectory(t);
+  const initial = join(dir, "initial");
+  const published = news(1, { title: 'Шпага <script> & "Томск"', image_url: photo });
+  const hidden = news(2, { published: false, content: "PRIVATE_NEWS_SENTINEL" });
+  const current = fixture({ newsRows: [published, hidden, news(9)], eventRows: [
+    event(8, { results: [{ published: true, news_id: 1 }], regulation_url: "https://example.org/rules?id=8" }),
+    event(10, { results: [{ published: false, news_id: 1 }, { published: true, news_id: 2 }],
+      regulation_url: "https://example.org/file?token=PRIVATE_LINK_SENTINEL" }),
+    event(11, { published: false, description: "PRIVATE_EVENT_SENTINEL" })
+  ], pageSize: 1 });
+  const result = await buildPublicPages(initial, current);
+  assert.deepEqual([result.news, result.events, result.urls], [2, 2, 17]);
+  const first = await readFile(join(initial, "news/1/index.html"), "utf8");
+  const ninth = await readFile(join(initial, "news/9/index.html"), "utf8");
+  const eighth = await readFile(join(initial, "calendar/event/8/index.html"), "utf8");
+  const tenth = await readFile(join(initial, "calendar/event/10/index.html"), "utf8");
+  checkMarkup(first, "/news/1/", "Шпага &lt;script&gt; &amp; &quot;Томск&quot;", "Полный текст новости 1");
+  checkMarkup(ninth, "/news/9/", "Новость 9", "Полный текст новости 9");
+  checkMarkup(eighth, "/calendar/event/8/", "Соревнование 8", "Большой зал предоставлен до 14:00.");
+  checkMarkup(tenth, "/calendar/event/10/", "Соревнование 10", "10:00 по Томску");
+  assert.match(eighth, /https:\/\/example\.org\/rules\?id=8/);
+  assert.doesNotMatch(tenth, /PRIVATE_LINK_SENTINEL/);
+  for (const html of [first, eighth]) assert.ok(html.includes(`property="og:image" content="${origin + photo}"`));
+  for (const html of [ninth, tenth]) assert.doesNotMatch(html, /property="og:image"/);
+  assert.doesNotMatch(first, /<script> &/);
+  assert.doesNotMatch(await readFile(join(initial, "index.html"), "utf8"), /PRIVATE_NEWS_SENTINEL|\/news\/2\//);
+  await assert.rejects(readFile(join(initial, "news/2/index.html")), { code: "ENOENT" });
+  await assert.rejects(readFile(join(initial, "calendar/event/11/index.html")), { code: "ENOENT" });
+  assert.ok(!(await readdir(initial)).some(name => ["AGENTS.md", "docs", "tools", "supabase", ".git"].includes(name)));
+  const sitemap = await readFile(join(initial, "sitemap.xml"), "utf8");
+  assert.match(sitemap, /calendar\/event\/8\//);
+  assert.doesNotMatch(sitemap, /news\/2\/|event\/11\//);
+  assert.equal((await buildPublicPages(join(dir, "same"), current)).hash, result.hash);
+  const updated = join(dir, "updated");
+  const next = await buildPublicPages(updated, fixture({
+    newsRows: [news(1, { published: false }), news(2, { title: "Исправленный заголовок" })],
+    eventRows: [event(8, { published: false }), event(10)]
+  }));
+  assert.notEqual(result.hash, next.hash);
+  await assert.rejects(readFile(join(updated, "news/1/index.html")), { code: "ENOENT" });
+  await assert.rejects(readFile(join(updated, "calendar/event/8/index.html")), { code: "ENOENT" });
+  assert.match(await readFile(join(updated, "news/2/index.html"), "utf8"), /Исправленный заголовок/);
+  assert.doesNotMatch(await readFile(join(updated, "sitemap.xml"), "utf8"), /news\/1\/|event\/8\//);
+});
+
+test("API failure or unexpected draft refuses to produce a deployable artifact", async (t) => {
+  const dir = await tempDirectory(t);
+  const target = join(dir, "site");
+  await assert.rejects(buildPublicPages(target, async () => new Response(null, { status: 503 })), /HTTP 503/);
+  await assert.rejects(buildPublicPages(target, async () => Response.json([news(1, { published: false })])), /Invalid published row/);
+  assert.deepEqual(await readdir(dir), []);
+});
+
+test("legacy links follow generated routes with UTM and fragment, or continue to the live loader", async (t) => {
+  const dir = await tempDirectory(t);
+  const target = join(dir, "site");
+  await buildPublicPages(target, fixture({ newsRows: [news(1)], eventRows: [event(10)] }));
+  const script = await readFile(join(target, "js/publication-routes.js"), "utf8");
+  for (const [path, expected] of [
+    ["/news/index.html?id=1&utm_source=max&utm_medium=messenger#main-content", "/news/1/?utm_source=max&utm_medium=messenger#main-content"],
+    ["/calendar/event/?id=10", "/calendar/event/10/"],
+    ["/news/?id=2", null],
+    ["/news/?id=1&id=1", null],
+    ["/news/1/?id=2", null]
+  ]) {
+    let redirect = null;
+    const location = new URL(origin + path);
+    location.replace = url => { redirect = url; };
+    const window = {};
+    runInNewContext(script, { URL, location, window });
+    assert.equal(redirect, expected && origin + expected);
+    assert.equal(window.FFTO_PUBLICATIONS.redirecting, Boolean(expected));
+    assert.equal(window.FFTO_PUBLICATIONS.href("news", 2), "/news/?id=2");
+  }
+});
+
+test("analytics keeps consent, stable route validation and sanitized MAX UTM", async () => {
+  const js = await readFile(new URL("../js/analytics.js", import.meta.url), "utf8");
+  function count(path, id, consent, redirecting = false) {
+    const location = new URL(origin + path);
+    const calls = [];
+    const element = () => ({
+      append() {}, setAttribute() {}, querySelector() { return {}; },
+      addEventListener(name, listener) { if (name === "load") this.load = listener; }
+    });
+    const document = {
+      body: { ...element(), dataset: { publicationId: id } }, referrer: "",
+      querySelector: element, createElement: element, addEventListener() {},
+      getElementById: name => name === "main-content" ? {} : null,
+      head: { append(script) { script.load(); calls.push(...window.ym.a.map(args => [...args])); } }
+    };
+    const storage = { getItem: () => consent ? JSON.stringify({ value: "yes", at: 100 }) : null };
+    const window = { addEventListener() {}, FFTO_PUBLICATIONS: { redirecting } };
+    runInNewContext(js, { URL, URLSearchParams, document, location, window, localStorage: storage, sessionStorage: storage });
+    return calls;
+  }
+  const utm = "?utm_source=max&utm_medium=messenger";
+  assert.equal(count("/news/1/" + utm, "1", true)[1][2], origin + "/news/?utm_medium=messenger&utm_source=max");
+  assert.equal(count("/calendar/event/10/" + utm, "10", true)[1][2], origin + "/calendar/event/?utm_medium=messenger&utm_source=max");
+  assert.equal(count("/news/?id=1", undefined, true)[1][2], origin + "/news/");
+  for (const calls of [
+    count("/news/1/" + utm, "1", false), count("/news/1/" + utm, "2", true),
+    count("/news/1/" + utm + "&secret=example", "1", true), count("/news/1/?id=2", "1", true),
+    count("/news/1/" + utm + "&utm_source=max", "1", true), count("/news/1/#private", "1", true),
+    count("/news/?id=1" + utm.replace("?", "&"), undefined, true, true)
+  ]) assert.equal(calls.length, 0);
+});

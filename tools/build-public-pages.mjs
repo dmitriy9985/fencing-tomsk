@@ -1,0 +1,299 @@
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { copyFile, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { dirname, extname, join, resolve, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { build as calendarFile, googleCalendarUrl } from "../js/event-calendar.mjs";
+
+const origin = "https://fencing-tomsk.ru";
+const projectOrigin = "https://niyxpscxjqundylwzycv.supabase.co";
+const root = fileURLToPath(new URL("../", import.meta.url));
+const federation = "Федерация фехтования Томской области";
+const pageSize = 200;
+const assetExtensions = new Set([".html", ".css", ".js", ".mjs", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".ico", ".woff", ".woff2", ".avif", ".gif", ".pdf"]);
+const sourceFolders = new Set(["admin", "images", "js"]);
+const rootFiles = new Set(["CNAME", "styles.css", "robots.txt", "sitemap.xml", "index.html"]);
+const newsFields = "id,published,title,date,date_label,summary,content,image_url,photos:news_photos(id,image_url,caption,alt_text,sort_order)";
+const eventFields = "id,published,title,start_date,end_date,date_precision,date_month,date_year,location,category_label,description,start_time,meeting_time,time_zone,organizer_contact,regulation_url,document_title,document_url,participant_groups,weapon_label,updated_at,results:competition_results(id,news_id,published)";
+const escaped = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => escaped[char]);
+const paragraphs = (value) => String(value || "").trim().split(/\n\s*\n/).filter(Boolean).map(part => `<p>${escape(part.trim())}</p>`).join("");
+const route = (kind, id) => `/${kind === "news" ? "news" : "calendar/event"}/${id}/`;
+const dateFormat = new Intl.DateTimeFormat("ru", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+
+function absoluteHttps(value) {
+  if (typeof value !== "string" || !value.trim()) return null;
+  try {
+    const url = new URL(value.trim(), origin);
+    return url.protocol === "https:" && !url.username && !url.password ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+function publicImage(value, sourceFiles) {
+  const url = absoluteHttps(value);
+  if (!url || url.search || url.hash) return "";
+  if (url.origin === origin && decodePublicImagePath(url, sourceFiles)) return url.href;
+  if (url.origin === projectOrigin && url.pathname.startsWith("/storage/v1/object/public/news-images/")) return url.href;
+  return "";
+}
+
+function decodePublicImagePath(url, sourceFiles) {
+  try {
+    return url.pathname.startsWith("/images/") && sourceFiles.has(decodeURIComponent(url.pathname.slice(1)));
+  } catch {
+    return false;
+  }
+}
+
+function getDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value || "")) return null;
+  const date = new Date(value + "T00:00:00Z");
+  return Number.isNaN(date.valueOf()) ? null : date;
+}
+
+function formattedDate(value) {
+  const date = getDate(value);
+  return date ? dateFormat.format(date).replace(/\sг\.$/, "") : "";
+}
+
+function eventDate(item) {
+  if (item.date_precision === "month" && item.date_year && item.date_month >= 1 && item.date_month <= 12) {
+    const date = new Date(Date.UTC(item.date_year, item.date_month - 1, 1));
+    return new Intl.DateTimeFormat("ru", { month: "long", year: "numeric", timeZone: "UTC" }).format(date) + ". Дата уточняется.";
+  }
+  const start = getDate(item.start_date);
+  const end = getDate(item.end_date) || start;
+  if (!start) return "Дата уточняется";
+  const date = end > start ? dateFormat.formatRange(start, end) : dateFormat.format(start);
+  return (item.date_precision === "approximate" ? "Ориентировочно " : "") + date;
+}
+
+function compact(value) {
+  const chars = [...String(value ?? "").replace(/\s+/g, " ").trim()];
+  return chars.length <= 170 ? chars.join("") : chars.slice(0, 169).join("").replace(/\s+\S*$/, "") + "…";
+}
+
+function replaceRequired(template, marker, replacement) {
+  if (!marker.test(template)) throw new Error(`Missing page template field: ${marker}`);
+  return template.replace(marker, () => replacement);
+}
+
+function detailPage(template, { item, kind, description, image, content }) {
+  const canonical = origin + route(kind, item.id);
+  const og = { type: kind === "news" ? "article" : "website", locale: "ru_RU", site_name: federation, title: item.title,
+    description, url: canonical };
+  if (image) Object.assign(og, { image, "image:alt": item.title });
+  const meta = [
+    `<meta name="description" content="${escape(description)}">`,
+    `<link rel="canonical" href="${canonical}">`,
+    ...Object.entries(og).map(([key, value]) => `<meta property="og:${key}" content="${escape(value)}">`)
+  ];
+  let page = template.replace(/^\s*<link rel="canonical"[^>]+>/m, "");
+  page = replaceRequired(page, /<meta name="description" content="[^"]*">/, meta.join("\n  "));
+  page = replaceRequired(page, /<title>[^<]*<\/title>/, `<title>${escape(item.title)} · ${federation}</title>`);
+  const bodyAttributes = kind === "news" ? 'class="news-detail-mode" data-page="news"' : 'data-page="calendar"';
+  page = replaceRequired(page, /<body[^>]*>/, `<body data-publication-id="${item.id}" ${bodyAttributes}>`);
+  if (kind === "news") {
+    page = replaceRequired(page, /<div class="news-page-list" id="news-list"[^>]*>[\s\S]*?<!-- PUBLIC_NEWS_END -->\s*<\/div>/, '<div id="news-list" hidden></div>');
+    return replaceRequired(page, /<div class="news-detail-view" id="news-detail"[^>]*><\/div>/,
+      `<div class="news-detail-view" id="news-detail" aria-live="polite">${content}</div>`);
+  }
+  return replaceRequired(page, /<article id="event-detail"[^>]*>[\s\S]*?<\/article>/,
+    `<article id="event-detail" class="tournament-card" data-build-snapshot="true" aria-live="polite">${content}</article>`);
+}
+
+function newsContent(item, sourceFiles) {
+  const summary = item.summary || item.content || "";
+  const photos = [...(item.photos || [])].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.id - b.id)
+    .map(photo => ({ ...photo, url: publicImage(photo.image_url, sourceFiles) })).filter(({ url }) => url);
+  const cover = publicImage(item.image_url, sourceFiles);
+  const time = item.date_label || formattedDate(item.date);
+  const gallery = photos.length ? `<section class="news-detail-gallery"><h2>Фотографии</h2><div class="news-detail-photo-grid photo-count-${Math.min(photos.length, 10)}">${photos.map(photo =>
+    `<figure class="news-detail-photo"><img src="${escape(photo.url)}" loading="lazy" alt="${escape(photo.alt_text || photo.caption || item.title)}">${photo.caption ? `<figcaption>${escape(photo.caption)}</figcaption>` : ""}</figure>`).join("")}</div></section>` : "";
+  const subtitle = summary ? `<p class="news-detail-summary">${escape(summary)}</p>` : "";
+  const hero = cover ? `<figure class="news-detail-cover"><img src="${escape(cover)}" alt="${escape(item.title)}"></figure>` : "";
+  const body = paragraphs(item.content || item.summary) || "<p>Полный текст новости пока не добавлен.</p>";
+  return {
+    description: compact(summary || item.title),
+    image: cover || photos[0]?.url,
+    content: `<article class="news-detail-article"><a class="news-back-link" href="/news/">← Все новости</a>
+<header class="news-detail-header"><time datetime="${escape(item.date)}">${escape(time)}</time><h1>${escape(item.title)}</h1>${subtitle}</header>
+${hero}<div class="news-detail-content">${body}</div>${gallery}</article>`
+  };
+}
+
+function eventContent(item) {
+  const date = eventDate(item);
+  const time = (value) => value ? value.slice(0, 5) + (item.time_zone === "Asia/Tomsk" ? " по Томску" : " по местному времени") : "";
+  const participants = (item.participant_groups || []).map(({ label, birth_years }) => [label, birth_years].filter(Boolean).join(" · ")).filter(Boolean).join("; ");
+  const facts = [
+    ["Где", item.location], ["Категория соревнования", item.category_label], ["Участники", participants],
+    ["Оружие", item.weapon_label], ["Сбор", time(item.meeting_time)], ["Первый старт", time(item.start_time)],
+    ["Связь с организатором", item.organizer_contact]
+  ].filter(([, value]) => value).map(([label, value]) => `<dt>${label}</dt><dd>${escape(value)}</dd>`).join("");
+  const link = (label, url) => `<a class="result-action" href="${escape(url)}">${escape(label)}</a>`;
+  const documents = [["Положение о соревновании", item.regulation_url], [item.document_title, item.document_url]]
+    .map(([label, url]) => [label, absoluteHttps(url)]).filter(([label, url]) => label && url).map(([label, url]) => link(label, url.href)).join("");
+  let calendars = "";
+  try {
+    if (calendarFile(item)) {
+      const apple = projectOrigin + `/functions/v1/calendar-event-ics/${item.id}.ics`;
+      calendars = `<details class="event-calendar-options"><summary class="button button-red">Добавить в календарь</summary><div class="event-calendar-choices">${link("Apple Календарь", apple)} ${link("Google Календарь", googleCalendarUrl(item))}</div></details>`;
+    }
+  } catch {
+    // Missing or invalid time zone does not prevent the public card from rendering.
+  }
+  const description = item.description ? `<section><h2>О соревновании</h2>${paragraphs(item.description)}</section>` : "";
+  const documentSection = documents ? `<section><h2>Документы</h2>${documents}</section>` : "";
+  return {
+    description: compact([date, item.location, item.description || item.category_label || item.title].filter(Boolean).join(" · ")),
+    content: `<p class="event-category">${escape(date)}</p><h1>${escape(item.title)}</h1>${facts ? `<dl>${facts}</dl>` : ""}
+${description}${documentSection}${calendars}`
+  };
+}
+
+function newsList(items, sourceFiles, home) {
+  const sorted = [...items].sort((a, b) => (b.date || "").localeCompare(a.date || "") || b.id - a.id);
+  const [first, ...rest] = home ? sorted.slice(0, 3) : sorted;
+  if (!first) return '<p class="empty-state">Пока нет опубликованных новостей.</p>';
+  const media = (item) => {
+    const image = publicImage(item.image_url, sourceFiles);
+    return image ? `<img src="${escape(image)}" alt="${escape(item.title)}" loading="lazy">` : "";
+  };
+  const date = item => `<time datetime="${escape(item.date)}">${escape(item.date_label || formattedDate(item.date))}</time>`;
+  const summary = item => `<p>${escape(compact(item.summary || item.content))}</p>`;
+  const name = item => `<a class="home-news-link" href="${route("news", item.id)}">${escape(item.title)}</a>`;
+  if (home) {
+    return `<article class="news-featured">${media(first)}<div class="news-featured-body">${date(first)}<h3>${name(first)}</h3>${summary(first)}</div></article>
+<div class="news-stream">${rest.map(item => `<article class="news-row"><div class="news-row-content">${date(item)}<h3>${name(item)}</h3>${summary(item)}</div><img class="row-arrow" src="/images/icons/arrow-right.svg" alt=""></article>`).join("")}</div>`;
+  }
+  const readLink = item => `<a class="news-read-link" href="${route("news", item.id)}"><span>Читать полностью</span><img src="/images/icons/arrow-right.svg" alt="" aria-hidden="true"></a>`;
+  const archive = rest.length ? `<section class="news-archive"><div class="news-archive-heading"><p class="kicker kicker-light">Архив федерации</p><h2>Другие новости</h2></div>
+<div class="news-archive-grid">${rest.map(item => `<article class="news-card"><figure class="news-card-media">${media(item)}</figure><div class="news-card-body">${date(item)}<h3>${escape(item.title)}</h3>${summary(item)}${readLink(item)}</div></article>`).join("")}</div></section>` : "";
+  return `<article class="news-page-featured"><figure class="news-page-featured-media">${media(first)}</figure>
+<div class="news-page-featured-body">${date(first)}<h2>${escape(first.title)}</h2>${summary(first)}${readLink(first)}</div></article>${archive}`;
+}
+
+async function publishedRows(table, fields, publicKey, request) {
+  const rows = [];
+  let after = 0;
+  while (true) {
+    const endpoint = new URL(`/rest/v1/${table}`, projectOrigin);
+    endpoint.search = new URLSearchParams({ select: fields, published: "eq.true", id: `gt.${after}`, order: "id.asc", limit: String(pageSize) });
+    if (table === "competition_events") {
+      endpoint.searchParams.set("results.published", "eq.true");
+      endpoint.searchParams.set("results.order", "id.desc");
+    }
+    const response = await request(endpoint, {
+      headers: { apikey: publicKey, "Cache-Control": "no-cache" }, signal: AbortSignal.timeout(20_000)
+    });
+    if (!response.ok) throw new Error(`Public API ${table}: HTTP ${response.status}`);
+    const page = await response.json();
+    if (!Array.isArray(page) || page.length > pageSize) throw new Error(`Unexpected public API response: ${table}`);
+    if (!page.length) return rows;
+    for (const item of page) {
+      if (!Number.isSafeInteger(item?.id) || item.id <= after || item.published !== true
+          || typeof item.title !== "string" || !item.title.trim()) throw new Error(`Invalid published row: ${table}`);
+      after = item.id;
+      rows.push(item);
+    }
+  }
+}
+
+function publicKeyFromConfig(config) {
+  const key = config.match(/\banonKey:\s*"([^"]+)"/)?.[1] || "";
+  if (key.startsWith("sb_publishable_")) return key;
+  try {
+    const claims = JSON.parse(Buffer.from(key.split(".")[1], "base64url").toString("utf8"));
+    if (claims.role === "anon") return key;
+  } catch { /* Only a public key may be used to generate the artifact. */ }
+  throw new Error("Expected a public Supabase key");
+}
+
+export async function buildPublicPages(output, request = fetch, sourceRoot = root) {
+  const target = resolve(output);
+  sourceRoot = resolve(sourceRoot);
+  if (target === sourceRoot || target.startsWith(sourceRoot + sep) || sourceRoot.startsWith(target + sep)) {
+    throw new Error("Output must be outside the checkout");
+  }
+  const sitemap = await readFile(join(sourceRoot, "sitemap.xml"), "utf8");
+  const mainPaths = [...sitemap.matchAll(/<loc>https:\/\/fencing-tomsk\.ru(\/[^<]*)<\/loc>/g)].map(match => match[1]);
+  if (!mainPaths.includes("/") || mainPaths.some(path => !/^\/(?:[a-z-]+\/)*$/.test(path))) throw new Error("Invalid base sitemap");
+  const mainFiles = new Set([...mainPaths, "/calendar/event/", "/privacy/analytics-consent/"].map(path => path.slice(1) + "index.html"));
+  const tracked = execFileSync("git", ["ls-files", "-z", "--cached"], { cwd: sourceRoot }).toString().split("\0").filter(Boolean);
+  const files = new Set(tracked.filter(file => rootFiles.has(file) || mainFiles.has(file)
+    || /^(google[0-9a-f]+|yandex_[0-9a-f]+)\.html$/.test(file)
+    || (sourceFolders.has(file.split("/")[0]) && assetExtensions.has(extname(file)))));
+  const config = await readFile(join(sourceRoot, "js/supabase-config.js"), "utf8");
+  const key = publicKeyFromConfig(config);
+  const [news, events] = await Promise.all([
+    publishedRows("news", newsFields, key, request),
+    publishedRows("competition_events", eventFields, key, request)
+  ]);
+  const stage = await mkdtemp(join(dirname(target), ".ffto-pages-"));
+  const created = new Set(files);
+  async function write(path, content) {
+    const destination = join(stage, path);
+    await mkdir(dirname(destination), { recursive: true });
+    await writeFile(destination, content);
+    created.add(path);
+  }
+  try {
+    for (const file of files) {
+      const source = join(sourceRoot, file);
+      if (!(await lstat(source)).isFile()) throw new Error(`Public asset is not a regular file: ${file}`);
+      await mkdir(dirname(join(stage, file)), { recursive: true });
+      await copyFile(source, join(stage, file));
+    }
+    const ids = { news: news.map(item => item.id), event: events.map(item => item.id) };
+    const routesScript = await readFile(join(stage, "js/publication-routes.js"), "utf8");
+    const routeCode = replaceRequired(routesScript, /\/\* GENERATED_PUBLICATION_IDS \*\/ \{ news: \[\], event: \[\] \}/, JSON.stringify(ids));
+    await write("js/publication-routes.js", routeCode);
+    const routeVersion = createHash("sha256").update(routeCode).digest("hex").slice(0, 16);
+    for (const path of ["index.html", "news/index.html", "calendar/index.html", "calendar/event/index.html"]) {
+      const template = await readFile(join(stage, path), "utf8");
+      await write(path, replaceRequired(template, /\/js\/publication-routes\.js/, "/js/publication-routes.js?v=" + routeVersion));
+    }
+    const newsTemplate = await readFile(join(stage, "news/index.html"), "utf8");
+    const eventTemplate = await readFile(join(stage, "calendar/event/index.html"), "utf8");
+    const newsDetails = new Map(news.map(item => [item.id, newsContent(item, files)]));
+    for (const [kind, items, template] of [["news", news, newsTemplate], ["event", events, eventTemplate]]) {
+      for (const item of items) {
+        const parts = kind === "news" ? newsDetails.get(item.id) : eventContent(item);
+        if (kind === "event") {
+          parts.image = (item.results || []).filter(result => result.published === true)
+            .map(result => newsDetails.get(result.news_id)?.image).find(Boolean);
+        }
+        await write(route(kind, item.id).slice(1) + "index.html", detailPage(template, { item, kind, ...parts }));
+      }
+    }
+    for (const file of ["index.html", "news/index.html"]) {
+      const template = await readFile(join(stage, file), "utf8");
+      const marker = /<!-- PUBLIC_NEWS_START -->[\s\S]*?<!-- PUBLIC_NEWS_END -->/;
+      await write(file, replaceRequired(template, marker, newsList(news, files, file === "index.html")));
+    }
+    const detailUrls = Object.entries(ids).flatMap(([kind, list]) => list.map(id => `  <url><loc>${origin + route(kind, id)}</loc></url>`));
+    await write("sitemap.xml", replaceRequired(sitemap, /<\/urlset>/, [...detailUrls, "</urlset>"].join("\n")));
+    await write(".nojekyll", "");
+    const digest = createHash("sha256");
+    for (const file of [...created].sort()) {
+      const hash = createHash("sha256").update(await readFile(join(stage, file))).digest("hex");
+      digest.update(`${file}\0${hash}\n`);
+    }
+    const hash = digest.digest("hex");
+    await write("publication-build.json", JSON.stringify({ hash }) + "\n");
+    await rename(stage, target);
+    return { news: news.length, events: events.length, urls: mainPaths.length + detailUrls.length, hash };
+  } catch (error) {
+    await rm(stage, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const output = process.argv[2];
+  if (!output) throw new Error("Usage: node tools/build-public-pages.mjs /path/outside/checkout");
+  console.log(JSON.stringify(await buildPublicPages(output)));
+}

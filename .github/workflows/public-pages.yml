@@ -1,0 +1,59 @@
+name: Publish FFTO Pages
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ffto-public-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/public-pages.test.mjs
+      - name: Build from the public Supabase API
+        run: node tools/build-public-pages.mjs "$RUNNER_TEMP/ffto-public-site"
+      - name: Check published artifact fingerprint
+        id: compare
+        run: |
+          if curl -fsS --max-time 15 "https://fencing-tomsk.ru/publication-build.json?run=$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT" -o "$RUNNER_TEMP/ffto-published.json" &&
+            cmp -s "$RUNNER_TEMP/ffto-public-site/publication-build.json" "$RUNNER_TEMP/ffto-published.json"; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.compare.outputs.changed == 'true'
+        with:
+          path: ${{ runner.temp }}/ffto-public-site
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment

@@ -11,8 +11,12 @@
     "/calendar/event/", "/coaches/", "/organizations/", "/gallery/", "/contacts/",
     "/equipment/", "/support/", "/privacy/", "/privacy/analytics-consent/"
   ]);
-  const pagePath = location.pathname.replace(/index\.html$/, "");
-  if (!analyticsEnabled || location.origin !== siteOrigin || !publicPages.has(pagePath)) return;
+  const rawPath = location.pathname.replace(/index\.html$/, "");
+  const detailRoute = rawPath.match(/^(\/news\/|\/calendar\/event\/)([1-9]\d{0,9})\/$/);
+  const generatedPage = detailRoute && detailRoute[2] === document.body.dataset.publicationId;
+  const pagePath = generatedPage ? detailRoute[1] : rawPath;
+  if (!analyticsEnabled || location.origin !== siteOrigin || !publicPages.has(pagePath)
+    || window.FFTO_PUBLICATIONS?.redirecting) return;
 
   const disableFlag = "disableYaCounter" + counterId;
   window[disableFlag] = true;
@@ -69,7 +73,7 @@
     for (const [name, value] of query) {
       if (seen.has(name)) return false;
       seen.add(name);
-      if (name === "id" && ["/news/", "/calendar/event/"].includes(pagePath) && /^[1-9]\d{0,9}$/.test(value)) continue;
+      if (name === "id" && !generatedPage && ["/news/", "/calendar/event/"].includes(pagePath) && /^[1-9]\d{0,9}$/.test(value)) continue;
       if (name === "utm_medium" && value === "messenger" && messengerSources.has(query.get("utm_source"))) continue;
       if (name === "utm_source" && messengerSources.has(value) && query.get("utm_medium") === "messenger") continue;
       return false;

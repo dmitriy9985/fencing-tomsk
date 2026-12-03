@@ -5,20 +5,23 @@
   const container = document.querySelector("#news-list[data-mode='full']");
   const detailContainer = document.querySelector("#news-detail");
   const config = window.SUPABASE_CONFIG;
-  const requestedId = new URLSearchParams(window.location.search).get("id");
+  const staticId = document.body.dataset.publicationId;
+  const publications = window.FFTO_PUBLICATIONS;
+  const requestedId = staticId || new URLSearchParams(window.location.search).get("id");
 
-  if (!container || !detailContainer) {
+  if (!container || !detailContainer || publications?.redirecting) {
     return;
   }
 
   if (requestedId !== null) {
-    enterDetailMode();
+    if (!staticId) enterDetailMode();
   } else {
     enterListMode();
   }
 
   if (!isConfigured(config)
     || !window.supabase || typeof window.supabase.createClient !== "function") {
+    if (staticId) return;
     if (requestedId !== null) {
       renderDetailError();
     } else {
@@ -51,7 +54,7 @@
       }
     } catch (error) {
       if (newsId !== null) {
-        renderDetailError();
+        if (!staticId) renderDetailError();
         console.warn("Не удалось загрузить полную новость.", error);
       } else {
         showArchiveFallback();
@@ -316,7 +319,7 @@
   function createReadLink(id) {
     const link = document.createElement("a");
     link.className = "news-read-link";
-    link.href = `/news/?id=${encodeURIComponent(String(id))}`;
+    link.href = publications?.href("news", id) || `/news/?id=${encodeURIComponent(String(id))}`;
     const label = document.createElement("span");
     label.textContent = "Читать полностью";
     const arrow = document.createElement("img");

@@ -18,7 +18,7 @@
   <script defer src="calendar-filter.js?v=3.3"></script>
   <script defer src="calendar.js?v=calendar-participants"></script>
   <script defer src="results.js?v=atomic-1"></script>
-  <script defer src="gallery.js"></script>
+  <script defer src="gallery.js?v=album-move-v1"></script>
   <script defer src="home.js"></script>
   <script defer src="admin.js"></script>
 </head>
@@ -470,8 +470,9 @@
                 <button id="gallery-photo-close-button" class="icon-button" type="button" aria-label="Закрыть редактор">×</button>
               </div>
               <form id="gallery-photo-form" class="form-stack form-compact-width">
-                <label>Подпись<textarea id="gallery-photo-caption" maxlength="500" rows="4"></textarea></label>
+                <label>Подпись (необязательно)<textarea id="gallery-photo-caption" maxlength="500" rows="4"></textarea></label>
                 <label>Описание для доступности<textarea id="gallery-photo-alt" maxlength="300" rows="3"></textarea></label>
+                <label>Альбом<select id="gallery-photo-album" required></select></label>
                 <label>Порядок<input id="gallery-photo-order" type="number" min="0" step="1" required></label>
                 <div class="form-actions">
                   <button id="gallery-photo-save-button" class="button button-primary" type="submit">Сохранить</button>

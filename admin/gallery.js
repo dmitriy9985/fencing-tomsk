@@ -31,6 +31,7 @@
     photoForm: document.getElementById("gallery-photo-form"),
     photoCaption: document.getElementById("gallery-photo-caption"),
     photoAlt: document.getElementById("gallery-photo-alt"),
+    photoAlbum: document.getElementById("gallery-photo-album"),
     photoOrder: document.getElementById("gallery-photo-order"),
     photoSave: document.getElementById("gallery-photo-save-button"),
     photoCancel: document.getElementById("gallery-photo-cancel-button")
@@ -413,6 +414,10 @@
     elements.photoForm.reset();
     elements.photoCaption.value = photo.caption || "";
     elements.photoAlt.value = photo.alt_text || "";
+    elements.photoAlbum.replaceChildren(...albums.map((album) =>
+      new Option(album.title, String(album.id))
+    ));
+    elements.photoAlbum.value = String(photo.album_id);
     elements.photoOrder.value = String(photo.sort_order || 0);
     elements.photoEditor.hidden = false;
     api.setDirty(sectionName, false);
@@ -435,6 +440,7 @@
       return;
     }
     const payload = {
+      album_id: Number(elements.photoAlbum.value),
       caption: elements.photoCaption.value.trim(),
       alt_text: elements.photoAlt.value.trim(),
       sort_order: Number(elements.photoOrder.value)
@@ -448,7 +454,7 @@
       api.setDirty(sectionName, false);
       closePhotoEditor(false);
       await loadPhotos();
-      api.showMessage("Описание фотографии сохранено.", "success");
+      api.showMessage("Фотография сохранена.", "success");
     } catch (error) {
       api.showMessage(api.readableError(error, "Не удалось сохранить фотографию."), "error");
     } finally {

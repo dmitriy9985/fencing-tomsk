@@ -681,41 +681,60 @@
       throw new Error("Получен некорректный ответ для фотографий.");
     }
 
+    const list = document.createElement("div");
+    list.className = "gallery-album-list";
     const fragment = document.createDocumentFragment();
+    fragment.append(list);
     albumsResult.data.forEach((album) => {
       const photos = photosResult.data.filter((photo) => photo.album_id === album.id);
-      fragment.append(createAlbum(album, photos));
+      const section = createAlbum(album, photos);
+      const card = document.createElement("a");
+      card.className = "gallery-album-card";
+      card.href = "#" + section.id;
+      const coverUrl = photos.length ? resolveUrl(photos[0].image_url) : "";
+      if (coverUrl) {
+        const cover = document.createElement("img");
+        cover.src = coverUrl;
+        cover.alt = "";
+        cover.loading = "lazy";
+        card.append(cover);
+      }
+      card.append(section.querySelector(".gallery-album-heading").cloneNode(true));
+      list.append(card);
+      fragment.append(section);
     });
     container.replaceChildren(fragment);
+    container.dispatchEvent(new Event("gallery:ready"));
   }
 
   function createAlbum(album, photos) {
     const section = document.createElement("section");
-    section.className = "gallery-album";
-    section.setAttribute("aria-label", album.title || "Фотоальбом");
-
+    section.className = "gallery-album gallery-album-detail";
+    section.id = "album-" + album.id;
+    section.hidden = true;
+    const back = document.createElement("a");
+    back.className = "start-link";
+    back.href = "#albums";
+    back.textContent = "← Все альбомы";
+    section.append(back);
     const heading = document.createElement("div");
     heading.className = "gallery-album-heading";
     const title = document.createElement("h2");
     title.textContent = album.title || "Фотоальбом";
     heading.append(title);
-
-    if (album.description || album.event_date) {
-      const description = document.createElement("p");
-      description.textContent = [album.description, formatLongDate(album.event_date)].filter(Boolean).join(" • ");
-      heading.append(description);
-    }
+    const description = document.createElement("p");
+    description.textContent = [album.description, formatLongDate(album.event_date),
+      photos.length + " фото"].filter(Boolean).join(" · ");
+    heading.append(description);
     section.append(heading);
-
-    if (photos.length === 0) {
+    if (photos.length) {
+      const grid = document.createElement("div");
+      grid.className = "gallery-grid";
+      photos.forEach((photo) => grid.append(createPhoto(photo, album.title)));
+      section.append(grid);
+    } else {
       section.append(createEmptyState("В этом альбоме пока нет фотографий."));
-      return section;
     }
-
-    const grid = document.createElement("div");
-    grid.className = "gallery-grid";
-    photos.forEach((photo) => grid.append(createPhoto(photo, album.title)));
-    section.append(grid);
     return section;
   }
 
@@ -742,7 +761,7 @@
     }
 
     const caption = document.createElement("figcaption");
-    caption.textContent = photo.caption || photo.alt_text || albumTitle || "";
+    caption.textContent = photo.caption || "";
     frame.append(image);
     figure.append(frame, caption);
     return figure;

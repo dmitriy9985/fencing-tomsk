@@ -9,7 +9,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://mc.yandex.ru; style-src 'self'; img-src 'self' https://mc.yandex.ru; object-src 'none'; base-uri 'self'; form-action 'none'; connect-src 'self' https://mc.yandex.ru">
   <title>Экипировка фехтовальщика · Федерация фехтования Томской области</title>
   <link rel="icon" type="image/png" sizes="16x16" href="/images/logo/logoffto-16.png"><link rel="icon" type="image/png" sizes="32x32" href="/images/logo/logoffto.png?v=3.1">
-  <link rel="stylesheet" href="/styles.css?v=equipment-grid-20261122&amp;analytics=v4">
+  <link rel="stylesheet" href="/styles.css?v=equipment-guide-v4&amp;analytics=v4">
+  <script defer src="/js/equipment-page.js?v=2"></script>
   <script defer src="/js/site.js"></script><script defer src="/js/analytics.js?v=consent-v4"></script>
 </head>
 <body data-page="equipment">
@@ -27,9 +28,11 @@
       </div></div>
     </section>
     <div class="wrap resource-content equipment-content">
-      <nav class="equipment-nav" aria-label="Разделы памятки">
+      <nav id="equipment-page-nav" class="equipment-nav" aria-label="Разделы памятки">
         <a class="start-link" href="#equipment-steps-title">Первые занятия и покупки</a>
         <a class="start-link" href="#equipment-items-title">Вся экипировка</a>
+        <a class="start-link" href="#equipment-fit-title">Экипировка на спортсмене</a>
+        <a class="start-link" href="#equipment-guide-title">Устройство, уход и ремонт</a>
         <a class="start-link" href="#equipment-faq-title">Частые вопросы</a>
       </nav>
       <p class="resource-note"><strong>Перед покупкой уточните у тренера.</strong> Весь комплект к первому занятию не нужен. На старте часть экипировки и оружие выдаются для занятий. Спросите, что есть в вашей группе и какие размеры вам подходят.</p>
@@ -46,7 +49,7 @@
         <h2 id="equipment-items-title">Как выбрать экипировку</h2>
         <div class="resource-grid equipment-items">
           <article class="resource-card equipment-card">
-            <img class="equipment-photo" src="/images/equipment/glove.webp" width="640" height="400" loading="lazy" decoding="async" alt="Одна фехтовальная перчатка со стороны ладони, с длинной белой манжетой">
+            <a class="equipment-zoom" href="/images/equipment/glove.webp"><img class="equipment-photo equipment-photo-full" src="/images/equipment/glove.webp" width="1308" height="1600" loading="lazy" decoding="async" alt="Фехтовальная перчатка со стороны ладони и тыльной стороны"><span class="equipment-zoom-icon" aria-hidden="true"></span></a>
             <div class="equipment-card-body">
               <p class="equipment-stage">Первые покупки</p>
               <h3>Фехтовальная перчатка</h3>
@@ -58,7 +61,7 @@
             </div>
           </article>
           <article class="resource-card equipment-card">
-            <img class="equipment-photo" src="/images/equipment/body-cord.webp" width="640" height="400" loading="lazy" decoding="async" alt="Личный шнур с двумя прозрачными трёхконтактными штекерами">
+            <a class="equipment-zoom" href="/images/equipment/body-cord.webp"><img class="equipment-photo equipment-photo-full" src="/images/equipment/body-cord.webp" width="1600" height="1585" loading="lazy" decoding="async" alt="Личный шнур с двумя прозрачными трёхконтактными штекерами"><span class="equipment-zoom-icon" aria-hidden="true"></span></a>
             <div class="equipment-card-body">
               <p class="equipment-stage">Первые покупки</p>
               <h3>Шнур для электрической шпаги</h3>
@@ -70,7 +73,7 @@
             </div>
           </article>
           <article class="resource-card equipment-card" id="training-shoes">
-            <img class="equipment-photo" src="/images/equipment/shoes-on-track.webp" width="640" height="400" loading="lazy" decoding="async" alt="Ноги фехтовальщика в кроссовках на дорожке, одна стопа видна сбоку, другая со стороны пятки">
+            <a class="equipment-zoom" href="/images/equipment/shoes-on-track.webp"><img class="equipment-photo" src="/images/equipment/shoes-on-track.webp" width="640" height="400" loading="lazy" decoding="async" alt="Ноги фехтовальщика в кроссовках на дорожке, одна стопа видна сбоку, другая со стороны пятки"><span class="equipment-zoom-icon" aria-hidden="true"></span></a>
             <div class="equipment-card-body">
               <p class="equipment-stage">Первая тренировка</p>
               <h3>Сменная спортивная обувь</h3>
@@ -81,8 +84,8 @@
               </dl>
             </div>
           </article>
-          <article class="resource-card equipment-card equipment-pair-start">
-            <img class="equipment-photo" src="/images/equipment/epee.webp" width="640" height="400" loading="lazy" decoding="async" alt="Спортивная шпага целиком: длинный клинок, круглая гарда и прямая рукоять">
+          <article class="resource-card equipment-card">
+            <a class="equipment-zoom" href="/images/equipment/epee.webp"><img class="equipment-photo equipment-photo-full" src="/images/equipment/epee.webp" width="1200" height="1600" loading="lazy" decoding="async" alt="Две электрические шпаги целиком, с клинками, гардами и рукоятями"><span class="equipment-zoom-icon" aria-hidden="true"></span></a>
             <div class="equipment-card-body">
               <p class="equipment-stage">Регулярные занятия</p>
               <h3>Электрическая шпага</h3>
@@ -94,7 +97,7 @@
             </div>
           </article>
           <article class="resource-card equipment-card">
-            <img class="equipment-photo" src="/images/equipment/mask.webp" width="640" height="400" loading="lazy" decoding="async" alt="Маска для шпаги: тёмная металлическая сетка и закрывающий шею белый подбородник">
+            <a class="equipment-zoom" href="/images/equipment/mask.webp"><img class="equipment-photo equipment-photo-full" src="/images/equipment/mask.webp" width="1194" height="1600" loading="lazy" decoding="async" alt="Маска с тёмной сеткой и белым защитным воротником"><span class="equipment-zoom-icon" aria-hidden="true"></span></a>
             <div class="equipment-card-body">
               <p class="equipment-stage">Регулярные занятия</p>
               <h3>Фехтовальная маска</h3>
@@ -106,7 +109,7 @@
             </div>
           </article>
           <article class="resource-card equipment-card">
-            <img class="equipment-photo" src="/images/equipment/jacket.webp" width="640" height="400" loading="lazy" decoding="async" alt="Белая защитная куртка с высоким воротником, длинными рукавами и нижним ремешком">
+            <a class="equipment-zoom" href="/images/equipment/jacket.webp"><img class="equipment-photo equipment-photo-full" src="/images/equipment/jacket.webp" width="1600" height="1200" loading="lazy" decoding="async" alt="Белая защитная куртка с высоким воротником, длинными рукавами и нижним ремешком"><span class="equipment-zoom-icon" aria-hidden="true"></span></a>
             <div class="equipment-card-body">
               <p class="equipment-stage">Регулярные занятия</p>
               <h3>Фехтовальная куртка</h3>
@@ -118,10 +121,10 @@
             </div>
           </article>
           <article class="resource-card equipment-card">
-            <img class="equipment-photo" src="/images/equipment/plastron.webp" width="640" height="400" loading="lazy" decoding="async" alt="Белый набочник с одним коротким рукавом и боковой застёжкой">
+            <a class="equipment-zoom" href="/images/equipment/plastron.webp"><img class="equipment-photo equipment-photo-full" src="/images/equipment/plastron.webp" width="1476" height="1600" loading="lazy" decoding="async" alt="Белый набочник с одним коротким рукавом и боковой застёжкой"><span class="equipment-zoom-icon" aria-hidden="true"></span></a>
             <div class="equipment-card-body">
               <p class="equipment-stage">Регулярные занятия</p>
-              <h3>Защитный набочник</h3>
+              <h3 id="plastron-title">Защитный набочник</h3>
               <p>Надевается под куртку и дополнительно защищает вооружённую руку и часть туловища.</p>
               <dl class="equipment-details">
                 <div><dt>Когда покупать</dt><dd>Подбирайте вместе с курткой. До покупки спросите о клубном комплекте.</dd></div>
@@ -130,15 +133,15 @@
             </div>
           </article>
           <article class="resource-card equipment-card">
-            <img class="equipment-photo equipment-photo-contained" src="/images/equipment/womens-chest-protector.webp" width="320" height="304" loading="lazy" decoding="async" alt="Женская жёсткая защита груди с двумя лямками">
+            <a class="equipment-zoom" href="/images/equipment/womens-chest-protector.webp"><img class="equipment-photo equipment-photo-full" src="/images/equipment/womens-chest-protector.webp" width="1349" height="1600" loading="lazy" decoding="async" alt="Жёсткий нагрудник с верхними креплениями лямок"><span class="equipment-zoom-icon" aria-hidden="true"></span></a>
             <div class="equipment-card-body">
               <p class="equipment-stage">Соревнования</p>
               <h3 id="chest-protection-title">Женская жёсткая защита груди</h3>
               <p>Обязательна для спортсменок на соревнованиях по шпаге. Примерьте её вместе с набочником и курткой.</p>
             </div>
           </article>
-          <article class="resource-card equipment-card equipment-pair-start">
-            <img class="equipment-photo" src="/images/equipment/breeches.webp" width="640" height="400" loading="lazy" decoding="async" alt="Белые фехтовальные брюки до колен с подтяжками">
+          <article class="resource-card equipment-card">
+            <a class="equipment-zoom" href="/images/equipment/breeches.webp"><img class="equipment-photo equipment-photo-full" src="/images/equipment/breeches.webp" width="1200" height="1600" loading="lazy" decoding="async" alt="Белые фехтовальные брюки до колен с подтяжками"><span class="equipment-zoom-icon" aria-hidden="true"></span></a>
             <div class="equipment-card-body">
               <p class="equipment-stage">Регулярные занятия</p>
               <h3>Фехтовальные брюки</h3>
@@ -150,7 +153,7 @@
             </div>
           </article>
           <article class="resource-card equipment-card">
-            <img class="equipment-photo" src="/images/equipment/socks.webp" width="640" height="400" loading="lazy" decoding="async" alt="Длинный белый спортивный носок до колена">
+            <a class="equipment-zoom" href="/images/equipment/socks.webp"><img class="equipment-photo equipment-photo-full" src="/images/equipment/socks.webp" width="1600" height="1087" loading="lazy" decoding="async" alt="Две высокие белые фехтовальные гетры с синими манжетами"><span class="equipment-zoom-icon" aria-hidden="true"></span></a>
             <div class="equipment-card-body">
               <p class="equipment-stage">Регулярные занятия</p>
               <h3>Высокие носки</h3>
@@ -165,12 +168,129 @@
         <details class="equipment-credits">
           <summary>Источники фотографий</summary>
           <ul>
-            <li>Перчатка, шнур, маска, куртка, набочник, брюки и носок: Joelamtdbroshk, <a href="https://commons.wikimedia.org/wiki/File:Epee_(2)_fencing_gear.png">Epee (2) fencing gear</a>, <a rel="license" href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a>. Предметы выделены из исходного изображения и размещены на нейтральном фоне.</li>
-            <li>Шпага: Cédric Filhol (Cirdec), <a href="https://commons.wikimedia.org/wiki/File:%C3%89p%C3%A9e.jpg">Épée</a>, общественное достояние по заявлению автора. Шпага выделена из исходного кадра и размещена на нейтральном фоне.</li>
             <li>Обувь: George E. Koronaios, <a href="https://commons.wikimedia.org/wiki/File:Fencer_holding_an_electric_%C3%A9p%C3%A9e_sword_with_a_French_grip,.jpg">Fencer holding an electric épée sword with a French grip</a>. Фото кадрировано до обуви на ногах спортсмена. Оригинал и кадрированный <code>shoes-on-track.webp</code> распространяются по <a rel="license" href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</li>
-            <li>Женская защита груди: Pschemp, <a href="https://commons.wikimedia.org/wiki/File:Chest_protector.jpg">Chest protector</a>, <a rel="license" href="https://creativecommons.org/licenses/by/2.5/">CC BY 2.5</a>. Фото уменьшено и преобразовано в WebP.</li>
           </ul>
         </details>
+      </section>
+      <section aria-labelledby="equipment-fit-title">
+        <h2 id="equipment-fit-title">Экипировка на спортсмене</h2>
+        <div class="resource-grid equipment-fit-grid">
+          <article class="resource-card">
+            <h3>Полный комплект спереди</h3>
+            <figure class="equipment-figure-portrait"><a class="equipment-zoom" href="/images/equipment/guide/kit-front.webp"><img src="/images/equipment/guide/kit-front.webp" width="1200" height="1600" loading="lazy" decoding="async" alt="Фехтовальный комплект на спортсменке, вид спереди"><span class="equipment-zoom-icon" aria-hidden="true"></span></a></figure>
+            <p>Маска закрывает лицо и шею. Куртка застёгнута, манжета перчатки закрывает край рукава, высокие носки заходят под брюки.</p>
+          </article>
+          <article class="resource-card">
+            <h3>Полный комплект сзади</h3>
+            <figure class="equipment-figure-portrait"><a class="equipment-zoom" href="/images/equipment/guide/kit-back.webp"><img src="/images/equipment/guide/kit-back.webp" width="1200" height="1600" loading="lazy" decoding="async" alt="Куртка перекрывает пояс брюк, а крепления маски находятся на затылке."><span class="equipment-zoom-icon" aria-hidden="true"></span></a></figure>
+            <p>Куртка перекрывает пояс брюк, а крепления маски находятся на затылке.</p>
+          </article>
+          <article class="resource-card">
+            <h3>Экипировка во время выпада</h3>
+            <figure><a class="equipment-zoom" href="/images/equipment/guide/kit-lunge.webp"><img src="/images/equipment/guide/kit-lunge.webp" width="1600" height="1306" loading="lazy" decoding="async" alt="При выпаде куртка и брюки продолжают перекрывать друг друга."><span class="equipment-zoom-icon" aria-hidden="true"></span></a></figure>
+            <p>При выпаде куртка и брюки продолжают перекрывать друг друга.</p>
+          </article>
+        </div>
+        <div class="resource-grid equipment-fit-protection">
+          <article class="resource-card">
+            <h3>Расположение женского нагрудника</h3>
+            <figure class="equipment-figure-portrait"><a class="equipment-zoom" href="/images/equipment/guide/kit-chest-protector.webp"><img src="/images/equipment/guide/kit-chest-protector.webp" width="1200" height="1600" loading="lazy" decoding="async" alt="Нагрудник и его лямки на спортсменке"><span class="equipment-zoom-icon" aria-hidden="true"></span></a></figure>
+            <p>Жёсткие чашки располагаются спереди на груди под фехтовальной курткой. Проверьте посадку и положение лямок вместе с тренером.</p>
+            <a class="start-link" href="#chest-protection-title">Посмотреть нагрудник</a>
+          </article>
+          <article class="resource-card">
+            <h3>Расположение защитного набочника</h3>
+            <figure class="equipment-figure-portrait"><a class="equipment-zoom" href="/images/equipment/guide/kit-plastron.webp"><img src="/images/equipment/guide/kit-plastron.webp" width="1200" height="1600" loading="lazy" decoding="async" alt="Защитный набочник на плече и корпусе спортсменки"><span class="equipment-zoom-icon" aria-hidden="true"></span></a></figure>
+            <p>Набочник надевают под куртку. Короткий рукав располагается на вооружённой руке, а защитная часть закрывает плечо и область под этой рукой.</p>
+            <a class="start-link" href="#plastron-title">Посмотреть набочник</a>
+          </article>
+        </div>
+        <a class="start-link" href="#equipment-page-nav">К разделам памятки</a>
+      </section>
+      <section aria-labelledby="equipment-guide-title">
+        <h2 id="equipment-guide-title">Устройство, уход и ремонт экипировки</h2>
+        <div class="resource-grid equipment-parts-grid">
+          <article class="resource-card equipment-part">
+            <h3>Кольцо куртки и карабин катушки</h3>
+            <div class="equipment-part-photos">
+                <figure><a class="equipment-zoom" href="/images/equipment/guide/jacket-ring.webp"><img src="/images/equipment/guide/jacket-ring.webp" width="1600" height="1200" loading="lazy" decoding="async" alt="Кольцо на куртке"><span class="equipment-marker equipment-marker-ring" aria-hidden="true"><span>Кольцо</span></span><span class="equipment-zoom-icon" aria-hidden="true"></span></a><figcaption>Кольцо на куртке</figcaption></figure>
+                <figure><a class="equipment-zoom" href="/images/equipment/guide/reel-clip.webp"><img src="/images/equipment/guide/reel-clip.webp" width="1600" height="1200" loading="lazy" decoding="async" alt="Карабин кабеля у точки крепления"><span class="equipment-marker equipment-marker-clip" aria-hidden="true"><span>Карабин</span></span><span class="equipment-zoom-icon" aria-hidden="true"></span></a><figcaption>Карабин кабеля у точки крепления</figcaption></figure>
+            </div>
+            <dl class="equipment-details">
+              <div><dt>Назначение</dt><dd>Кольцо пришито сбоку у нижнего края куртки. К нему цепляют карабин катушки, чтобы натяжение кабеля не приходилось на разъём личного шнура.</dd></div>
+              <div><dt>Что проверить</dt><dd>Осмотрите шов у кольца, проверьте, что карабин закрывается полностью. Признаки износа — разошедшиеся стежки, деформация кольца или заедающая защёлка.</dd></div>
+              <div><dt>При неисправности</dt><dd>Если кольцо оторвалось, сначала покажите место крепления тренеру. При целой ткани и основных швах можно восстановить крепление. Неисправный карабин заменяют совместимым по инструкции катушки. После ремонта проверьте, что кольцо держится, а карабин закрывается.</dd></div>
+            </dl>
+          </article>
+          <article class="resource-card equipment-part">
+            <h3>Молния и бегунок</h3>
+            <div class="equipment-part-photos">
+                <figure class="equipment-figure-portrait"><a class="equipment-zoom" href="/images/equipment/guide/jacket-zip.webp"><img src="/images/equipment/guide/jacket-zip.webp" width="1200" height="1600" loading="lazy" decoding="async" alt="Ряды зубьев передней молнии"><span class="equipment-zoom-icon" aria-hidden="true"></span></a><figcaption>Ряды зубьев передней молнии</figcaption></figure>
+                <figure><a class="equipment-zoom" href="/images/equipment/guide/collar-fastener.webp"><img src="/images/equipment/guide/collar-fastener.webp" width="1600" height="1200" loading="lazy" decoding="async" alt="Бегунок застёжки у воротника"><span class="equipment-marker equipment-marker-slider" aria-hidden="true"><span>Бегунок</span></span><span class="equipment-zoom-icon" aria-hidden="true"></span></a><figcaption>Бегунок застёжки у воротника</figcaption></figure>
+            </div>
+            <dl class="equipment-details">
+              <div><dt>Назначение</dt><dd>Молния закрывает переднюю часть куртки. Бегунок соединяет её зубья.</dd></div>
+              <div><dt>Что проверить</dt><dd>Полностью застегните молнию и проверьте, не расходится ли она за бегунком. Осмотрите зубья и швы. Заедание, пропуски зубьев и отрыв тесьмы требуют проверки.</dd></div>
+              <div><dt>При неисправности</dt><dd>Если зубья и тесьма целы, можно заменить бегунок. При повреждении зубьев или тесьмы меняют молнию целиком. Перед заменой покажите куртку тренеру, чтобы оценить состояние защитной ткани. После ремонта проверьте, что молния закрывается до конца и не расходится.</dd></div>
+            </dl>
+          </article>
+          <article class="resource-card equipment-part">
+            <h3>Липучка воротника</h3>
+            <div class="equipment-part-photos">
+                <figure><a class="equipment-zoom" href="/images/equipment/guide/collar-fastener.webp"><img src="/images/equipment/guide/collar-fastener.webp" width="1600" height="1200" loading="lazy" decoding="async" alt="Обе половины липучки открытого воротника"><span class="equipment-marker equipment-marker-collar" aria-hidden="true"><span>Липучка</span></span><span class="equipment-marker equipment-marker-collar-tab" aria-hidden="true"></span><span class="equipment-zoom-icon" aria-hidden="true"></span></a><figcaption>Обе половины липучки открытого воротника</figcaption></figure>
+            </div>
+            <dl class="equipment-details">
+              <div><dt>Назначение</dt><dd>Половины липучки находятся на концах воротника. Закрытая застёжка удерживает воротник на месте.</dd></div>
+              <div><dt>Что проверить</dt><dd>Застегните воротник и убедитесь, что липучка держится при повороте головы. Ищите засорение ворсом, отрыв краёв и износ крючков.</dd></div>
+              <div><dt>При неисправности</dt><dd>Изношенную липучку можно заменить в ателье или самостоятельно, если есть нужные навыки и работа не затрагивает защитную ткань и основные швы. При сомнениях покажите куртку тренеру. После замены проверьте, что воротник не открывается при движении.</dd></div>
+            </dl>
+          </article>
+          <article class="resource-card equipment-part">
+            <h3>Нижняя лямка куртки</h3>
+            <div class="equipment-part-photos">
+                <figure><a class="equipment-zoom" href="/images/equipment/guide/jacket-back.webp"><img src="/images/equipment/guide/jacket-back.webp" width="1600" height="1200" loading="lazy" decoding="async" alt="Лямка внизу спинки куртки"><span class="equipment-marker equipment-marker-strap" aria-hidden="true"><span>Лямка</span></span><span class="equipment-zoom-icon" aria-hidden="true"></span></a><figcaption>Лямка внизу спинки куртки</figcaption></figure>
+            </div>
+            <dl class="equipment-details">
+              <div><dt>Назначение</dt><dd>Лямка идёт от нижнего края куртки между ногами и удерживает куртку от задирания.</dd></div>
+              <div><dt>Что проверить</dt><dd>Проверьте фиксацию перед тренировкой. Осмотрите лямку и места пришивания. Растяжение, надрыв, расходящиеся стежки и сломанная застёжка снижают надёжность.</dd></div>
+              <div><dt>При неисправности</dt><dd>Если повреждена только лямка или её крепление, можно восстановить крепление или подобрать лямку той же длины и прочности. Сначала покажите место повреждения тренеру. После ремонта проверьте, что лямка держится и куртка не задирается.</dd></div>
+            </dl>
+          </article>
+          <article class="resource-card equipment-part">
+            <h3>Крепления маски</h3>
+            <div class="equipment-part-photos">
+                <figure class="equipment-figure-portrait"><a class="equipment-zoom" href="/images/equipment/guide/kit-back.webp"><img src="/images/equipment/guide/kit-back.webp" width="1200" height="1600" loading="lazy" decoding="async" alt="Крепления маски расположены на затылке"><span class="equipment-marker equipment-marker-mask-tongue" aria-hidden="true"><span>Язычок</span></span><span class="equipment-marker equipment-marker-mask-strap" aria-hidden="true"><span>Ремень</span></span><span class="equipment-zoom-icon" aria-hidden="true"></span></a><figcaption>Крепления маски расположены на затылке</figcaption></figure>
+            </div>
+            <dl class="equipment-details">
+              <div><dt>Назначение</dt><dd>На этой маске верхний металлический язычок с защитной накладкой прилегает к затылку, а задний эластичный ремень удерживает маску от смещения. У других моделей крепления могут отличаться.</dd></div>
+              <div><dt>Что проверить</dt><dd>Проверьте, что язычок не деформирован и накладка держится. Ремень должен сохранять упругость и надёжно застёгиваться. Закройте все крепления и убедитесь, что маска не смещается при повороте головы.</dd></div>
+              <div><dt>При неисправности</dt><dd>При люфте, разрыве ремня, повреждении язычка или сетки отложите маску до квалифицированной проверки.</dd></div>
+            </dl>
+          </article>
+          <article class="resource-card equipment-part">
+            <h3>Перчатка и манжета</h3>
+            <div class="equipment-part-photos">
+                <figure class="equipment-figure-portrait"><a class="equipment-zoom" href="/images/equipment/guide/glove-palm.webp"><img src="/images/equipment/guide/glove-palm.webp" width="868" height="1600" loading="lazy" decoding="async" alt="Манжета ниже ладони закрывает рукав"><span class="equipment-marker equipment-marker-cuff" aria-hidden="true"><span>Манжета</span></span><span class="equipment-zoom-icon" aria-hidden="true"></span></a><figcaption>Манжета ниже ладони закрывает рукав</figcaption></figure>
+            </div>
+            <dl class="equipment-details">
+              <div><dt>Назначение</dt><dd>Манжета находится у запястья и закрывает край рукава вооружённой руки.</dd></div>
+              <div><dt>Что проверить</dt><dd>Проверьте перекрытие рукава в стойке и при выпрямлении руки. Осмотрите швы, ладонь и манжету. Ищите истончение, отверстия, разрывы и изношенную застёжку, если она есть.</dd></div>
+              <div><dt>При неисправности</dt><dd>Если перчатка порвана или манжета больше не перекрывает рукав, возьмите исправную перчатку. Покажите повреждённую перчатку тренеру, чтобы решить, нужна ли замена.</dd></div>
+            </dl>
+          </article>
+        </div>
+        <div class="resource-card equipment-care" aria-labelledby="equipment-care-title">
+          <p><strong>Критические повреждения.</strong> При разрыве или истончении защитной ткани, расхождении основных швов, повреждении сетки или фиксаторов маски не используйте экипировку до квалифицированной проверки. Обычное ателье подходит для ремонта фурнитуры, если защитные элементы целы.</p>
+          <h3 id="equipment-care-title">Уход и проверка перед тренировкой</h3>
+          <ul class="equipment-care-grid">
+            <li><strong>Стирка</strong> Сверьтесь с ярлыком или инструкцией производителя для каждой вещи. При стирке формы закройте молнии и липучки согласно инструкции. Избегайте отбеливателя.</li>
+            <li><strong>Сушка</strong> После тренировки выньте влажную форму, перчатку и маску из сумки. Дайте им просохнуть в проветриваемом месте. Уход за подкладкой маски зависит от модели.</li>
+            <li><strong>Хранение</strong> Убирайте в сумку только сухую экипировку. Храните её в сухом месте, подальше от прямого солнца и источников тепла. Берегите сетку маски от давления тяжёлых предметов.</li>
+            <li><strong>Перед тренировкой</strong> Осмотрите сетку и фиксаторы маски, ткань и швы формы, застёжки, манжету и крепление кабеля. Проверьте шпагу и шнур на аппарате с тренером. Повреждённую защиту отложите до проверки специалистом.</li>
+          </ul>
+          <p><a href="https://fie.org/documents/rules">Правила FIE по экипировке</a> · <a href="https://www.leonpaul.com/blog/garment-care/">Рекомендации Leon Paul по уходу</a></p>
+        </div>
+        <a class="start-link" href="#equipment-page-nav">К разделам памятки</a>
       </section>
       <section aria-labelledby="equipment-faq-title">
         <h2 id="equipment-faq-title">Частые вопросы</h2>
@@ -186,6 +306,13 @@
       </div>
     </div>
   </main>
+  <dialog class="equipment-lightbox" aria-labelledby="equipment-lightbox-title">
+    <div class="equipment-lightbox-header">
+      <p id="equipment-lightbox-title">Просмотр фотографии</p>
+      <form method="dialog"><button class="button button-outline" autofocus>Закрыть</button></form>
+    </div>
+    <div class="equipment-lightbox-photo"><img alt=""></div>
+  </dialog>
   <footer class="site-footer"><div class="wrap footer-main"><div class="footer-brand"><img src="/images/logo/ffto-emblem-tgpu-144.webp?v=3cd7a2013566" width="144" height="144" alt=""><div><b>Федерация фехтования<br>Томской области</b><p>Официальный информационный ресурс региональной спортивной общественной организации.</p></div></div><div><h3>Разделы</h3><div class="footer-links"><a href="/news/">Новости</a><a href="/calendar/">Календарь</a><a href="/results/">Результаты</a><a href="/coaches/">Тренеры</a><a href="/organizations/">Организации</a><a href="/gallery/">Галерея</a><a href="/support/">Поддержать федерацию</a></div></div><div><h3>Контакты</h3><div class="footer-contacts"><a class="footer-contact-item" href="tel:+79833410327"><img src="/images/icons/phone.svg" alt="" aria-hidden="true"><span>8 (983) 341-03-27</span></a><a class="footer-contact-item" href="mailto:fencingtomsk@mail.ru"><img src="/images/icons/mail.svg" alt="" aria-hidden="true"><span>fencingtomsk@mail.ru</span></a><span class="footer-contact-item"><img src="/images/icons/location.svg" alt="" aria-hidden="true"><span>Томск, пр. Ленина, 207</span></span></div></div></div><div class="wrap footer-bottom"><span>© 2026 Федерация фехтования Томской области</span><span>Официальный сайт</span></div></footer>
 </body>
 </html>

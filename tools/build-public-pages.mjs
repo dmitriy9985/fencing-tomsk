@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { copyFile, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { competitionLinks, groupRelatedResults } from "../js/competition-links.mjs";
 import { build as calendarFile, googleCalendarUrl } from "../js/event-calendar.mjs";
 
 const origin = "https://fencing-tomsk.ru";
@@ -14,7 +15,7 @@ const assetExtensions = new Set([".html", ".css", ".js", ".mjs", ".svg", ".png",
 const sourceFolders = new Set(["admin", "images", "js"]);
 const rootFiles = new Set(["CNAME", "styles.css", "robots.txt", "sitemap.xml", "index.html"]);
 const newsFields = "id,published,title,date,date_label,summary,content,image_url,photos:news_photos(id,image_url,caption,alt_text,sort_order)";
-const eventFields = "id,published,title,start_date,end_date,date_precision,date_month,date_year,location,category_label,description,start_time,meeting_time,time_zone,organizer_contact,regulation_url,document_title,document_url,participant_groups,weapon_label,updated_at,results:competition_results(id,news_id,published)";
+const eventFields = "id,published,title,start_date,end_date,date_precision,date_month,date_year,location,category_label,description,start_time,meeting_time,time_zone,organizer_contact,regulation_url,document_title,document_url,participant_groups,weapon_label,updated_at,results:competition_results(id,news_id,published,competition_date)";
 const escaped = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => escaped[char]);
 const paragraphs = (value) => String(value || "").trim().split(/\n\s*\n/).filter(Boolean).map(part => `<p>${escape(part.trim())}</p>`).join("");
@@ -112,7 +113,13 @@ function detailPage(template, { item, kind, description, image, content }) {
     `<article id="event-detail" class="tournament-card" data-build-snapshot="true" aria-live="polite">${content}</article>`);
 }
 
-function newsContent(item, sourceFiles) {
+function relatedMarkup(links) {
+  if (!links.length) return "";
+  return '<nav class="result-actions" aria-label="Связанные материалы">' + links.map(({ href, label }) =>
+    `<a class="result-action" href="${escape(href)}">${escape(label)}</a>`).join("") + "</nav>";
+}
+
+function newsContent(item, sourceFiles, links = []) {
   const summary = item.summary || item.content || "";
   const photos = [...(item.photos || [])].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.id - b.id)
     .map(photo => ({ ...photo, url: publicImage(photo.image_url, sourceFiles) })).filter(({ url }) => url);
@@ -128,11 +135,11 @@ function newsContent(item, sourceFiles) {
     image: cover || photos[0]?.url,
     content: `<article class="news-detail-article"><a class="news-back-link" href="/news/">← Все новости</a>
 <header class="news-detail-header"><time datetime="${escape(item.date)}">${escape(time)}</time><h1>${escape(item.title)}</h1>${subtitle}</header>
-${hero}<div class="news-detail-content">${body}</div>${gallery}</article>`
+${hero}<div class="news-detail-content">${body}</div>${gallery}${relatedMarkup(links)}</article>`
   };
 }
 
-function eventContent(item) {
+function eventContent(item, links = []) {
   const date = eventDate(item);
   const time = (value) => value ? value.slice(0, 5) + (item.time_zone === "Asia/Tomsk" ? " по Томску" : " по местному времени") : "";
   const participants = (item.participant_groups || []).map(({ label, birth_years }) => [label, birth_years].filter(Boolean).join(" · ")).filter(Boolean).join("; ");
@@ -158,7 +165,7 @@ function eventContent(item) {
   return {
     description: compact([date, item.location, item.description || item.category_label || item.title].filter(Boolean).join(" · ")),
     content: `<p class="event-category">${escape(date)}</p><h1>${escape(item.title)}</h1>${facts ? `<dl>${facts}</dl>` : ""}
-${description}${documentSection}${calendars}`
+${description}${documentSection}${relatedMarkup(links)}${calendars}`
   };
 }
 
@@ -193,6 +200,9 @@ async function publishedRows(table, fields, publicKey, request) {
     if (table === "competition_events") {
       endpoint.searchParams.set("results.published", "eq.true");
       endpoint.searchParams.set("results.order", "id.desc");
+    }
+    if (table === "competition_results") {
+      endpoint.searchParams.set("event_id", "is.null");
     }
     const response = await request(endpoint, {
       headers: { apikey: publicKey, "Cache-Control": "no-cache" }, signal: AbortSignal.timeout(20_000)
@@ -236,9 +246,11 @@ export async function buildPublicPages(output, request = fetch, sourceRoot = roo
     || (sourceFolders.has(file.split("/")[0]) && assetExtensions.has(extname(file)))));
   const config = await readFile(join(sourceRoot, "js/supabase-config.js"), "utf8");
   const key = publicKeyFromConfig(config);
-  const [news, events] = await Promise.all([
+  const [news, events, albums, standaloneResults] = await Promise.all([
     publishedRows("news", newsFields, key, request),
-    publishedRows("competition_events", eventFields, key, request)
+    publishedRows("competition_events", eventFields, key, request),
+    publishedRows("gallery_albums", "id,title,published,event_id", key, request),
+    publishedRows("competition_results", "id,title,published,news_id,competition_date", key, request)
   ]);
   const stage = await mkdtemp(join(dirname(target), ".ffto-pages-"));
   const created = new Set(files);
@@ -260,16 +272,37 @@ export async function buildPublicPages(output, request = fetch, sourceRoot = roo
     const routeCode = replaceRequired(routesScript, /\/\* GENERATED_PUBLICATION_IDS \*\/ \{ news: \[\], event: \[\] \}/, JSON.stringify(ids));
     await write("js/publication-routes.js", routeCode);
     const routeVersion = createHash("sha256").update(routeCode).digest("hex").slice(0, 16);
-    for (const path of ["index.html", "news/index.html", "calendar/index.html", "calendar/event/index.html"]) {
+    for (const path of ["index.html", "news/index.html", "calendar/index.html", "calendar/event/index.html", "gallery/index.html", "results/index.html"]) {
       const template = await readFile(join(stage, path), "utf8");
       await write(path, replaceRequired(template, /\/js\/publication-routes\.js/, "/js/publication-routes.js?v=" + routeVersion));
     }
     const newsTemplate = await readFile(join(stage, "news/index.html"), "utf8");
     const eventTemplate = await readFile(join(stage, "calendar/event/index.html"), "utf8");
-    const newsDetails = new Map(news.map(item => [item.id, newsContent(item, files)]));
+    const newsById = new Map(news.map(item => [item.id, item]));
+    const eventLinks = new Map();
+    const resultsByNews = new Map();
+    function registerResult(result) {
+      if (!result.news) return;
+      const id = result.news.id;
+      if (!resultsByNews.has(id)) resultsByNews.set(id, []);
+      resultsByNews.get(id).push(result);
+    }
+    for (const item of events) {
+      const event = { id: item.id, albums: albums.filter(album => album.event_id === item.id) };
+      const results = (item.results || []).filter(result => result.published === true)
+        .map(result => ({ ...result, event, news: newsById.get(result.news_id) }));
+      results.forEach(registerResult);
+      eventLinks.set(item.id, competitionLinks({ event, results, albums: event.albums }, { exclude: "event" }));
+    }
+    standaloneResults.forEach(result => registerResult({ ...result, news: newsById.get(result.news_id) }));
+    const newsDetails = new Map(news.map(item => {
+      const links = groupRelatedResults(resultsByNews.get(item.id) || [])
+        .flatMap(group => competitionLinks(group, { exclude: "news" }));
+      return [item.id, newsContent(item, files, links)];
+    }));
     for (const [kind, items, template] of [["news", news, newsTemplate], ["event", events, eventTemplate]]) {
       for (const item of items) {
-        const parts = kind === "news" ? newsDetails.get(item.id) : eventContent(item);
+        const parts = kind === "news" ? newsDetails.get(item.id) : eventContent(item, eventLinks.get(item.id));
         if (kind === "event") {
           parts.image = (item.results || []).filter(result => result.published === true)
             .map(result => newsDetails.get(result.news_id)?.image).find(Boolean);

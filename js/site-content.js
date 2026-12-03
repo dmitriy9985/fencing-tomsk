@@ -297,9 +297,9 @@
     }
     const endpoint = new URL("/rest/v1/competition_events", config.url);
     endpoint.search = new URLSearchParams({
-      select: "id,title,start_date,end_date,date_precision,date_month,date_year,location,category_label,description,start_time,meeting_time,time_zone,organizer_contact,regulation_url,document_title,document_url,updated_at,results:competition_results(id,title,news:news(id,title))",
+      select: "id,title,start_date,end_date,date_precision,date_month,date_year,location,category_label,description,start_time,meeting_time,time_zone,organizer_contact,regulation_url,document_title,document_url,participant_groups,weapon_label,updated_at,results:competition_results(id,competition_date,news:news(id,title)),albums:gallery_albums(id,title)",
       id: "eq." + id, published: "eq.true", "results.published": "eq.true",
-      "results.news.published": "eq.true", "results.order": "competition_date.desc,id.desc"
+      "results.news.published": "eq.true", "albums.published": "eq.true", "results.order": "competition_date.desc,id.desc"
     });
     try {
       const response = await fetch(endpoint, { headers: { apikey: config.anonKey }, signal });
@@ -314,7 +314,9 @@
         ? await import("./event-calendar.mjs?v=calendar-export").catch(() => null)
         : null;
       if (signal?.aborted) return;
-      renderCard(item, target, exportModule);
+      const related = await import("./competition-links.mjs");
+      if (signal?.aborted) return;
+      renderCard(item, target, exportModule, related);
       return item.title;
     } catch {
       if (!signal?.aborted && !target.dataset.buildSnapshot) {
@@ -389,7 +391,7 @@
     syncDialog();
   }
 
-  function renderCard(item, target, exportModule) {
+  function renderCard(item, target, exportModule, related) {
     const content = document.createDocumentFragment();
     function element(tag, text) {
       const node = document.createElement(tag);
@@ -418,6 +420,9 @@
     }
     fact("Где", item.location);
     fact("Категория соревнования", item.category_label);
+    fact("Участники", (item.participant_groups || []).map(({ label, birth_years }) =>
+      [label, birth_years].filter(Boolean).join(" · ")).filter(Boolean).join("; "));
+    fact("Оружие", item.weapon_label);
     for (const [label, time] of [["Сбор", item.meeting_time], ["Первый старт", item.start_time]]) {
       if (time) fact(label, time.slice(0, 5) + (item.time_zone === "Asia/Tomsk" ? " по Томску" : " по местному времени"));
     }
@@ -431,16 +436,9 @@
       const block = section("Документы");
       documents.forEach(([url, label]) => link(block, label, url));
     }
-    const results = item.results || [];
-    if (results.length) {
-      const block = section("Результаты и новости");
-      const news = new Map();
-      for (const result of results) {
-        link(block, "Результаты · " + result.title, "/results/#result-" + result.id);
-        if (result.news) news.set(result.news.id, result.news.title);
-      }
-      for (const [newsId, title] of news) link(block, "Новость · " + title, "/news/?id=" + newsId);
-    }
+    related.appendCompetitionLinks(content, related.competitionLinks({
+      event: item, results: item.results, albums: item.albums
+    }, { exclude: "event", publicationHref: publications?.href }));
     // A bad time zone in imported data must not hide the rest of the card.
     try {
       const file = exportModule?.build(item);
@@ -647,7 +645,8 @@
   async function loadGallery() {
     const albumsResult = await client
       .from("gallery_albums")
-      .select("id,title,description,event_date,sort_order,created_at")
+      .select("id,title,description,event_date,sort_order,created_at,event:competition_events(id,results:competition_results(id,competition_date,news:news(id,title)))")
+      .eq("event.published", true).eq("event.results.published", true).eq("event.results.news.published", true)
       .eq("published", true)
       .order("sort_order", { ascending: true })
       .order("event_date", { ascending: false, nullsFirst: false })
@@ -681,13 +680,14 @@
       throw new Error("Получен некорректный ответ для фотографий.");
     }
 
+    const related = await import("./competition-links.mjs");
     const list = document.createElement("div");
     list.className = "gallery-album-list";
     const fragment = document.createDocumentFragment();
     fragment.append(list);
     albumsResult.data.forEach((album) => {
       const photos = photosResult.data.filter((photo) => photo.album_id === album.id);
-      const section = createAlbum(album, photos);
+      const section = createAlbum(album, photos, related);
       const card = document.createElement("a");
       card.className = "gallery-album-card";
       card.href = "#" + section.id;
@@ -707,7 +707,7 @@
     container.dispatchEvent(new Event("gallery:ready"));
   }
 
-  function createAlbum(album, photos) {
+  function createAlbum(album, photos, related) {
     const section = document.createElement("section");
     section.className = "gallery-album gallery-album-detail";
     section.id = "album-" + album.id;
@@ -727,6 +727,11 @@
       photos.length + " фото"].filter(Boolean).join(" · ");
     heading.append(description);
     section.append(heading);
+    if (album.event) {
+      related.appendCompetitionLinks(section, related.competitionLinks({
+        event: album.event, results: album.event.results
+      }, { publicationHref: publications?.href }));
+    }
     if (photos.length) {
       const grid = document.createElement("div");
       grid.className = "gallery-grid";

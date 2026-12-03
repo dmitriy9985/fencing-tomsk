@@ -15,13 +15,15 @@ const event = (id, fields = {}) => ({ id, published: true, title: `Соревн�
   start_time: "10:00", time_zone: "Asia/Tomsk", description: "Большой зал предоставлен до 14:00.",
   participant_groups: [{ label: "Мужчины и женщины", birth_years: "2013 и старше" }], ...fields });
 
-function fixture({ newsRows = [], eventRows = [], pageSize = 200 } = {}) {
+function fixture({ newsRows = [], eventRows = [], albumRows = [], standaloneResults = [], pageSize = 200 } = {}) {
   return async (url, request) => {
     assert.ok(request.headers.apikey);
     assert.equal(url.searchParams.get("published"), "eq.true");
     assert.equal(url.searchParams.get("order"), "id.asc");
-    const rows = url.pathname.endsWith("/news") ? newsRows : eventRows;
+    const rows = ({ news: newsRows, competition_events: eventRows, gallery_albums: albumRows,
+      competition_results: standaloneResults })[url.pathname.split("/").at(-1)];
     if (rows === eventRows) assert.equal(url.searchParams.get("results.published"), "eq.true");
+    if (rows === standaloneResults) assert.equal(url.searchParams.get("event_id"), "is.null");
     const after = Number(url.searchParams.get("id").slice(3));
     return Response.json(rows.filter(row => row.published && row.id > after).slice(0, pageSize));
   };
@@ -87,6 +89,36 @@ test("separate public HTML, metadata, sitemap, and fingerprint on successive bui
   await assert.rejects(readFile(join(updated, "calendar/event/8/index.html")), { code: "ENOENT" });
   assert.match(await readFile(join(updated, "news/2/index.html"), "utf8"), /Исправленный заголовок/);
   assert.doesNotMatch(await readFile(join(updated, "sitemap.xml"), "utf8"), /news\/1\/|event\/8\//);
+});
+
+test("generated detail pages link only published materials and one result per tournament", async (t) => {
+  const output = join(await tempDirectory(t), "site");
+  await buildPublicPages(output, fixture({
+    newsRows: [news(14), news(15, { published: false })],
+    eventRows: [event(8, { results: [
+      { id: 10, news_id: 14, published: true, competition_date: "2026-11-29" },
+      { id: 9, news_id: 14, published: true, competition_date: "2026-11-29" },
+      { id: 7, news_id: 14, published: true, competition_date: "2026-11-28" },
+      { id: 99, news_id: 15, published: false }
+    ] }), event(11, { results: [{ id: 33, published: true, news_id: 15 }] })],
+    albumRows: [
+      { id: 4, title: "СФО", published: true, event_id: 8 },
+      { id: 5, title: "Черновик", published: false, event_id: 8 },
+      { id: 6, title: "Общий альбом", published: true, event_id: null }
+    ],
+    standaloneResults: [{ id: 20, title: "Отдельный результат", published: true, news_id: 14 }]
+  }));
+  const eventHtml = await readFile(join(output, "calendar/event/8/index.html"), "utf8");
+  const newsHtml = await readFile(join(output, "news/14/index.html"), "utf8");
+  for (const html of [eventHtml, newsHtml]) {
+    assert.equal((html.match(/href="\/gallery\/#album-4"/g) || []).length, 1);
+    assert.equal((html.match(/href="\/results\/#result-9"/g) || []).length, 1);
+    assert.doesNotMatch(html, /#album-[56]|#result-(7|10|99)|href="\/news\/15\//);
+  }
+  assert.match(eventHtml, /href="\/news\/14\/"/);
+  assert.match(newsHtml, /href="\/calendar\/event\/8\/"/);
+  assert.match(newsHtml, /href="\/results\/#result-20"/);
+  assert.doesNotMatch(await readFile(join(output, "calendar/event/11/index.html"), "utf8"), /href="\/news\/15\//);
 });
 
 test("API failure or unexpected draft refuses to produce a deployable artifact", async (t) => {

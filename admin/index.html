@@ -18,7 +18,7 @@
   <script defer src="calendar-filter.js?v=3.3"></script>
   <script defer src="calendar.js?v=calendar-participants"></script>
   <script defer src="results.js?v=atomic-1"></script>
-  <script defer src="gallery.js?v=album-move-v1"></script>
+  <script defer src="gallery.js?v=album-event-v1"></script>
   <script defer src="home.js"></script>
   <script defer src="admin.js"></script>
 </head>
@@ -434,6 +434,7 @@
                 <label>Описание<textarea id="gallery-album-description" maxlength="2000" rows="5"></textarea></label>
                 <div class="form-grid two-columns">
                   <label>Дата события<input id="gallery-album-date" type="date"></label>
+                  <label>Связанное соревнование<select id="gallery-album-event"><option value="">Без привязки</option></select></label>
                   <label>Порядок<input id="gallery-album-order" type="number" min="0" step="1" value="0" required></label>
                 </div>
                 <label class="checkbox-label"><input id="gallery-album-published" type="checkbox"><span><b>Опубликовано</b><small>Неопубликованный альбом не запрашивается публичным сайтом.</small></span></label>

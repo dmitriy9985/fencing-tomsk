@@ -14,6 +14,7 @@
     albumForm: document.getElementById("gallery-album-form"),
     albumTitle: document.getElementById("gallery-album-title"),
     albumDescription: document.getElementById("gallery-album-description"),
+    albumEvent: document.getElementById("gallery-album-event"),
     albumDate: document.getElementById("gallery-album-date"),
     albumOrder: document.getElementById("gallery-album-order"),
     albumPublished: document.getElementById("gallery-album-published"),
@@ -38,6 +39,7 @@
   };
 
   let albums = [];
+  let competitions = null;
   let photos = [];
   let selectedAlbum = null;
   let editingAlbum = null;
@@ -88,7 +90,7 @@
     try {
       const { data, error } = await client
         .from("gallery_albums")
-        .select("id,title,description,event_date,published,sort_order,created_at,updated_at")
+        .select("id,title,description,event_date,event_id,published,sort_order,created_at,updated_at")
         .order("sort_order", { ascending: true })
         .order("event_date", { ascending: false, nullsFirst: false })
         .order("created_at", { ascending: false });
@@ -105,7 +107,15 @@
           elements.selectedTitle.textContent = selectedAlbum.title;
         }
       }
+      const events = await client.from("competition_events").select("id,title,start_date,published")
+        .order("start_date", { ascending: false, nullsFirst: false }).order("id", { ascending: false });
+      competitions = events.error ? null : events.data;
+      if (!elements.albumEditor.hidden) {
+        const eventId = elements.albumEvent.disabled ? editingAlbum?.event_id : elements.albumEvent.value;
+        setAlbumEventOptions(eventId);
+      }
       renderAlbums();
+
     } catch (error) {
       elements.albumList.replaceChildren(api.createStateBlock("Не удалось загрузить альбомы."));
       api.showMessage(api.readableError(error, "Не удалось загрузить альбомы."), "error");
@@ -156,6 +166,17 @@
     }
   }
 
+  function setAlbumEventOptions(eventId) {
+    const select = elements.albumEvent;
+    select.replaceChildren(new Option(competitions ? "Без привязки" : "Календарь недоступен", ""));
+    select.disabled = !competitions;
+    for (const event of competitions || []) {
+      const label = [event.start_date, event.title, event.published ? "" : "черновик"].filter(Boolean).join(" · ");
+      select.add(new Option(label, String(event.id)));
+    }
+    select.value = eventId ? String(eventId) : "";
+  }
+
   function openCreateAlbum() {
     if (!prepareForFormChange()) {
       return;
@@ -164,6 +185,7 @@
     editingAlbum = null;
     elements.albumForm.reset();
     elements.albumOrder.value = "0";
+    setAlbumEventOptions(null);
     elements.albumEditorTitle.textContent = "Новый альбом";
     elements.albumEditor.hidden = false;
     api.setDirty(sectionName, false);
@@ -180,6 +202,7 @@
     elements.albumTitle.value = album.title || "";
     elements.albumDescription.value = album.description || "";
     elements.albumDate.value = album.event_date || "";
+    setAlbumEventOptions(album.event_id);
     elements.albumOrder.value = String(album.sort_order || 0);
     elements.albumPublished.checked = Boolean(album.published);
     elements.albumEditorTitle.textContent = "Изменение альбома";
@@ -217,6 +240,7 @@
       title: elements.albumTitle.value.trim(),
       description: elements.albumDescription.value.trim(),
       event_date: elements.albumDate.value || null,
+      ...(!elements.albumEvent.disabled && { event_id: elements.albumEvent.value ? Number(elements.albumEvent.value) : null }),
       published: elements.albumPublished.checked,
       sort_order: Number(elements.albumOrder.value)
     };
@@ -226,7 +250,7 @@
       const query = editingAlbum
         ? api.getClient().from("gallery_albums").update(payload).eq("id", editingAlbum.id)
         : api.getClient().from("gallery_albums").insert(payload);
-      const { data, error } = await query.select("id,title,description,event_date,published,sort_order,created_at,updated_at").single();
+      const { data, error } = await query.select("id,title,description,event_date,event_id,published,sort_order,created_at,updated_at").single();
       if (error) {
         throw error;
       }
@@ -615,6 +639,7 @@
 
   function reset() {
     albums = [];
+    competitions = null;
     photos = [];
     selectedAlbum = null;
     editingAlbum = null;

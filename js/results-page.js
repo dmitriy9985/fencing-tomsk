@@ -51,7 +51,7 @@
         protocol_url,
         created_at,
         event_id,
-        event:competition_events(id,title,location,category_label,start_date,end_date,date_precision),
+        event:competition_events(id,title,location,category_label,start_date,end_date,date_precision,albums:gallery_albums(id,title)),
         news:news(id,title),
         entries:competition_result_entries(
           place,
@@ -64,6 +64,7 @@
       `)
       .eq("published", true)
       .eq("event.published", true)
+      .eq("event.albums.published", true)
       .eq("news.published", true)
       .order("competition_date", { ascending: false })
       .order("created_at", { ascending: false });
@@ -452,7 +453,10 @@
     const actions = document.createElement("div");
     actions.className = "result-actions";
     if (event?.id) {
-      actions.append(createLink(`/calendar/event/?id=${encodeURIComponent(event.id)}`, "Карточка соревнований", false));
+      actions.append(createLink(publicationHref("event", event.id), "Карточка соревнований", false));
+      for (const album of event.albums || []) {
+        actions.append(createLink(`/gallery/#album-${encodeURIComponent(album.id)}`, "Фотоальбом · " + album.title, false));
+      }
     }
     const news = new Map();
     const protocols = new Map();
@@ -466,7 +470,7 @@
     }
     for (const article of news.values()) {
       const label = news.size > 1 && article.title ? article.title : "Новость о соревновании";
-      actions.append(createLink(`/news/?id=${encodeURIComponent(article.id)}`, label, false));
+      actions.append(createLink(publicationHref("news", article.id), label, false));
     }
     for (const [url, sources] of protocols) {
       const source = new URL(url);
@@ -477,6 +481,11 @@
       actions.append(createLink(url, label, true));
     }
     return actions;
+  }
+
+  function publicationHref(kind, id) {
+    return window.FFTO_PUBLICATIONS?.href(kind, id)
+      || `${kind === "news" ? "/news/" : "/calendar/event/"}?id=${encodeURIComponent(id)}`;
   }
 
   function protocolTitle(sources) {

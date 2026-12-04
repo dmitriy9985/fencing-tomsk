@@ -1,8 +1,8 @@
 -- Install after approval of the token, with its value stored only in Vault.
 -- This file installs the private dispatcher, but does not schedule it.
-create extension if not exists http with schema extensions;
 create schema if not exists ffto_pages;
 revoke all on schema ffto_pages from public, anon, authenticated;
+create extension http with schema ffto_pages;
 
 create table ffto_pages.dispatch_log (
   slot timestamptz primary key,
@@ -21,8 +21,8 @@ declare
   slot_start timestamptz := date_bin(interval '15 minutes', clock_timestamp(), '2000-01-01 UTC'::timestamptz);
   token text;
   expires_on date;
-  headers extensions.http_header[];
-  response extensions.http_response;
+  headers ffto_pages.http_header[];
+  response ffto_pages.http_response;
   api constant text := 'https://api.github.com/repos/dmitriy9985/fencing-tomsk/actions/workflows/public-pages.yml';
 begin
   -- One attempt per slot, plus a transaction lock across overlapping calls.
@@ -43,15 +43,15 @@ begin
       return;
     end if;
 
-    perform extensions.http_set_curlopt('CURLOPT_TIMEOUT_MS', '8000');
+    perform ffto_pages.http_set_curlopt('CURLOPT_TIMEOUT_MS', '8000');
     headers := array[
-      extensions.http_header('Authorization', 'Bearer ' || token),
-      extensions.http_header('Accept', 'application/vnd.github+json'),
-      extensions.http_header('User-Agent', 'ffto-pages-cron')
+      ffto_pages.http_header('Authorization', 'Bearer ' || token),
+      ffto_pages.http_header('Accept', 'application/vnd.github+json'),
+      ffto_pages.http_header('User-Agent', 'ffto-pages-cron')
     ];
-    select * into response from extensions.http((
+    select * into response from ffto_pages.http((
       'GET', api || '/runs?branch=main&per_page=20', headers, null, null
-    )::extensions.http_request);
+    )::ffto_pages.http_request);
     if response.status <> 200 then
       update ffto_pages.dispatch_log set status = 'list_error', http_status = response.status where slot = slot_start;
       return;
@@ -61,10 +61,10 @@ begin
       update ffto_pages.dispatch_log set status = 'workflow_busy' where slot = slot_start;
       return;
     end if;
-    select * into response from extensions.http((
+    select * into response from ffto_pages.http((
       'POST', api || '/dispatches', headers, 'application/json',
       jsonb_build_object('ref', 'main', 'inputs', jsonb_build_object('source', 'supabase-cron'))::text
-    )::extensions.http_request);
+    )::ffto_pages.http_request);
     update ffto_pages.dispatch_log
       set status = case when response.status in (200,204) then 'accepted' else 'dispatch_error' end,
           http_status = response.status where slot = slot_start;

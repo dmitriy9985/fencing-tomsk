@@ -3,6 +3,7 @@ run-name: Publish FFTO Pages · ${{ inputs.source || github.event_name }}
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [main]
     paths:
       - '.github/workflows/public-pages.yml'

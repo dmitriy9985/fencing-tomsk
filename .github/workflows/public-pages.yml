@@ -9,9 +9,15 @@ on:
       - 'tests/public-pages.test.mjs'
   push:
     branches: [main]
-  schedule:
-    - cron: '11,26,41,56 * * * *'
   workflow_dispatch:
+    inputs:
+      source:
+        description: "Source of the dispatch"
+        default: manual
+        type: choice
+        options:
+          - manual
+          - supabase-cron
 
 permissions:
   contents: read

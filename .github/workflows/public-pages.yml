@@ -1,4 +1,5 @@
 name: Publish FFTO Pages
+run-name: Publish FFTO Pages · ${{ inputs.source || github.event_name }}
 
 on:
   pull_request:
@@ -18,6 +19,10 @@ on:
         options:
           - manual
           - supabase-cron
+      token_days_left:
+        description: "Days until the Supabase dispatcher token expires"
+        type: number
+        required: false
 
 permissions:
   contents: read
@@ -49,6 +54,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Warn about dispatcher token expiry
+        if: github.event_name == 'workflow_dispatch' && inputs.source == 'supabase-cron'
+        env:
+          TOKEN_DAYS_LEFT: ${{ inputs.token_days_left }}
+        run: |
+          if [[ "$TOKEN_DAYS_LEFT" =~ ^[0-9]+$ ]] && (( TOKEN_DAYS_LEFT <= 30 )); then
+            echo "::warning title=FFTO Pages Cron token expires soon::Rotate the GitHub token in Supabase Vault. Days left: $TOKEN_DAYS_LEFT."
+          fi
       - run: node --test tests/public-pages.test.mjs
       - name: Build from the public Supabase API
         run: node tools/build-public-pages.mjs "$RUNNER_TEMP/ffto-public-site"

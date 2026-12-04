@@ -63,7 +63,9 @@ begin
     end if;
     select * into response from ffto_pages.http((
       'POST', api || '/dispatches', headers, 'application/json',
-      jsonb_build_object('ref', 'main', 'inputs', jsonb_build_object('source', 'supabase-cron'))::text
+      jsonb_build_object('ref', 'main', 'inputs', jsonb_build_object(
+        'source', 'supabase-cron', 'token_days_left', expires_on - (now() at time zone 'UTC')::date
+      ))::text
     )::ffto_pages.http_request);
     update ffto_pages.dispatch_log
       set status = case when response.status in (200,204) then 'accepted' else 'dispatch_error' end,
@@ -80,4 +82,6 @@ create view ffto_pages.health as
 select l.*, (select decrypted_secret::date from vault.decrypted_secrets
        where name = 'ffto_pages_github_expires_on') - (now() at time zone 'UTC')::date as token_days_left
 from ffto_pages.dispatch_log l;
+
+comment on view ffto_pages.health is 'A GitHub Actions warning appears when token_days_left reaches 30.';
 revoke all on ffto_pages.health from public, anon, authenticated;

@@ -4551,6 +4551,33 @@ body[data-page="gallery"] .gallery-album-detail {
   background: none;
 }
 
+.gallery-album-detail > .result-actions {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+
+.gallery-album-detail > .result-actions .result-action {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #fff;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--navy);
+}
+
+.gallery-album-detail > .result-actions .result-action:hover,
+.gallery-album-detail > .result-actions .result-action:focus-visible {
+  background: var(--navy);
+  color: #fff;
+}
+
+.gallery-album-detail > .result-actions .result-action:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
 .gallery-album-detail .gallery-grid {
   display: block;
   columns: 4;

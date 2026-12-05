@@ -680,7 +680,7 @@
       throw new Error("Получен некорректный ответ для фотографий.");
     }
 
-    const related = await import("./competition-links.mjs");
+    const related = await import("./competition-links.mjs?v=gallery-albums-v5");
     const list = document.createElement("div");
     list.className = "gallery-album-list";
     const fragment = document.createDocumentFragment();
@@ -730,7 +730,7 @@
     if (album.event) {
       related.appendCompetitionLinks(section, related.competitionLinks({
         event: album.event, results: album.event.results
-      }, { publicationHref: publications?.href }));
+      }, { publicationHref: publications?.href, compact: true }));
     }
     if (photos.length) {
       const grid = document.createElement("div");

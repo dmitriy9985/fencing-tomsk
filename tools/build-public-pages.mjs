@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { copyFile, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { competitionLinks, groupRelatedResults } from "../js/competition-links.mjs";
+import { competitionLinks, groupRelatedResults, newsCompetitionLinks } from "../js/competition-links.mjs";
 import { build as calendarFile, googleCalendarUrl } from "../js/event-calendar.mjs";
 
 const origin = "https://fencing-tomsk.ru";
@@ -115,9 +115,10 @@ function detailPage(template, { item, kind, description, image, content }) {
     `<article id="event-detail" class="tournament-card" data-build-snapshot="true" aria-live="polite">${content}</article>`);
 }
 
-function relatedMarkup(links) {
+function relatedMarkup(links, heading = false) {
   if (!links.length) return "";
-  return '<nav class="result-actions" aria-label="Связанные материалы">' + links.map(({ href, label }) =>
+  return '<nav class="result-actions" aria-label="Связанные материалы">'
+    + (heading ? "<h2>Связанные материалы</h2>" : "") + links.map(({ href, label }) =>
     `<a class="result-action" href="${escape(href)}">${escape(label)}</a>`).join("") + "</nav>";
 }
 
@@ -137,7 +138,7 @@ function newsContent(item, sourceFiles, links = []) {
     image: cover || photos[0]?.url,
     content: `<article class="news-detail-article"><a class="news-back-link" href="/news/">← Все новости</a>
 <header class="news-detail-header"><time datetime="${escape(item.date)}">${escape(time)}</time><h1>${escape(item.title)}</h1>${subtitle}</header>
-${hero}<div class="news-detail-content">${body}</div>${gallery}${relatedMarkup(links)}</article>`
+${hero}<div class="news-detail-content">${body}</div>${relatedMarkup(links, true)}${gallery}</article>`
   };
 }
 
@@ -319,8 +320,7 @@ export async function buildPublicPages(output, request = fetch, sourceRoot = roo
     }
     standaloneResults.forEach(result => registerResult({ ...result, news: newsById.get(result.news_id) }));
     const newsDetails = new Map(news.map(item => {
-      const links = groupRelatedResults(resultsByNews.get(item.id) || [])
-        .flatMap(group => competitionLinks(group, { exclude: "news" }));
+      const links = newsCompetitionLinks(groupRelatedResults(resultsByNews.get(item.id) || []));
       return [item.id, newsContent(item, files, links)];
     }));
     for (const [kind, items, template] of [["news", news, newsTemplate], ["event", events, eventTemplate]]) {

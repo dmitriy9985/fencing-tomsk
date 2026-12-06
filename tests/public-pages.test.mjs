@@ -129,7 +129,7 @@ test("a fresh build reflects published and edited records with stable URLs", asy
 test("generated detail pages link only published materials and one result per tournament", async (t) => {
   const output = join(await tempDirectory(t), "site");
   await buildPublicPages(output, fixture({
-    newsRows: [news(14), news(15, { published: false })],
+    newsRows: [news(14, { photos: [{ id: 1, image_url: photo }] }), news(15, { published: false })],
     eventRows: [event(8, { results: [
       { id: 10, news_id: 14, published: true, competition_date: "2026-11-29" },
       { id: 9, news_id: 14, published: true, competition_date: "2026-11-29" },
@@ -153,6 +153,7 @@ test("generated detail pages link only published materials and one result per to
   assert.match(eventHtml, /href="\/news\/14\/"/);
   assert.match(newsHtml, /href="\/calendar\/event\/8\/"/);
   assert.match(newsHtml, /href="\/results\/#result-20"/);
+  assert.match(newsHtml, /news-detail-content[\s\S]*<h2>Связанные материалы<\/h2>[\s\S]*>Результаты<\/a>[\s\S]*>Фотоальбом<\/a>[\s\S]*>О соревновании<\/a>[\s\S]*news-detail-gallery/);
   assert.doesNotMatch(await readFile(join(output, "calendar/event/11/index.html"), "utf8"), /href="\/news\/15\//);
 });
 

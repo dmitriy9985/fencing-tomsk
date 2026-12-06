@@ -226,11 +226,10 @@
       .select("id,competition_date,event:competition_events(id,albums:gallery_albums(id,title))")
       .eq("published", true).eq("event.published", true).eq("event.albums.published", true).eq("news_id", rawId);
     if (related.error || !related.data?.length) return;
-    const { appendCompetitionLinks, competitionLinks, groupRelatedResults } = await import("./competition-links.mjs");
-    const links = groupRelatedResults(related.data).flatMap(group => competitionLinks(group, {
-      exclude: "news", publicationHref: publications?.href
-    }));
-    appendCompetitionLinks(detailContainer.querySelector("article"), links);
+    const { appendCompetitionLinks, newsCompetitionLinks, groupRelatedResults } = await import("./competition-links.mjs?v=news-related-links");
+    const article = detailContainer.querySelector("article");
+    const links = newsCompetitionLinks(groupRelatedResults(related.data), publications?.href);
+    appendCompetitionLinks(article, links, { before: article.querySelector(".news-detail-gallery"), heading: true });
   }
 
   function createFeaturedNews(item) {

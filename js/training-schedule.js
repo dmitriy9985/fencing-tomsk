@@ -18,6 +18,7 @@
   const validDay = (day) => /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(timestamp(day, "12:00"))
     && dayFormat.format(timestamp(day, "12:00")) === day;
   const validTime = (time) => /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
+  const notificationReason = reason => (reason || "").replace(/[\s\u0000-\u001f\u007f]+/g, " ").trim();
   const weekdays = [1, 2, 3, 4, 5];
   // Approved regular hours shown with a warning while live updates are unavailable.
   const regularSlots = [
@@ -153,7 +154,7 @@
   }
 
   window.FFTOTraining = { regularSlots, columns, today, dayLabel, addDays, timestamp, validDay, validTime,
-    showWeek, element, timeRange, rangeFilter, bindWeek };
+    showWeek, element, timeRange, rangeFilter, bindWeek, notificationReason };
 
   const root = document.querySelector("[data-training-public]");
   if (!root) return;
@@ -232,6 +233,7 @@
 
     let previousDay;
     let entries;
+    let fullCancellation;
     for (const { lesson, day } of lessons) {
       if (day !== previousDay) {
         const group = element("li", "", "training-change-group");
@@ -239,7 +241,18 @@
         group.append(element("h3", dayLabel(day)), entries);
         list.append(group);
         previousDay = day;
+        const dayLessons = occurrences(slots, changes, day);
+        const reason = notificationReason(lesson.reason);
+        fullCancellation = dayLessons.length > 0 && dayLessons.every(item => item.date === day
+          && item.status === "cancelled" && notificationReason(item.reason) === reason);
+        if (fullCancellation) {
+          const row = element("li", "", "training-change training-change-cancelled training-change-all");
+          row.append(element("strong", "Все тренировки отменены", "training-change-label"));
+          if (reason) row.append(element("p", "Причина: " + reason, "training-change-note"));
+          entries.append(row);
+        }
       }
+      if (fullCancellation) continue;
       const cancelled = lesson.status === "cancelled";
       const rescheduled = lesson.date !== lesson.day || lesson.time !== lesson.start;
       const row = element("li", "", "training-change training-change-" + lesson.status);
@@ -339,6 +352,6 @@
     });
   });
   const requestedDay = new URLSearchParams(location.search).get("date");
-  let selectedDay = validDay(requestedDay) ? requestedDay : today();
+  let selectedDay = validDay(requestedDay) ? requestedDay : null;
   refresh(selectedDay);
 })();

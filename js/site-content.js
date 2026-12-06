@@ -671,7 +671,8 @@
       .select("id,album_id,image_url,caption,alt_text,sort_order,created_at")
       .in("album_id", albumIds)
       .order("sort_order", { ascending: true })
-      .order("created_at", { ascending: true });
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true });
 
     if (photosResult.error) {
       throw photosResult.error;

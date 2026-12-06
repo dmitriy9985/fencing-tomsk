@@ -28,6 +28,7 @@ test("day RPC preserves existing exceptions, reuses the deployed claim and resto
   await db.exec(await read("../supabase/training-schedule.sql"));
   await db.exec(await read("./fixtures/training-max.sql"));
   await db.exec(await read("../supabase/training-day-actions.sql"));
+  await db.exec(await read("../supabase/training-notification-format.sql"));
 
   await db.exec("set role anon");
   await assert.rejects(batch(db, "cancel", "Турнир"), { code: "42501" });
@@ -44,16 +45,17 @@ test("day RPC preserves existing exceptions, reuses the deployed claim and resto
 
   await db.exec("set role authenticated");
   await individual(db,"morning-2",day,"cancelled",0);
-  await individual(db,"afternoon",day,"moved",0,"2035-01-03","20:00");
+  await individual(db,"afternoon",day,"moved",0,"2035-01-03","20:00","Зал занят\n  после 15:00");
   const stale = await batch(db,"cancel","Турнир");
   await individual(db,"evening",tomorrow,"moved",0,day,"19:30","Зал занят");
   await assert.rejects(batch(db,"cancel","Турнир",stale.expected,randomUUID()),{code:"40001"});
-  const reason = "Причина с конфиденциальными сведениями";
+  const reason = "Выходной после соревнований";
   const preview = await batch(db,"cancel",reason);
   assert.equal(preview.count,3);
   assert.match(preview.message,/19:30–21:30/);
-  assert.match(preview.message,/подробности в расписании/);
-  assert.doesNotMatch(preview.message,/конфиденциальными|09:00|15:00/);
+  assert.match(preview.message,/Понедельник, 1 января/);
+  assert.match(preview.message,/Причина: Выходной после соревнований/);
+  assert.doesNotMatch(preview.message,/Все тренировки отменены|Время Томска|09:00|15:00/);
   const cancelId=randomUUID();
   const saved=await batch(db,"cancel",reason,preview.expected,cancelId);
   assert.deepEqual(saved,{saved:true,message:preview.message,queued:true});
@@ -70,6 +72,10 @@ test("day RPC preserves existing exceptions, reuses the deployed claim and resto
   await db.exec("reset role");
   let rows=await queue(db);
   assert.equal(byBatch(rows).length,1);
+  assert(rows.some(row => row.status === "moved" && row.reason === "Зал занят после 15:00"));
+  const safeReason = (await db.query("select ffto_training_private.day_batch_max_reason($1) as reason",
+    ["FFTO-DAY-V1\nСлужебный префикс"])).rows[0].reason;
+  assert.equal(safeReason, "FFTO-DAY-V1 Служебный префикс");
   assert.equal((await db.query("select count from ffto_training_private.wake_count")).rows[0].count,4);
   assert.equal(rows.filter(row=>row.status==="moved"&&row.state==="superseded").length,1);
   let affected=(await db.query("select slot_id,status,moved_date::text,moved_time::text,revision from training_exceptions order by slot_id")).rows;
@@ -99,6 +105,8 @@ test("day RPC preserves existing exceptions, reuses the deployed claim and resto
   rows=await queue(db);
   assert.equal(byBatch(rows).length,2);
   assert.match(byBatch(rows)[1].reason,/Тренировки восстановлены/);
+  assert.match(byBatch(rows)[1].reason,/19:30–21:30/);
+  assert.doesNotMatch(byBatch(rows)[1].reason,/обычно|обычному|Время Томска/);
   affected=(await db.query("select slot_id,status,moved_date::text,moved_time::text,reason,revision from training_exceptions order by slot_id")).rows;
   assert.equal(affected.find(e=>e.slot_id==="morning-2").status,"cancelled");
   assert.deepEqual(affected.find(e=>e.slot_id==="evening"),{slot_id:"evening",status:"moved",moved_date:day,moved_time:"19:30:00",reason:"Зал занят",revision:3});
@@ -122,8 +130,10 @@ test("day RPC preserves existing exceptions, reuses the deployed claim and resto
 
   const normalDay="2035-01-08";
   await db.exec("set role authenticated");
-  const quick=await batch(db,"cancel","Турнир",null,null,normalDay);
-  assert.equal((await batch(db,"cancel","Турнир",quick.expected,randomUUID(),normalDay)).queued,true);
+  const quick=await batch(db,"cancel","Выходной после соревнований",null,null,normalDay);
+  assert.equal(quick.message, "❌ Все тренировки отменены\n\nПонедельник, 8 января.\n"
+    + "Причина: Выходной после соревнований\n\nРасписание: https://fencing-tomsk.ru/training/");
+  assert.equal((await batch(db,"cancel","Выходной после соревнований",quick.expected,randomUUID(),normalDay)).queued,true);
   const quickRestore=await batch(db,"restore",null,null,null,normalDay);
   assert.equal((await batch(db,"restore",null,quickRestore.expected,randomUUID(),normalDay)).queued,false);
   await db.exec("reset role");
@@ -137,4 +147,11 @@ test("day RPC preserves existing exceptions, reuses the deployed claim and resto
   assert.equal((await batch(db,"cancel","Турнир",paused.expected,randomUUID(),normalDay)).queued,false);
   await db.exec("reset role");
   assert.deepEqual(await queue(db),quickQueue);
+
+  const mixedDay = "2035-01-09";
+  await db.exec("set role authenticated");
+  await individual(db,"morning-1",mixedDay,"cancelled",0,null,null,"Зал занят");
+  const mixed=await batch(db,"cancel","Турнир",null,null,mixedDay);
+  assert.match(mixed.message,/09:00–10:30/);
+  assert.doesNotMatch(mixed.message,/Все тренировки отменены|08:00/);
 });

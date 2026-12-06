@@ -4,7 +4,7 @@ const { chromium, expect } = await import(process.env.PLAYWRIGHT_TEST_MODULE || 
 
 const origin = "https://training-fixture.invalid";
 const root = new URL("../../", import.meta.url);
-const preview = "Тренировки отменены · 07.12.2026\n• 08:00–09:15\nВремя Томска";
+const preview = "Тренировки отменены\n\nПонедельник, 7 декабря.\n• 08:00–09:15";
 const publicSlots = [
   { id: "morning-1", weekdays: [1, 2, 3, 4, 5], starts_at: "08:00", ends_at: "09:15" },
   { id: "morning-2", weekdays: [1, 2, 3, 4, 5], starts_at: "09:00", ends_at: "10:30" },
@@ -110,6 +110,14 @@ try {
     const monday = dayCards.first();
     await expect(monday).toContainText("7 декабря");
     assert(await noOverflow());
+
+    await monday.getByRole("button", { name: "Отменить", exact: true }).first().click();
+    const single = page.locator("#training-dialog");
+    await single.locator("textarea").fill("Выходной после соревнований");
+    await expect(single.locator(".training-message")).toHaveText(
+      "❌ Тренировка отменена\nЗанятие: Понедельник, 7 декабря, 08:00–09:15\n"
+      + "Причина: Выходной после соревнований\nРасписание: https://fencing-tomsk.ru/training/");
+    await single.getByRole("button", { name: "Назад" }).click();
 
     await monday.getByRole("button", { name: "Отменить все тренировки" }).click();
     const dialog = page.locator("#training-day-dialog");

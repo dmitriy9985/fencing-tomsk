@@ -7,6 +7,13 @@
   const labelFormat = new Intl.DateTimeFormat("ru-RU", {
     timeZone: zone, weekday: "long", day: "numeric", month: "long"
   });
+  const notificationWeekday = new Intl.DateTimeFormat("ru-RU", { timeZone: zone, weekday: "long" });
+  const notificationDate = new Intl.DateTimeFormat("ru-RU", { timeZone: zone, day: "numeric", month: "long" });
+  const notificationDay = day => {
+    const noon = timestamp(day, "12:00");
+    const weekday = notificationWeekday.format(noon);
+    return weekday.charAt(0).toUpperCase() + weekday.slice(1) + ", " + notificationDate.format(noon);
+  };
   const today = () => dayFormat.format(new Date());
   const dayLabel = (day) => labelFormat.format(timestamp(day, "12:00"));
   const addDays = (day, count) => new Date(Date.parse(day + "T12:00:00Z") + count * 86400000).toISOString().slice(0, 10);
@@ -49,11 +56,13 @@
     };
   }
 
-  function timeRange(lesson) {
+  function timeRange(lesson, formatNextDay) {
     const duration = timestamp(lesson.day, lesson.end) - timestamp(lesson.day, lesson.start);
     const end = timestamp(lesson.date, lesson.time) + duration;
     const endTime = new Intl.DateTimeFormat("ru-RU", { timeZone: zone, hour: "2-digit", minute: "2-digit" }).format(end);
-    return lesson.time + "–" + endTime + (dayFormat.format(end) !== lesson.date ? " (+1 день)" : "");
+    const endDay = dayFormat.format(end);
+    if (endDay === lesson.date) return lesson.time + "–" + endTime;
+    return lesson.time + "–" + (formatNextDay ? formatNextDay(endDay) + ", " + endTime : endTime + " (+1 день)");
   }
 
   function occurrences(slots, changes, day) {
@@ -154,7 +163,7 @@
   }
 
   window.FFTOTraining = { regularSlots, columns, today, dayLabel, addDays, timestamp, validDay, validTime,
-    showWeek, element, timeRange, rangeFilter, bindWeek, notificationReason };
+    showWeek, element, timeRange, rangeFilter, bindWeek, notificationDay, notificationReason };
 
   const root = document.querySelector("[data-training-public]");
   if (!root) return;

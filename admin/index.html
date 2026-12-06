@@ -13,8 +13,8 @@
   <script defer src="../js/supabase-config.js"></script>
   <link rel="stylesheet" href="../training/training.css">
   <script defer src="shared.js"></script>
-  <script defer src="../js/training-schedule.js?v=training-day-actions"></script>
-  <script defer src="training.js?v=training-day-actions"></script>
+  <script defer src="../js/training-schedule.js?v=training-max-format"></script>
+  <script defer src="training.js?v=training-max-format"></script>
   <script defer src="calendar-filter.js?v=3.3"></script>
   <script defer src="calendar.js?v=calendar-participants"></script>
   <script defer src="results.js?v=atomic-1"></script>
@@ -200,7 +200,7 @@
       <label>Новая дата<input type="date" name="date" required></label>
       <label>Время начала<input type="time" name="time" required></label>
     </div>
-    <label id="training-reason">Причина для публикации (необязательно)<textarea name="reason" rows="2" maxlength="200"></textarea></label>
+    <label id="training-reason">Причина для сайта и MAX (необязательно)<textarea name="reason" rows="2" maxlength="200"></textarea></label>
     <section class="training-notification">
       <h3>Текст уведомления</h3>
       <pre class="training-message"></pre>
@@ -221,7 +221,7 @@
                 <label id="training-day-reason">
                   <span id="training-day-reason-label">Общая причина отмены</span>
                   <textarea name="reason" rows="2" maxlength="200" aria-describedby="training-day-reason-note" aria-labelledby="training-day-reason-label"></textarea>
-                  <small id="training-day-reason-note">Причина видна в публичном расписании.</small>
+                  <small id="training-day-reason-note">Причина видна в публичном расписании и уведомлении MAX.</small>
                 </label>
                 <section class="training-notification" hidden>
                   <h3>Предпросмотр уведомления MAX</h3>

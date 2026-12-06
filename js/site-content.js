@@ -760,11 +760,14 @@
       if (!count || !Number.isFinite(gap)) return;
       const columnWidth = (width - (count - 1) * gap) / count;
       const heights = Array(count).fill(0);
-      photos.forEach(photo => { photo.style.width = columnWidth + "px"; });
+      // Measure after leaving the CSS Grid flow, where items stretch to the row height.
+      photos.forEach(photo => {
+        photo.style.position = "absolute";
+        photo.style.width = columnWidth + "px";
+      });
       const sizes = photos.map(photo => photo.getBoundingClientRect().height);
       photos.forEach((photo, index) => {
         const column = heights.indexOf(Math.min(...heights));
-        photo.style.position = "absolute";
         photo.style.left = column * (columnWidth + gap) + "px";
         photo.style.top = heights[column] + "px";
         heights[column] += sizes[index] + gap;
@@ -775,9 +778,11 @@
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(layout);
     }
-    new ResizeObserver(() => {
-      if (grid.clientWidth !== lastWidth) requestLayout();
-    }).observe(grid);
+    const resize = new ResizeObserver(entries => {
+      if (grid.clientWidth !== lastWidth || entries.some(entry => entry.target !== grid)) requestLayout();
+    });
+    resize.observe(grid);
+    photos.forEach(photo => resize.observe(photo));
     grid.addEventListener("load", requestLayout, true);
     grid.addEventListener("error", requestLayout, true);
   }

@@ -1,5 +1,5 @@
 // Callers supply only published rows, obtained under the public read policies.
-export function competitionLinks({ event, results = [], albums = [] }, { exclude, publicationHref, compact = false } = {}) {
+export function competitionLinks({ event, results = [], albums = [] }, { exclude, publicationHref, compact = false, order = ["news", "event", "results", "album"] } = {}) {
   const links = new Map();
   const page = publicationHref ?? ((kind, id) => kind === "news" ? `/news/${id}/` : `/calendar/event/${id}/`);
   const add = (kind, id, href, label) => {
@@ -17,18 +17,29 @@ export function competitionLinks({ event, results = [], albums = [] }, { exclude
     if (news?.id) add("news", news.id, page("news", news.id), !compact && news.title ? "Новость · " + news.title : "Новость");
   }
   for (const album of albums) {
-    add("album", album.id, `/gallery/#album-${album.id}`, "Фотоальбом · " + album.title);
+    add("album", album.id, `/gallery/#album-${album.id}`, compact ? "Фотоальбом" : "Фотоальбом · " + album.title);
   }
   const items = [...links.values()];
-  if (compact) items.sort((a, b) => Number(b.kind === "news") - Number(a.kind === "news"));
+  if (compact) items.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
   return items.map(({ href, label }) => ({ href, label }));
 }
 
-export function appendCompetitionLinks(target, links) {
+export function newsCompetitionLinks(groups, publicationHref) {
+  return groups.flatMap(group => competitionLinks(group, {
+    exclude: "news", publicationHref, compact: true, order: ["results", "album", "event"]
+  }));
+}
+
+export function appendCompetitionLinks(target, links, { before = null, heading = false } = {}) {
   if (!links.length) return;
   const nav = document.createElement("nav");
   nav.className = "result-actions";
   nav.setAttribute("aria-label", "Связанные материалы");
+  if (heading) {
+    const title = document.createElement("h2");
+    title.textContent = "Связанные материалы";
+    nav.append(title);
+  }
   for (const { href, label } of links) {
     const a = document.createElement("a");
     a.className = "result-action";
@@ -36,7 +47,7 @@ export function appendCompetitionLinks(target, links) {
     a.textContent = label;
     nav.append(a);
   }
-  target.append(nav);
+  target.insertBefore(nav, before);
 }
 
 

@@ -1490,6 +1490,11 @@ body.news-detail-mode .news-page-section {
   font-size: 14px;
 }
 
+.result-highlights h5 {
+  margin: 12px 0 6px;
+  font-size: 13px;
+}
+
 .result-highlights .result-places b {
   padding: 1px 0;
 }

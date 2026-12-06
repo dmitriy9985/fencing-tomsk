@@ -187,12 +187,10 @@
 
     const sections = document.createElement("div");
     sections.className = "result-sections";
-    const highlights = [];
     const resultGroups = [];
     const additionalSections = [];
     for (const item of visible) {
       const entries = entriesForWeapon(item, selectedWeapon);
-      highlights.push(...entries.filter(isHighlight));
       const groups = groupEntries(entries);
       const id = `result-${item.id}`;
       for (const group of groups.values()) resultGroups.push({ id, entries: group });
@@ -216,15 +214,7 @@
     for (const { id, title, content } of additionalSections) {
       sections.append(createResultSection(id, title, content, !standalone && !anchors.has(id)));
     }
-    if (highlights.length > 0) {
-      const section = document.createElement("section");
-      section.className = "result-highlights";
-      const heading = document.createElement("h4");
-      heading.textContent = "Главные результаты";
-      highlights.sort((left, right) => comparePlaces(left, right) || compareCategories(left, right));
-      section.append(heading, createPlaces(highlights, true));
-      main.append(section);
-    }
+    appendHighlights(main, resultGroups, permitsTopEight(items, event));
     main.append(sections);
     const actions = createTournamentActions(items, event);
     if (actions.childElementCount > 0) main.append(actions);
@@ -245,9 +235,37 @@
     return details;
   }
 
-  function isHighlight(entry) {
-    const place = numberValue(entry.place);
-    return place >= 1 && (place <= 3 || (entry.competition_format === "individual" && place <= 8));
+  function permitsTopEight(items, event) {
+    const levels = [event?.category_label, event?.title,
+      ...items.flatMap((item) => [item.category, item.title])];
+    return levels.some((label) => /межрегиональн|международн|всероссийск|окружн|федеральн[а-яё]*\s+округ|(?:^|[^а-яё])[а-яё]фо(?:$|[^а-яё])/iu.test(label || ""));
+  }
+
+  function appendHighlights(target, resultGroups, topEight) {
+    const groups = [[], [], [], []];
+    for (const { entries } of resultGroups) {
+      const gender = categoryOrder(entries[0].age_category || "");
+      for (const entry of entries) {
+        const place = numberValue(entry.place);
+        if (place >= 1 && (place <= 3 || (topEight && entry.competition_format === "individual" && place <= 8))) {
+          groups[gender].push(entry);
+        }
+      }
+    }
+    if (!groups.some((group) => group.length)) return;
+    const section = document.createElement("section");
+    section.className = "result-highlights";
+    const heading = document.createElement("h4");
+    heading.textContent = "Главные результаты";
+    section.append(heading);
+    const labels = ["Мужские зачёты", "Женские зачёты", "Другие зачёты", "Смешанные зачёты"];
+    groups.forEach((entries, index) => {
+      if (!entries.length) return;
+      const title = document.createElement("h5");
+      title.textContent = labels[index];
+      section.append(title, createPlaces(entries, true));
+    });
+    target.append(section);
   }
 
   function createCard({ title, category, city, date, dateLabel }) {

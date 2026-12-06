@@ -331,11 +331,11 @@
       return;
     }
     const fragment = document.createDocumentFragment();
-    photos.forEach((photo) => fragment.append(createPhotoCard(photo)));
+    photos.forEach((photo, index) => fragment.append(createPhotoCard(photo, index === 0)));
     elements.photoList.replaceChildren(fragment);
   }
 
-  function createPhotoCard(photo) {
+  function createPhotoCard(photo, isCover) {
     const card = api.createElement("article", { className: "photo-card" });
     const imageWrap = api.createElement("div", { className: "photo-card-image" });
     const source = safeImageUrl(photo.image_url);
@@ -355,6 +355,11 @@
       api.createElement("p", { className: "record-meta", text: `Порядок: ${photo.sort_order}` })
     );
     const actions = api.createElement("div", { className: "photo-card-actions" });
+    if (isCover) {
+      content.append(api.createElement("span", { className: "status status-published", text: "Обложка альбома" }));
+    } else {
+      actions.append(createButton("Сделать обложкой", "button button-secondary button-small", () => makeCover(photo)));
+    }
     actions.append(
       createButton("Изменить", "button button-secondary button-small", () => openPhotoEditor(photo)),
       createButton("Удалить", "button button-danger button-small", () => deletePhoto(photo))
@@ -362,6 +367,40 @@
     content.append(actions);
     card.append(imageWrap, content);
     return card;
+  }
+
+  async function makeCover(photo) {
+    if (working || !selectedAlbum || photos[0]?.id === photo.id || !prepareForFormChange()) {
+      return;
+    }
+    const albumId = selectedAlbum.id;
+    const previousZeroes = photos.filter((item) => item.id !== photo.id && item.sort_order === 0);
+    const client = api.getClient();
+    discardEditors();
+    setWorking(true);
+    api.hideMessage();
+    try {
+      const { data, error } = await client.from("gallery_photos").update({ sort_order: 0 })
+        .eq("album_id", albumId).eq("id", photo.id).eq("sort_order", photo.sort_order).select("id");
+      if (error) throw error;
+      if (data?.length !== 1) throw new Error("Порядок снимков изменился. Проверьте обновлённый список.");
+
+      if (previousZeroes.length > 0) {
+        const { error: orderError } = await client.from("gallery_photos").update({ sort_order: 1 })
+          .eq("album_id", albumId).eq("sort_order", 0).in("id", previousZeroes.map((item) => item.id));
+        if (orderError) throw orderError;
+      }
+      await loadPhotos();
+      if (photos[0]?.id !== photo.id) {
+        throw new Error("Не удалось подтвердить обложку. Проверьте порядок снимков.");
+      }
+      api.showMessage("Обложка альбома обновлена.", "success");
+    } catch (error) {
+      await loadPhotos();
+      api.showMessage(api.readableError(error, "Не удалось изменить обложку. Проверьте порядок снимков."), "error");
+    } finally {
+      setWorking(false);
+    }
   }
 
   async function uploadPhotos(event) {

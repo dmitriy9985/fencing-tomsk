@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="/styles.css?analytics=v4">
   <script defer src="/js/site.js"></script><script defer src="/js/analytics.js?v=consent-v4"></script>
   <link rel="stylesheet" href="/training/training.css">
-  <script defer src="/js/supabase-config.js"></script><script defer src="/js/training-schedule.js"></script>
+  <script defer src="/js/supabase-config.js"></script><script defer src="/js/training-schedule.js?v=training-day-actions"></script>
 </head>
 <body data-page="training">
   <a class="skip-link" href="#main-content">Перейти к содержанию</a>
@@ -42,7 +42,9 @@
             <p class="training-range" data-training-range aria-live="polite"></p>
           </div>
           <div class="training-view-controls">
-            <button type="button" class="training-control training-upcoming" data-training-upcoming aria-pressed="true">Ближайшие</button>
+            <button type="button" class="training-control training-upcoming" data-training-upcoming aria-pressed="false">Ближайшие</button>
+            <button type="button" class="training-control" data-training-today>Сегодня</button>
+            <button type="button" class="training-control" data-training-refresh>Обновить</button>
             <div class="training-week-picker" role="group" aria-label="Просмотр по неделям">
               <button type="button" class="training-control" data-training-step="-7" aria-label="Предыдущая неделя">←</button>
               <input type="date" data-training-date aria-label="Выбрать дату недели">

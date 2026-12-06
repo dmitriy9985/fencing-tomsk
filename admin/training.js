@@ -23,19 +23,31 @@
     moved: ["Перенести тренировку", "Подтвердить перенос"],
     regular: ["Вернуть по расписанию", "Подтвердить возврат"]
   };
+  const dayDialog = root.querySelector("#training-day-dialog");
+  const dayForm = dayDialog.querySelector("form");
+  const dayReason = dayForm.elements.reason;
+  const dayPreview = dayForm.querySelector("[data-day-preview]");
+  const daySubmit = dayForm.querySelector("[data-day-submit]");
+  const dayMessage = dayForm.querySelector(".training-message");
+  const dayError = dayForm.querySelector("[data-day-error]");
+  let dayChange;
+  let dayTrigger;
+  let batchDays = new Map();
+  let batchLessons = new Set();
   let request = 0;
   let busy = false;
   let selected;
   let action;
   let trigger;
 
-  const refresh = schedule.bindWeek(root, loadWeek);
+  const { refresh, reset } = schedule.bindWeek(root, loadWeek);
   api.registerSection("training", {
-    activate: refresh,
-    discardChanges: close,
+    activate: reset,
+    discardChanges() { close(); closeDay(); },
     reset() {
       request++;
       close();
+      closeDay();
       notice.hidden = true;
       list.replaceChildren();
       status.textContent = "";
@@ -50,14 +62,19 @@
     list.replaceChildren();
     status.textContent = "Загружаем расписание…";
     try {
-      const [slots, changes] = await Promise.all([
+      const [slots, changes, batches] = await Promise.all([
         client.from("training_slots").select(schedule.columns.training_slots),
-        client.from("training_exceptions").select(schedule.columns.training_exceptions).or(schedule.rangeFilter(week))
+        client.from("training_exceptions").select(schedule.columns.training_exceptions).or(schedule.rangeFilter(week)),
+        client.rpc("training_day_batches", { p_from: week, p_to: schedule.addDays(week, 6) })
       ]);
       if (token !== request) return;
       if (slots.error || changes.error) throw slots.error || changes.error;
-      schedule.showWeek(list, week, slots.data, changes.data, addActions);
-      status.textContent = "";
+      const activeBatches = batches.error ? [] : batches.data;
+      batchDays = new Map(activeBatches.map((item) => [item.day, item.restorable]));
+      batchLessons = new Set(activeBatches.flatMap((item) =>
+        item.members.map((lesson) => lesson.slot_id + "|" + lesson.original_date)));
+      schedule.showWeek(list, week, slots.data, changes.data, addActions, batches.error ? undefined : addDayActions);
+      status.textContent = batches.error ? "Групповые действия временно недоступны." : "";
     } catch {
       if (token !== request) return;
       status.textContent = "Не удалось загрузить расписание. Проверьте подключение и наличие миграции тренировок.";
@@ -65,6 +82,7 @@
   }
 
   function addActions(row, lesson) {
+    if (lesson.status === "cancelled" && batchLessons.has(lesson.slot.id + "|" + lesson.day)) return;
     const group = schedule.element("div", "", "training-actions");
     const types = lesson.status === "regular" ? ["cancelled", "moved"]
       : lesson.status === "moved" ? ["cancelled", "moved", "regular"] : ["moved", "regular"];
@@ -78,6 +96,113 @@
     }
     row.append(group);
   }
+
+  function addDayActions(card, day, lessons) {
+    const restore = batchDays.get(day);
+    if (batchDays.has(day) && !restore) return;
+    const future = lessons.some((lesson) => lesson.date === day && lesson.status !== "cancelled"
+      && schedule.timestamp(lesson.date, lesson.time) > Date.now());
+    if (!restore && !future) return;
+    const label = restore ? "Восстановить все тренировки" : "Отменить все тренировки";
+    const group = schedule.element("div", "", "training-actions training-day-actions");
+    const button = schedule.element("button", label, "button button-secondary button-small");
+    button.type = "button";
+    button.addEventListener("click", () => openDay(day, restore, button));
+    group.append(button);
+    card.append(group);
+  }
+
+  function invalidateDayPreview() {
+    dayChange.expected = null;
+    dayMessage.parentElement.hidden = true;
+    daySubmit.disabled = true;
+    dayError.textContent = "";
+  }
+
+  function openDay(day, restore, button) {
+    if (busy || dialog.open || dayDialog.open) return;
+    dayTrigger = button;
+    dayChange = { day, action: restore ? "restore" : "cancel", request: crypto.randomUUID() };
+    dayForm.reset();
+    dayForm.querySelector("#training-day-title").textContent = button.textContent;
+    dayForm.querySelector("#training-day-date").textContent = schedule.dayLabel(day);
+    dayReason.parentElement.hidden = dayReason.disabled = restore;
+    dayReason.required = !restore;
+    daySubmit.textContent = restore ? "Подтвердить восстановление" : "Подтвердить отмену";
+    dayPreview.disabled = false;
+    invalidateDayPreview();
+    dayDialog.showModal();
+    if (restore) previewDay();
+  }
+
+  function closeDay() {
+    if (dayDialog.open && !busy) dayDialog.close();
+  }
+
+  function dayArguments() {
+    return { p_day: dayChange.day, p_action: dayChange.action,
+      p_reason: dayChange.action === "cancel" ? dayReason.value.trim() : null };
+  }
+
+  function setDayBusy(value) {
+    busy = value;
+    api.setSectionBusy("training", value);
+    dayReason.disabled = value || dayChange.action === "restore";
+    dayPreview.disabled = value;
+    daySubmit.disabled = value || !dayChange.expected;
+    dayForm.querySelector("[data-day-close]").disabled = value;
+  }
+
+  async function previewDay() {
+    const client = api.getClient();
+    if (busy || !client || !api.getUser() || !dayForm.reportValidity()) return;
+    invalidateDayPreview();
+    const args = dayArguments();
+    setDayBusy(true);
+    try {
+      const { data, error: failure } = await client.rpc("training_day_change", args);
+      if (failure) throw failure;
+      if (!data?.expected || !data.message) throw new Error("Не удалось получить предпросмотр.");
+      dayChange.expected = data.expected;
+      dayMessage.textContent = data.message;
+      dayMessage.parentElement.hidden = false;
+    } catch (failure) {
+      dayError.textContent = failure.message || "Не удалось получить предпросмотр.";
+    } finally {
+      setDayBusy(false);
+    }
+  }
+
+  dayReason.addEventListener("input", invalidateDayPreview);
+  dayPreview.addEventListener("click", previewDay);
+  dayForm.querySelector("[data-day-close]").addEventListener("click", closeDay);
+  dayDialog.addEventListener("cancel", (event) => { if (busy) event.preventDefault(); });
+  dayDialog.addEventListener("close", () => { if (dayTrigger?.isConnected) dayTrigger.focus(); });
+  dayForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const client = api.getClient();
+    if (busy || !client || !api.getUser() || !dayChange?.expected || !dayDialog.open) return;
+    const args = { ...dayArguments(), p_expected: dayChange.expected, p_request: dayChange.request };
+    setDayBusy(true);
+    dayError.textContent = "";
+    try {
+      const { data, error: failure } = await client.rpc("training_day_change", args);
+      if (failure) throw failure;
+      if (!data?.saved) throw new Error("Сохранение не подтверждено.");
+      dayDialog.close();
+      await refresh();
+      api.showMessage(data.repeated ? "Изменение уже сохранено." : data.queued
+        ? "Расписание сохранено. Одно уведомление поставлено в очередь MAX."
+        : "Расписание сохранено. Новое уведомление в MAX не поставлено.", "success");
+      root.querySelector("[data-training-date]").focus();
+    } catch (failure) {
+      const stale = ["40001", "22023"].includes(failure.code);
+      if (stale) invalidateDayPreview();
+      dayError.textContent = failure.message || "Сохранение не подтверждено. Повторите этот же запрос.";
+    } finally {
+      setDayBusy(false);
+    }
+  });
 
   function open(lesson, type, button) {
     selected = lesson;

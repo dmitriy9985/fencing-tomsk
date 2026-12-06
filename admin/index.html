@@ -13,8 +13,8 @@
   <script defer src="../js/supabase-config.js"></script>
   <link rel="stylesheet" href="../training/training.css">
   <script defer src="shared.js"></script>
-  <script defer src="../js/training-schedule.js"></script>
-  <script defer src="training.js"></script>
+  <script defer src="../js/training-schedule.js?v=training-day-actions"></script>
+  <script defer src="training.js?v=training-day-actions"></script>
   <script defer src="calendar-filter.js?v=3.3"></script>
   <script defer src="calendar.js?v=calendar-participants"></script>
   <script defer src="results.js?v=atomic-1"></script>
@@ -171,7 +171,7 @@
 
           <section class="admin-section" data-admin-section="training" aria-labelledby="training-section-title" hidden>
             <div class="section-heading">
-              <div><h2 id="training-section-title">Тренировки</h2><p>Время Томска. Изменения касаются выбранного занятия.</p></div>
+              <div><h2 id="training-section-title">Тренировки</h2><p>Время Томска. Можно изменить отдельное занятие или целый день.</p></div>
               <button type="button" class="button button-secondary" id="training-refresh">Обновить</button>
             </div>
             <div class="training-week-controls">
@@ -181,6 +181,7 @@
             <input type="date" data-training-date aria-label="Выбрать дату">
           </div>
           <button type="button" class="training-control" data-training-step="7" aria-label="Следующая неделя">→</button>
+          <button type="button" class="training-control" data-training-today>Сегодня</button>
         </div>
         <p class="training-status" data-training-status role="status"></p>
         <div class="training-grid" data-training-list></div>
@@ -213,6 +214,28 @@
     </div>
   </form>
 </dialog>
+            <dialog id="training-day-dialog" class="training-dialog" aria-labelledby="training-day-title">
+              <form id="training-day-form">
+                <h2 id="training-day-title"></h2>
+                <p id="training-day-date"></p>
+                <label id="training-day-reason">
+                  <span id="training-day-reason-label">Общая причина отмены</span>
+                  <textarea name="reason" rows="2" maxlength="200" aria-describedby="training-day-reason-note" aria-labelledby="training-day-reason-label"></textarea>
+                  <small id="training-day-reason-note">Причина видна в публичном расписании.</small>
+                </label>
+                <section class="training-notification" hidden>
+                  <h3>Предпросмотр уведомления MAX</h3>
+                  <pre class="training-message"></pre>
+                </section>
+                <p role="alert" data-day-error></p>
+                <div class="training-actions">
+                  <button type="button" class="button button-secondary" data-day-close>Закрыть</button>
+                  <button type="button" class="button button-secondary" data-day-preview>Предпросмотр</button>
+                  <button type="submit" class="button button-primary" data-day-submit disabled>Подтвердить</button>
+                </div>
+              </form>
+            </dialog>
+
           </section>
 
           <section class="admin-section" data-admin-section="calendar" aria-labelledby="calendar-section-title" hidden>

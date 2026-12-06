@@ -72,14 +72,15 @@
       .localeCompare(right.day === day ? right.start : right.time));
   }
 
-  function showWeek(list, week, slots, changes, addActions) {
+  function showWeek(list, week, slots, changes, addActions, addDayActions) {
     const days = Array.from({ length: 7 }, (_, index) => {
       const day = addDays(week, index);
       const card = element("section", "", "training-day");
       card.append(element("h3", dayLabel(day)));
       if (index === 5) card.append(element("p", "Выходной по расписанию.", "training-day-note"));
       if (index === 6) card.append(element("p", "Боевая практика. Время уточняется отдельно.", "training-day-note"));
-      for (const lesson of occurrences(slots, changes, day)) {
+      const lessons = occurrences(slots, changes, day);
+      for (const lesson of lessons) {
         const row = element("div", "", "training-entry");
         const wasRescheduled = lesson.date !== lesson.day || lesson.time !== lesson.start;
         const label = {
@@ -98,6 +99,7 @@
         if (addActions && lesson.day === day && timestamp(lesson.date, lesson.time) > Date.now()) addActions(row, lesson);
         card.append(row);
       }
+      if (addDayActions) addDayActions(card, day, lessons);
       return card;
     });
     list.replaceChildren(...days);
@@ -122,31 +124,32 @@
   function bindWeek(root, loadWeek) {
     const picker = root.querySelector("[data-training-date]");
     const range = root.querySelector("[data-training-week-range]");
-    const requestedDay = new URLSearchParams(location.search).get("date");
-    picker.value = validDay(requestedDay) ? requestedDay : today();
     const update = () => {
       if (!validDay(picker.value)) return;
       const week = weekStart(picker.value);
       if (range) {
         range.textContent = weekFormat.formatRange(timestamp(week, "12:00"), timestamp(addDays(week, 6), "12:00"));
       }
-      loadWeek(week);
+      return loadWeek(week);
     };
-    const selectWeek = () => {
-      if (!validDay(picker.value)) return;
+    const reset = () => {
+      picker.value = today();
       const url = new URL(location.href);
-      url.searchParams.set("date", picker.value);
-      history.replaceState(history.state, "", url);
-      update();
+      if (url.searchParams.has("date")) {
+        url.searchParams.delete("date");
+        history.replaceState(history.state, "", url);
+      }
+      return update();
     };
-    picker.addEventListener("change", selectWeek);
+    root.querySelector("[data-training-today]").addEventListener("click", reset);
+    picker.addEventListener("change", update);
     for (const button of root.querySelectorAll("[data-training-step]")) {
       button.addEventListener("click", () => {
         picker.value = addDays(validDay(picker.value) ? picker.value : today(), Number(button.dataset.trainingStep));
-        selectWeek();
+        update();
       });
     }
-    return update;
+    return { refresh: update, reset };
   }
 
   window.FFTOTraining = { regularSlots, columns, today, dayLabel, addDays, timestamp, validDay, validTime,
@@ -284,19 +287,24 @@
     range.textContent = (isUpcoming ? "Ближайшие 14 дней · " : "Неделя · ") + dates;
     status.textContent = "Загружаем изменения…";
     list.replaceChildren();
-    slotsRequest ||= publicRead("training_slots").then(slots => {
-      showRegular(slots);
-      regularStatus.textContent = "";
+    const currentSlotsRequest = slotsRequest ||= publicRead("training_slots");
+    const slotsForPeriod = currentSlotsRequest.then(slots => {
+      if (token === request) {
+        showRegular(slots);
+        regularStatus.textContent = "";
+      }
       return slots;
     }).catch(error => {
-      slotsRequest = null;
-      showRegular(regularSlots);
-      regularStatus.textContent = "Показано сохранённое расписание. Обновление временно недоступно.";
+      if (slotsRequest === currentSlotsRequest) slotsRequest = null;
+      if (token === request) {
+        showRegular(regularSlots);
+        regularStatus.textContent = "Показано сохранённое расписание. Обновление временно недоступно.";
+      }
       throw error;
     });
     try {
       const [slots, changes] = await Promise.all([
-        slotsRequest,
+        slotsForPeriod,
         publicRead("training_exceptions", { or: "(" + rangeFilter(start, end) + ")" })
       ]);
       if (token !== request) return;
@@ -309,14 +317,19 @@
 
   function selectPeriod(day) {
     const url = new URL(location.href);
-    if (day) url.searchParams.set("date", day);
-    else url.searchParams.delete("date");
+    url.searchParams.delete("date");
     history.replaceState(history.state, "", url);
-    refresh(day);
+    selectedDay = day;
+    refresh(selectedDay);
   }
 
   picker.addEventListener("change", () => {
     if (validDay(picker.value)) selectPeriod(picker.value);
+  });
+  root.querySelector("[data-training-today]").addEventListener("click", () => selectPeriod(today()));
+  root.querySelector("[data-training-refresh]").addEventListener("click", () => {
+    slotsRequest = null;
+    refresh(selectedDay);
   });
   upcoming.addEventListener("click", () => selectPeriod(null));
   root.querySelectorAll("[data-training-step]").forEach(button => {
@@ -326,5 +339,6 @@
     });
   });
   const requestedDay = new URLSearchParams(location.search).get("date");
-  refresh(validDay(requestedDay) ? requestedDay : null);
+  let selectedDay = validDay(requestedDay) ? requestedDay : today();
+  refresh(selectedDay);
 })();

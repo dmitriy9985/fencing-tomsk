@@ -4595,9 +4595,11 @@ body[data-page="gallery"] .gallery-album-detail {
 }
 
 .gallery-album-detail .gallery-grid {
-  display: block;
-  columns: 4;
-  column-gap: 12px;
+  --album-columns: 4;
+  --album-gap: 12px;
+  position: relative;
+  grid-template-columns: repeat(var(--album-columns), minmax(0, 1fr));
+  gap: var(--album-gap);
 }
 
 .gallery-album-detail .gallery-photo,
@@ -4607,8 +4609,7 @@ body[data-page="gallery"] .gallery-album-detail {
 }
 
 .gallery-album-detail .gallery-photo {
-  break-inside: avoid;
-  margin-bottom: 12px;
+  margin: 0;
 }
 
 .gallery-album-detail .gallery-photo-frame {
@@ -4627,13 +4628,13 @@ body[data-page="gallery"] .gallery-album-detail {
 }
 
 @media (max-width: 1050px) {
-  .gallery-album-detail .gallery-grid { columns: 3; }
+  .gallery-album-detail .gallery-grid { --album-columns: 3; }
 }
 
 @media (max-width: 680px) {
-  .gallery-album-detail .gallery-grid { columns: 2; }
+  .gallery-album-detail .gallery-grid { --album-columns: 2; }
 }
 
 @media (max-width: 320px) {
-  .gallery-album-detail .gallery-grid { column-gap: 8px; }
+  .gallery-album-detail .gallery-grid { --album-gap: 8px; }
 }

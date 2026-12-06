@@ -138,7 +138,7 @@ function newsContent(item, sourceFiles, links = []) {
     image: cover || photos[0]?.url,
     content: `<article class="news-detail-article"><a class="news-back-link" href="/news/">← Все новости</a>
 <header class="news-detail-header"><time datetime="${escape(item.date)}">${escape(time)}</time><h1>${escape(item.title)}</h1>${subtitle}</header>
-${hero}<div class="news-detail-content">${body}</div>${relatedMarkup(links, true)}${gallery}</article>`
+${relatedMarkup(links, true)}${hero}<div class="news-detail-content">${body}</div>${gallery}</article>`
   };
 }
 

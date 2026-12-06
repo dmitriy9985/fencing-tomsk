@@ -25,9 +25,12 @@ export function competitionLinks({ event, results = [], albums = [] }, { exclude
 }
 
 export function newsCompetitionLinks(groups, publicationHref) {
-  return groups.flatMap(group => competitionLinks(group, {
+  const links = groups.flatMap(group => competitionLinks(group, {
     exclude: "news", publicationHref, compact: true, order: ["results", "album", "event"]
   }));
+  const order = ["Результаты", "Фотоальбом", "О соревновании"];
+  return [...new Map(links.map(link => [link.href, link])).values()]
+    .sort((a, b) => order.indexOf(a.label) - order.indexOf(b.label));
 }
 
 export function appendCompetitionLinks(target, links, { before = null, heading = false } = {}) {

@@ -738,10 +738,48 @@
       grid.className = "gallery-grid";
       photos.forEach((photo) => grid.append(createPhoto(photo, album.title)));
       section.append(grid);
+      arrangeAlbumPhotos(grid);
     } else {
       section.append(createEmptyState("В этом альбоме пока нет фотографий."));
     }
     return section;
+  }
+
+  function arrangeAlbumPhotos(grid) {
+    if (!window.ResizeObserver) return;
+    const photos = [...grid.children];
+    let lastWidth;
+    let frame;
+    function layout() {
+      const width = grid.clientWidth;
+      if (!width) return;
+      lastWidth = width;
+      const style = getComputedStyle(grid);
+      const count = Number(style.getPropertyValue("--album-columns"));
+      const gap = parseFloat(style.getPropertyValue("--album-gap"));
+      if (!count || !Number.isFinite(gap)) return;
+      const columnWidth = (width - (count - 1) * gap) / count;
+      const heights = Array(count).fill(0);
+      photos.forEach(photo => { photo.style.width = columnWidth + "px"; });
+      const sizes = photos.map(photo => photo.getBoundingClientRect().height);
+      photos.forEach((photo, index) => {
+        const column = heights.indexOf(Math.min(...heights));
+        photo.style.position = "absolute";
+        photo.style.left = column * (columnWidth + gap) + "px";
+        photo.style.top = heights[column] + "px";
+        heights[column] += sizes[index] + gap;
+      });
+      grid.style.height = Math.max(...heights) - gap + "px";
+    }
+    function requestLayout() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(layout);
+    }
+    new ResizeObserver(() => {
+      if (grid.clientWidth !== lastWidth) requestLayout();
+    }).observe(grid);
+    grid.addEventListener("load", requestLayout, true);
+    grid.addEventListener("error", requestLayout, true);
   }
 
   function createPhoto(photo, albumTitle) {

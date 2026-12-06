@@ -249,18 +249,19 @@
       preview.textContent = "Укажите новую дату и время.";
       return;
     }
-    const before = schedule.dayLabel(selected.date) + ", " + schedule.timeRange(selected);
-    const original = schedule.dayLabel(selected.day) + ", " + selected.start + "–" + selected.end;
+    const period = (date, time) => schedule.notificationDay(date) + ", "
+      + schedule.timeRange({ ...selected, date, time }, schedule.notificationDay);
+    const before = period(selected.date, selected.time);
     let lines;
     if (action === "moved") {
-      const next = { ...selected, date: change.date, time: change.time };
-      lines = ["🔄 Тренировка перенесена", "Было: " + before, "Стало: " + schedule.dayLabel(next.date) + ", " + schedule.timeRange(next)];
+      lines = ["🔄 Тренировка перенесена", "Было: " + before, "Стало: " + period(change.date, change.time)];
     } else if (action === "cancelled") {
       lines = ["❌ Тренировка отменена", "Занятие: " + before];
     } else {
-      lines = ["↩️ Тренировка снова по расписанию", "По расписанию: " + original];
+      lines = ["↩️ Тренировка снова по расписанию", "По расписанию: " + period(selected.day, selected.start)];
     }
-    if (change.reason) lines.push("Причина: " + change.reason);
+    const reason = schedule.notificationReason(change.reason);
+    if (reason) lines.push("Причина: " + reason);
     lines.push("Расписание: https://fencing-tomsk.ru/training/");
     preview.textContent = lines.join("\n");
   }

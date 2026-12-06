@@ -4,7 +4,21 @@ const { chromium, expect } = await import(process.env.PLAYWRIGHT_TEST_MODULE || 
 
 const origin = "https://training-fixture.invalid";
 const root = new URL("../../", import.meta.url);
-const preview = "Тренировки отменены · 07.12.2026\n• 08:00–09:15\nВремя Томска";
+const preview = "Тренировки отменены\n\nПонедельник, 7 декабря.\n• 08:00–09:15";
+const publicSlots = [
+  { id: "morning-1", weekdays: [1, 2, 3, 4, 5], starts_at: "08:00", ends_at: "09:15" },
+  { id: "morning-2", weekdays: [1, 2, 3, 4, 5], starts_at: "09:00", ends_at: "10:30" },
+];
+const publicChanges = [
+  ...publicSlots.map(({id}) => ({ slot_id: id, original_date: "2026-12-07", status: "cancelled",
+    reason: "Выходной после соревнований" })),
+  { slot_id: "morning-1", original_date: "2026-12-08", status: "cancelled", reason: "Зал занят" },
+  { slot_id: "morning-2", original_date: "2026-12-09", status: "moved", moved_date: "2026-12-10", moved_time: "15:00" },
+  { slot_id: "morning-1", original_date: "2026-12-09", status: "cancelled", reason: "Зал занят" },
+  { slot_id: "morning-1", original_date: "2026-12-10", status: "cancelled", reason: "Зал занят" },
+  { slot_id: "morning-2", original_date: "2026-12-10", status: "cancelled", reason: "Зал занят" },
+  { slot_id: "morning-1", original_date: "2026-12-15", status: "cancelled", reason: "Зал занят" },
+];
 const types = { css: "text/css", js: "text/javascript", html: "text/html" };
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
 
@@ -57,8 +71,7 @@ try {
       }
       if (path.startsWith("/rest/v1/")) {
         publicReads.push({ path, range: url.searchParams.get("or") });
-        return route.fulfill({ json: path.endsWith("training_slots")
-          ? [{ id: "morning-1", weekdays: [1, 2, 3, 4, 5], starts_at: "08:00", ends_at: "09:15" }] : [] });
+        return route.fulfill({ json: path.endsWith("training_slots") ? publicSlots : publicChanges });
       }
       const file = path.endsWith("/") ? path + "index.html" : path;
       const type = types[file.split(".").at(-1)];
@@ -98,6 +111,14 @@ try {
     await expect(monday).toContainText("7 декабря");
     assert(await noOverflow());
 
+    await monday.getByRole("button", { name: "Отменить", exact: true }).first().click();
+    const single = page.locator("#training-dialog");
+    await single.locator("textarea").fill("Выходной после соревнований");
+    await expect(single.locator(".training-message")).toHaveText(
+      "❌ Тренировка отменена\nЗанятие: Понедельник, 7 декабря, 08:00–09:15\n"
+      + "Причина: Выходной после соревнований\nРасписание: https://fencing-tomsk.ru/training/");
+    await single.getByRole("button", { name: "Назад" }).click();
+
     await monday.getByRole("button", { name: "Отменить все тренировки" }).click();
     const dialog = page.locator("#training-day-dialog");
     const reason = dialog.getByRole("textbox", { name: "Общая причина отмены" });
@@ -120,18 +141,27 @@ try {
     await dialog.getByRole("button", { name: "Подтвердить восстановление" }).click();
     await expect(monday.getByRole("button", { name: "Отменить все тренировки" })).toBeVisible();
 
+    await page.clock.setFixedTime(new Date("2026-12-06T16:59:00Z"));
     await page.goto(origin + "/training/");
-    await expect(date).toHaveValue("2026-12-07");
+    await expect(date).toHaveValue("2026-12-06");
+    await expect(page.locator("[data-training-range]")).toContainText("Ближайшие 14 дней");
+    await expect(page.locator(".training-change-all")).toHaveCount(1);
+    await expect(page.locator(".training-change-all")).toContainText("Выходной после соревнований");
+    await expect(page.locator(".training-change-group").filter({ hasText: "7 декабря" }).locator(".training-change")).toHaveCount(1);
+    await expect(page.locator(".training-change-group").filter({ hasText: "8 декабря" }).locator(".training-change-hours")).toHaveText("08:00–09:15");
+    await expect(page.locator(".training-change-group").filter({ hasText: "9 декабря" }).locator(".training-change")).toHaveCount(2);
+    await expect(page.locator(".training-change-group").filter({ hasText: "10 декабря" }).locator(".training-change")).toHaveCount(2);
+    await expect(page.locator(".training-change-group").filter({ hasText: "15 декабря" })).toHaveCount(1);
+    assert.match(publicReads.filter(row => row.range).at(-1).range, /2026-12-06.*2026-12-19/);
+    await date.fill("2026-12-15");
     await expect(page.locator("[data-training-range]")).toContainText("Неделя");
-    await page.getByRole("button", { name: "Следующая неделя" }).click();
-    await expect(date).toHaveValue("2026-12-14");
     await page.getByRole("button", { name: "Обновить", exact: true }).click();
-    await expect(page.locator("[data-training-status]")).toHaveText("На этой неделе изменений нет.");
+    await expect(page.locator(".training-change-group")).toHaveCount(1);
     assert.match(publicReads.filter(row => row.range).at(-1).range, /2026-12-14.*2026-12-20/);
     await page.getByRole("button", { name: "Ближайшие" }).click();
     await expect(page.locator("[data-training-range]")).toContainText("Ближайшие 14 дней");
     await page.getByRole("button", { name: "Сегодня" }).click();
-    await expect(date).toHaveValue("2026-12-07");
+    await expect(date).toHaveValue("2026-12-06");
     assert(await noOverflow());
     await page.goto(origin + "/training/?date=2026-11-24");
     await expect(date).toHaveValue("2026-11-24");

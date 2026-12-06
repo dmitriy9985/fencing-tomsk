@@ -251,6 +251,7 @@
   overflow-wrap: anywhere;
 }
 .training-change-cancelled { border-inline-start-color: var(--red); }
+.training-change-all { grid-template-columns: minmax(0, 1fr); }
 .training-change-label { color: #704b00; }
 .training-change-cancelled .training-change-label { color: #8d2232; }
 .training-change-times { line-height: 1.45; font-variant-numeric: tabular-nums; }

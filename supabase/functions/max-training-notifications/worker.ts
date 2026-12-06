@@ -18,18 +18,27 @@ export type Delivery = {
 export const maxOrigin = "https://platform-api2.max.ru";
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
+const weekdayFormat = new Intl.DateTimeFormat("ru-RU", { timeZone: "UTC", weekday: "long" });
+const dateFormat = new Intl.DateTimeFormat("ru-RU", { timeZone: "UTC", day: "numeric", month: "long" });
+
+function dateLabel(date: string) {
+  const noon = new Date(date + "T12:00:00Z");
+  const weekday = weekdayFormat.format(noon);
+  return weekday.charAt(0).toUpperCase() + weekday.slice(1) + ", " + dateFormat.format(noon);
+}
+
 function parts(localTime: string | null) {
   // PostgreSQL stores these as Tomsk wall-clock timestamps, without an offset.
   const match = localTime?.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}:\d{2})/);
   if (!match) throw new Error("invalid_notification_time");
-  return { date: [match[3], match[2], match[1]].join("."), time: match[4] };
+  return { date: match[1] + "-" + match[2] + "-" + match[3], time: match[4] };
 }
 
 function period(start: string | null, end: string | null) {
   const from = parts(start);
   const to = parts(end);
-  return from.date + ", " + from.time + "–" +
-    (from.date === to.date ? to.time : to.date + ", " + to.time);
+  return dateLabel(from.date) + ", " + from.time + "–" +
+    (from.date === to.date ? to.time : dateLabel(to.date) + ", " + to.time);
 }
 
 export function notificationText(job: Job) {
@@ -39,30 +48,20 @@ export function notificationText(job: Job) {
     if (!message || message.length > 4000) throw new Error("invalid_day_notification");
     return message;
   }
-  const footer = ["Время Томска", "Расписание: https://fencing-tomsk.ru/training/"];
-  if (job.status === "regular") {
-    const from = parts(job.before_start);
-    const to = parts(job.before_end);
-    return [
-      "✅ Тренировка восстановлена",
-      "",
-      "Занятие состоится по обычному расписанию.",
-      "",
-      "📅 Дата: " + from.date,
-      "🕒 Время: " + from.time + "–" + to.time,
-      ...footer,
-    ].join("\n");
-  }
+  const footer = "Расписание: https://fencing-tomsk.ru/training/";
   const before = period(job.before_start, job.before_end);
+  if (job.status === "regular") {
+    return ["↩️ Тренировка снова по расписанию", "По расписанию: " + before, footer].join("\n");
+  }
   const lines = job.status === "cancelled"
-    ? ["Тренировка · Отменена", "Занятие: " + before]
+    ? ["❌ Тренировка отменена", "Занятие: " + before]
     : [
-      "Тренировка · Перенесена",
+      "🔄 Тренировка перенесена",
       "Было: " + before,
       "Стало: " + period(job.after_start, job.after_end),
     ];
   if (job.reason) lines.push("Причина: " + job.reason);
-  return [...lines, ...footer].join("\n");
+  return [...lines, footer].join("\n");
 }
 
 export function validMaxId(id: string) {

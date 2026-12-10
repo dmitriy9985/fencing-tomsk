@@ -58,6 +58,18 @@ test("separate public HTML, metadata, sitemap, and fingerprint on successive bui
   ], pageSize: 1 });
   const result = await buildPublicPages(initial, current);
   assert.deepEqual([result.news, result.events, result.urls], [2, 2, 17]);
+  const home = await readFile(join(initial, "index.html"), "utf8");
+  const homeUrl = "https://fencing-tomsk.ru/";
+  const [organization, website] = JSON.parse(home.match(
+    /<script type="application\/ld\+json">([\s\S]*?)<\/script>/
+  )[1])["@graph"];
+  assert.equal(organization.url, homeUrl);
+  assert.deepEqual(organization.alternateName, ["ФФТО", "FFTO"]);
+  assert.deepEqual(website.publisher, { "@id": organization["@id"] });
+  assert.equal(website.url, homeUrl);
+  assert(website.alternateName.includes("Fencing Tomsk"));
+  assert.match(home, /Краткое название федерации — ФФТО \(FFTO\)/);
+  assert.match(home, /<meta property="og:url" content="https:\/\/fencing-tomsk\.ru\/">/);
   const first = await readFile(join(initial, "news/1/index.html"), "utf8");
   const ninth = await readFile(join(initial, "news/9/index.html"), "utf8");
   const eighth = await readFile(join(initial, "calendar/event/8/index.html"), "utf8");

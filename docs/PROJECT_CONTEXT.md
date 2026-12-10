@@ -4,7 +4,7 @@
 
 Очередь задач, последняя проверенная точка и состояние production ведутся в [статусе проекта](PROJECT_STATUS.md).
 
-Это действующий сайт Федерации фехтования Томской области. Источник кода — `dmitriy9985/fencing-tomsk`, публикация — GitHub Pages из корня `main`. Основной адрес — [fencing-tomsk.ru](https://fencing-tomsk.ru/). Адрес без дефиса и отдельный экспериментальный адрес `new.fencing-tomsk.ru` относятся к другим версиям.
+Это действующий сайт Федерации фехтования Томской области. Источник кода — `dmitriy9985/fencing-tomsk`, публикация — GitHub Pages через workflow `public-pages.yml` в `main`. Основной адрес — [fencing-tomsk.ru](https://fencing-tomsk.ru/). Адрес без дефиса и отдельный экспериментальный адрес `new.fencing-tomsk.ru` относятся к другим версиям.
 
 Первый этап опубликован через PR № 13–17. Второй этап опубликован через PR № 20, merge-коммит `cb0ed6693963314c83fe69322e98c55d6a2a6172`. На домене проверены 13 страниц и отдельная новость на 1440, 390 и 320 px. Последние решения и хронология находятся в [журнале проекта](PROJECT_JOURNAL.md). Подробности — в [отчёте первого этапа](MODERNIZATION_STAGE_1.md) и [отчёте второго этапа](SITE_STAGE_2.md). [PR № 20](https://github.com/dmitriy9985/fencing-tomsk/pull/20) · [Развёртывание GitHub Pages](https://github.com/dmitriy9985/fencing-tomsk/actions/runs/44400351000).
 

@@ -8,20 +8,23 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://niyxpscxjqundylwzycv.supabase.co wss://niyxpscxjqundylwzycv.supabase.co; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>Управление сайтом — Федерация фехтования Томской области</title>
   <link rel="icon" type="image/png" sizes="16x16" href="../images/logo/logoffto-16.png"><link rel="icon" type="image/png" sizes="32x32" href="../images/logo/logoffto.png?v=3.1">
-  <link rel="stylesheet" href="admin.css?v=cover-position">
+  <link rel="stylesheet" href="admin.css?v=editor-format">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js" integrity="sha384-sLWJsCmP+Z4Qn+HgF7Hi64Djta4fZMu0fcgi3uUL3GFV/ubx2G86LPOuMf7+ZIyX" crossorigin="anonymous"></script>
   <script defer src="../js/supabase-config.js"></script>
   <link rel="stylesheet" href="../training/training.css">
   <script defer src="shared.js"></script>
+  <script defer src="../js/editor-markdown.js"></script>
+  <script defer src="../js/competition-schedule.js"></script>
+  <script defer src="text-format.js"></script>
   <script defer src="../js/cover-position.js?v=1"></script><script defer src="cover-crop.js?v=1"></script>
   <script defer src="../js/training-schedule.js?v=training-max-format"></script>
   <script defer src="training.js?v=training-max-format"></script>
   <script defer src="calendar-filter.js?v=3.3"></script>
-  <script defer src="calendar.js?v=calendar-participants"></script>
+  <script defer src="calendar.js?v=editor-schedule"></script>
   <script defer src="results.js?v=atomic-1"></script>
   <script defer src="gallery.js?v=cover-position"></script>
   <script defer src="home.js"></script>
-  <script defer src="admin.js?v=cover-position"></script>
+  <script defer src="admin.js?v=editor-format"></script>
 </head>
 <body>
   <header class="admin-header">
@@ -110,12 +113,12 @@
                   </label>
                   <label>
                     Краткое описание
-                    <textarea id="news-summary" maxlength="700" rows="4" required></textarea>
+                    <textarea id="news-summary" data-text-format="Краткое описание" maxlength="700" rows="4" required></textarea>
                     <small>Показывается в карточке новости на основном сайте.</small>
                   </label>
                   <label>
                     Полный текст
-                    <textarea id="news-content" maxlength="20000" rows="8" required></textarea>
+                    <textarea id="news-content" data-text-format="Полный текст" maxlength="20000" rows="8" required></textarea>
                   </label>
                   <p class="form-section-title">Главное фото</p>
                   <label>
@@ -160,8 +163,8 @@
                     <div class="preview-content">
                       <p id="preview-date" class="preview-date">Дата новости</p>
                       <h3 id="preview-title">Заголовок новости</h3>
-                      <p id="preview-summary">Краткое описание появится здесь.</p>
-                      <p id="preview-full-text" class="preview-full-text">Полный текст появится здесь.</p>
+                      <div id="preview-summary" class="formatted-preview">Краткое описание появится здесь.</div>
+                      <div id="preview-full-text" class="preview-full-text formatted-preview">Полный текст появится здесь.</div>
                       <span id="preview-status" class="status status-draft">Черновик</span>
                     </div>
                   </article>
@@ -297,7 +300,7 @@
                     <label>Год<input id="calendar-date-year" type="number" min="2000" max="2100" step="1" inputmode="numeric"></label>
                   </div>
                   <label>Место проведения<input id="calendar-location" type="text" maxlength="200"></label>
-                  <label>Подробности соревнования<textarea id="calendar-description" maxlength="2000" rows="5"></textarea></label>
+                  <label>Подробности соревнования<textarea id="calendar-description" data-text-format="Подробности соревнования" maxlength="2000" rows="5"></textarea></label>
                   <div class="form-grid two-columns">
                     <label>Категория соревнования<input id="calendar-category" type="text" maxlength="100"></label>
                     <label>Короткая метка<input id="calendar-short-label" type="text" maxlength="40"></label>
@@ -324,6 +327,12 @@
                     <label>Публичный контакт организатора<input id="calendar-contact" type="text" maxlength="300" placeholder="Согласованный телефон, почта или другой контакт"></label>
                   </fieldset>
                   <fieldset class="calendar-details-fields">
+                    <legend>Расписание соревнований</legend>
+                    <p class="field-hint">Укажите местное время для каждой группы. Если время начала неизвестно, оставьте поле пустым.</p>
+                    <div id="calendar-schedule-rows" class="calendar-schedule-rows"></div>
+                    <button id="calendar-add-schedule-row" class="button button-secondary button-small" type="button">Добавить строку расписания</button>
+                  </fieldset>
+                  <fieldset class="calendar-details-fields">
                     <legend>Официальные документы</legend>
                     <label>Ссылка на положение<input id="calendar-regulation" type="url" pattern="https://.+" maxlength="2048" placeholder="https://"></label>
                     <div class="form-grid two-columns">
@@ -348,7 +357,8 @@
                       <p id="calendar-preview-date" class="preview-date">Дата события</p>
                       <h3 id="calendar-preview-title">Название события</h3>
                       <p id="calendar-preview-location" class="muted">Место проведения</p>
-                      <p id="calendar-preview-description">Описание события появится здесь.</p>
+                      <div id="calendar-preview-description" class="formatted-preview">Описание события появится здесь.</div>
+                      <div id="calendar-preview-schedule"></div>
                       <div class="preview-meta">
                         <span id="calendar-preview-category" class="tag" hidden></span>
                         <span id="calendar-preview-status" class="status status-draft">Черновик</span>

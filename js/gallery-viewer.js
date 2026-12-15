@@ -40,8 +40,9 @@
     const link = photos[index];
     image.alt = link.querySelector("img").alt;
     image.src = link.href;
-    caption.textContent = link.closest("figure").querySelector("figcaption")?.textContent.trim() || "";
-    caption.hidden = !caption.textContent;
+    const sourceCaption = link.closest("figure").querySelector("figcaption");
+    caption.replaceChildren(...Array.from(sourceCaption?.childNodes || [], node => node.cloneNode(true)));
+    caption.hidden = !caption.textContent.trim();
     position.textContent = (index + 1) + " / " + photos.length;
     previous.disabled = photos.length < 2;
     next.disabled = photos.length < 2;

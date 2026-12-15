@@ -3,6 +3,7 @@
 
   const sectionName = "calendar";
   const api = window.SiteAdmin;
+  const schedule = window.FFTOCompetitionSchedule;
   const MONTHS_NOMINATIVE = [
     "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
     "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"
@@ -33,6 +34,9 @@
     participantGroups: document.getElementById("calendar-participant-groups"),
     addGroup: document.getElementById("calendar-add-participant-group"),
     weapon: document.getElementById("calendar-weapon"),
+    scheduleRows: document.getElementById("calendar-schedule-rows"),
+    addScheduleRow: document.getElementById("calendar-add-schedule-row"),
+    previewSchedule: document.getElementById("calendar-preview-schedule"),
     startTime: document.getElementById("calendar-start-time"),
     meetingTime: document.getElementById("calendar-meeting-time"),
     zone: document.getElementById("calendar-zone"),
@@ -71,6 +75,15 @@
       appendParticipantGroup().focus();
       api.setDirty(sectionName, true);
     });
+    elements.addScheduleRow.addEventListener("click", () => {
+      if (elements.scheduleRows.childElementCount >= schedule.maxRows) {
+        api.showMessage(`Допустимо не более ${schedule.maxRows} строк расписания.`, "error");
+        return;
+      }
+      appendScheduleRow({ date: elements.startDate.value }).focus();
+      api.setDirty(sectionName, true);
+      updatePreview();
+    });
     elements.form.addEventListener("submit", saveItem);
     elements.refresh.addEventListener("click", loadItems);
     elements.period.addEventListener("change", renderList);
@@ -108,7 +121,7 @@
     try {
       const { data, error } = await client
         .from("competition_events")
-        .select("id,title,start_date,end_date,date_precision,date_month,date_year,sort_date,location,description,category_label,short_label,participant_groups,weapon_label,start_time,meeting_time,time_zone,organizer_contact,regulation_url,document_title,document_url,published,created_at,updated_at")
+        .select("id,title,start_date,end_date,date_precision,date_month,date_year,sort_date,location,description,category_label,short_label,participant_groups,weapon_label,schedule,start_time,meeting_time,time_zone,organizer_contact,regulation_url,document_title,document_url,published,created_at,updated_at")
         .order("sort_date", { ascending: true })
         .order("created_at", { ascending: false });
       if (error) {
@@ -177,6 +190,7 @@
     elements.form.reset();
     elements.datePrecision.value = "exact";
     showParticipantGroups([]);
+    showSchedule([]);
     const today = window.CalendarFilter.today();
     elements.startDate.value = today;
     elements.dateYear.value = today.slice(0, 4);
@@ -206,6 +220,7 @@
     elements.shortLabel.value = item.short_label || "";
     elements.weapon.value = item.weapon_label || "";
     showParticipantGroups(item.participant_groups);
+    showSchedule(item.schedule);
     elements.startTime.value = (item.start_time || "").slice(0, 5);
     elements.meetingTime.value = (item.meeting_time || "").slice(0, 5);
     elements.zone.value = item.time_zone || "";
@@ -252,6 +267,49 @@
     return category;
   }
 
+  function showSchedule(rows) {
+    elements.scheduleRows.replaceChildren();
+    if (Array.isArray(rows)) rows.forEach(appendScheduleRow);
+  }
+
+  function appendScheduleRow(entry = {}) {
+    const row = api.createElement("div", { className: "calendar-schedule-row" });
+    function field(label, key, type, limit) {
+      const wrapper = api.createElement("label", { text: label });
+      const input = document.createElement("input");
+      input.type = type;
+      input.name = key;
+      input.value = entry[key] || "";
+      if (limit) input.maxLength = limit;
+      wrapper.append(input);
+      row.append(wrapper);
+      return input;
+    }
+    const date = field("Дата", "date", "date");
+    field("Возрастная категория / группа", "category", "text", 120);
+    field("Время сбора", "meeting_time", "time");
+    field("Время начала", "start_time", "time");
+    field("Примечание", "note", "text", 300);
+    row.append(createButton("Убрать строку", "button button-secondary button-small", () => {
+      row.remove();
+      elements.addScheduleRow.focus();
+      api.setDirty(sectionName, true);
+      updatePreview();
+    }));
+    elements.scheduleRows.append(row);
+    return date;
+  }
+
+  function readSchedule() {
+    return Array.from(elements.scheduleRows.children, row => {
+      const fields = [...row.querySelectorAll("input")];
+      return {
+        fields,
+        entry: Object.fromEntries(fields.map(input => [input.name, input.value.trim() || null]))
+      };
+    });
+  }
+
   function prepareForAnotherForm() {
     if (!elements.editor.hidden && !api.confirmDiscard(sectionName)) {
       return false;
@@ -276,6 +334,7 @@
     elements.editor.hidden = true;
     elements.form.reset();
     elements.participantGroups.replaceChildren();
+    showSchedule([]);
     api.setDirty(sectionName, false);
   }
 
@@ -284,7 +343,8 @@
     elements.previewDate.textContent = dateLabel || "Дата события";
     elements.previewTitle.textContent = elements.title.value.trim() || "Название события";
     elements.previewLocation.textContent = elements.location.value.trim() || "Место проведения";
-    elements.previewDescription.textContent = elements.description.value.trim() || "Описание события появится здесь.";
+    window.FFTOTextPreview(elements.previewDescription, elements.description.value, "Описание события появится здесь.", 3);
+    elements.previewSchedule.innerHTML = schedule.render(readSchedule().map(row => row.entry), elements.zone.value.trim());
     elements.previewCategory.textContent = elements.category.value.trim();
     elements.previewCategory.hidden = !elements.previewCategory.textContent;
     setStatus(elements.previewStatus, elements.published.checked);
@@ -344,6 +404,16 @@
         participantGroups.push({ ...(label && { label }), ...(birthYears && { birth_years: birthYears }) });
       }
     }
+    const scheduleRows = [];
+    for (const { fields: [date, category], entry } of readSchedule()) {
+      if (!entry.date) return reportInvalid(date, "Укажите дату строки расписания.");
+      if (datePrecision !== "month" && (entry.date < elements.startDate.value
+          || entry.date > (elements.endDate.value || elements.startDate.value))) {
+        return reportInvalid(date, "Дата строки должна попадать в даты соревнования.");
+      }
+      if (!entry.category) return reportInvalid(category, "Укажите возрастную категорию или название группы.");
+      scheduleRows.push(entry);
+    }
     const payload = {
       title: elements.title.value.trim(),
       date_precision: datePrecision,
@@ -356,6 +426,7 @@
       category_label: elements.category.value.trim(),
       short_label: elements.shortLabel.value.trim(),
       participant_groups: participantGroups,
+      schedule: scheduleRows,
       weapon_label: elements.weapon.value.trim() || null,
       start_time: elements.startTime.value || null,
       meeting_time: elements.meetingTime.value || null,

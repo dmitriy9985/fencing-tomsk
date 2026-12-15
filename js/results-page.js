@@ -305,9 +305,9 @@
 
   function appendUnstructuredResult(container, item, otherParticipants) {
     if (item.result_text) {
-      const legacy = document.createElement("p");
+      const legacy = document.createElement("div");
       legacy.className = "result-legacy-text";
-      legacy.textContent = item.result_text;
+      legacy.innerHTML = window.FFTOMarkdown.render(item.result_text, { firstHeading: 4 });
       container.append(legacy);
     } else if (otherParticipants.length === 0) {
       const noPlaces = document.createElement("p");

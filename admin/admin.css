@@ -1353,3 +1353,47 @@ input[type="file"] {
 .cover-crop-frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .cover-crop input[type="range"] { width: 100%; }
 .cover-crop button { justify-self: start; }
+
+.text-format-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.formatted-preview,
+#calendar-preview-schedule {
+  overflow-wrap: anywhere;
+}
+
+.formatted-preview {
+  white-space: normal;
+}
+
+.formatted-preview > :first-child { margin-top: 0; }
+.formatted-preview > :last-child { margin-bottom: 0; }
+
+.calendar-schedule-rows {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.calendar-schedule-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  align-items: end;
+  gap: 0.6rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+
+.calendar-schedule-row label,
+.calendar-schedule-row input {
+  min-width: 0;
+}
+
+#calendar-preview-schedule .competition-schedule-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.6rem;
+}

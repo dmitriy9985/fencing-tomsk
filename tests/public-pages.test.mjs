@@ -227,34 +227,18 @@ test("legacy links follow generated routes with UTM and fragment, or continue to
   }
 });
 
-test("analytics keeps consent, stable route validation and sanitized MAX UTM", async () => {
-  const js = await readFile(new URL("../js/analytics.js", import.meta.url), "utf8");
-  function count(path, id, consent, redirecting = false) {
-    const location = new URL(origin + path);
-    const calls = [];
-    const element = () => ({
-      append() {}, setAttribute() {}, querySelector() { return {}; },
-      addEventListener(name, listener) { if (name === "load") this.load = listener; }
-    });
-    const document = {
-      body: { ...element(), dataset: { publicationId: id } }, referrer: "",
-      querySelector: element, createElement: element, addEventListener() {},
-      getElementById: name => name === "main-content" ? {} : null,
-      head: { append(script) { script.load(); calls.push(...window.ym.a.map(args => [...args])); } }
-    };
-    const storage = { getItem: () => consent ? JSON.stringify({ value: "yes", at: 100 }) : null };
-    const window = { addEventListener() {}, FFTO_PUBLICATIONS: { redirecting } };
-    runInNewContext(js, { URL, URLSearchParams, document, location, window, localStorage: storage, sessionStorage: storage });
-    return calls;
+test("public artifact has no Metrika integration and retains the privacy policy", async (t) => {
+  const output = join(await tempDirectory(t), "site");
+  await buildPublicPages(output, fixture({ newsRows: [news(1)], eventRows: [event(10)] }));
+  const files = await readdir(output, { recursive: true });
+  for (const path of ["js/analytics.js", "privacy/analytics-consent/index.html"]) {
+    assert(!files.includes(path), path);
   }
-  const utm = "?utm_source=max&utm_medium=messenger";
-  assert.equal(count("/news/1/" + utm, "1", true)[1][2], origin + "/news/?utm_medium=messenger&utm_source=max");
-  assert.equal(count("/calendar/event/10/" + utm, "10", true)[1][2], origin + "/calendar/event/?utm_medium=messenger&utm_source=max");
-  assert.equal(count("/news/?id=1", undefined, true)[1][2], origin + "/news/");
-  for (const calls of [
-    count("/news/1/" + utm, "1", false), count("/news/1/" + utm, "2", true),
-    count("/news/1/" + utm + "&secret=example", "1", true), count("/news/1/?id=2", "1", true),
-    count("/news/1/" + utm + "&utm_source=max", "1", true), count("/news/1/#private", "1", true),
-    count("/news/?id=1" + utm.replace("?", "&"), undefined, true, true)
-  ]) assert.equal(calls.length, 0);
+  for (const path of files.filter(path => /\.(?:html|css|m?js)$/.test(path))) {
+    const source = await readFile(join(output, path), "utf8");
+    assert.doesNotMatch(source, /mc\.yandex|114258187|reachGoal|data-analytics-goal|analytics-consent|analytics\.js|analytics-notice/i, path);
+    if (path.endsWith("index.html") && !path.startsWith("admin/")) {
+      assert.match(source, /class="footer-privacy" href="\/privacy\/"/, path);
+    }
+  }
 });

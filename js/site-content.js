@@ -73,9 +73,9 @@
     const content = result.data;
     setText("#hero-kicker", content.hero_kicker);
     setHeroTitle(content.hero_title);
-    setText("#hero-subtitle", content.hero_subtitle);
+    document.querySelector("#hero-subtitle").innerHTML = window.FFTOMarkdown.inline(content.hero_subtitle);
     setText("#about-title", content.about_title);
-    setText("#about-text", content.about_text);
+    document.querySelector("#about-text").innerHTML = window.FFTOMarkdown.render(content.about_text, { firstHeading: 3 });
 
     if (content.hero_image_url && content.hero_image_url.trim()) {
       const image = document.querySelector("#hero-image");
@@ -225,7 +225,7 @@
 
     const summaryText = (item.summary || item.content || "").trim();
     const summary = document.createElement("p");
-    summary.textContent = summaryText;
+    summary.textContent = window.FFTOMarkdown.plainText(summaryText);
     container.append(time, title, summary);
 
     if (!preview && item.content && item.content.trim() && item.content.trim() !== summaryText) {
@@ -233,8 +233,8 @@
       details.className = "news-details";
       const toggle = document.createElement("summary");
       toggle.textContent = "Читать полностью";
-      const fullText = document.createElement("p");
-      fullText.textContent = item.content;
+      const fullText = document.createElement("div");
+      fullText.innerHTML = window.FFTOMarkdown.render(item.content);
       details.append(toggle, fullText);
       container.append(details);
     }
@@ -292,12 +292,20 @@
     }
     const endpoint = new URL("/rest/v1/competition_events", config.url);
     endpoint.search = new URLSearchParams({
-      select: "id,title,start_date,end_date,date_precision,date_month,date_year,location,category_label,description,start_time,meeting_time,time_zone,organizer_contact,regulation_url,document_title,document_url,participant_groups,weapon_label,updated_at,results:competition_results(id,competition_date,news:news(id,title)),albums:gallery_albums(id,title)",
+      select: "id,title,start_date,end_date,date_precision,date_month,date_year,location,category_label,description,start_time,meeting_time,time_zone,organizer_contact,regulation_url,document_title,document_url,participant_groups,weapon_label,schedule,updated_at,results:competition_results(id,competition_date,news:news(id,title)),albums:gallery_albums(id,title)",
       id: "eq." + id, published: "eq.true", "results.published": "eq.true",
       "results.news.published": "eq.true", "albums.published": "eq.true", "results.order": "competition_date.desc,id.desc"
     });
     try {
-      const response = await fetch(endpoint, { headers: { apikey: config.anonKey }, signal });
+      const options = { headers: { apikey: config.anonKey }, signal };
+      let response = await fetch(endpoint, options);
+      if (response.status === 400) {
+        const error = await response.json().catch(() => null);
+        if (["42703", "PGRST204"].includes(error?.code) && error.message?.includes("schedule")) {
+          endpoint.searchParams.set("select", endpoint.searchParams.get("select").replace(",schedule", ""));
+          response = await fetch(endpoint, options);
+        }
+      }
       if (!response.ok) throw new Error("HTTP " + response.status);
       const [item] = await response.json();
       if (signal?.aborted) return;
@@ -423,7 +431,18 @@
     }
     fact("Связь с организатором", item.organizer_contact);
     if (facts.childElementCount) content.append(facts);
-    if (item.description) section("О соревновании").append(element("p", item.description));
+    if (item.description) {
+      const description = element("div");
+      description.className = "formatted-event-description";
+      description.innerHTML = window.FFTOMarkdown.render(item.description, { firstHeading: 3 });
+      section("О соревновании").append(description);
+    }
+    const schedule = window.FFTOCompetitionSchedule.render(item.schedule, item.time_zone);
+    if (schedule) {
+      const template = document.createElement("template");
+      template.innerHTML = schedule;
+      content.append(template.content);
+    }
 
     const documents = [[item.regulation_url, "Положение о соревновании"], [item.document_url, item.document_title]]
       .filter(([url, label]) => label && url && /^https:\/\//i.test(url) && resolveUrl(url));
@@ -626,8 +645,8 @@
     const main = document.createElement("div");
     const title = document.createElement("h3");
     title.textContent = item.title || "Без названия";
-    const resultText = document.createElement("p");
-    resultText.textContent = item.result_text || "";
+    const resultText = document.createElement("div");
+    resultText.innerHTML = window.FFTOMarkdown.render(item.result_text, { firstHeading: 4 });
     main.append(title, resultText);
 
     const category = document.createElement("span");
@@ -696,7 +715,7 @@
         window.FFTOCover.apply(cover, photos[0].cover_position);
         card.append(cover);
       }
-      card.append(section.querySelector(".gallery-album-heading").cloneNode(true));
+      card.append(createAlbumHeading(album, photos.length, true));
       list.append(card);
       fragment.append(section);
     });
@@ -714,16 +733,7 @@
     back.href = "#albums";
     back.textContent = "← Все альбомы";
     section.append(back);
-    const heading = document.createElement("div");
-    heading.className = "gallery-album-heading";
-    const title = document.createElement("h2");
-    title.textContent = album.title || "Фотоальбом";
-    heading.append(title);
-    const description = document.createElement("p");
-    description.textContent = [album.description, formatLongDate(album.event_date),
-      photos.length + " фото"].filter(Boolean).join(" · ");
-    heading.append(description);
-    section.append(heading);
+    section.append(createAlbumHeading(album, photos.length));
     if (album.event) {
       related.appendCompetitionLinks(section, related.competitionLinks({
         event: album.event, results: album.event.results
@@ -739,6 +749,27 @@
       section.append(createEmptyState("В этом альбоме пока нет фотографий."));
     }
     return section;
+  }
+
+  function createAlbumHeading(album, count, compact = false) {
+    const heading = document.createElement("div");
+    heading.className = "gallery-album-heading";
+    const title = document.createElement("h2");
+    title.textContent = album.title || "Фотоальбом";
+    heading.append(title);
+
+    const facts = [formatLongDate(album.event_date), count + " фото"];
+    if (compact) facts.unshift(window.FFTOMarkdown.plainText(album.description));
+    const metadata = document.createElement("p");
+    metadata.textContent = facts.filter(Boolean).join(" · ");
+    heading.append(metadata);
+    if (!compact && album.description?.trim()) {
+      const description = document.createElement("div");
+      description.className = "gallery-album-description";
+      description.innerHTML = window.FFTOMarkdown.render(album.description, { firstHeading: 3 });
+      heading.append(description);
+    }
+    return heading;
   }
 
   function arrangeAlbumPhotos(grid) {
@@ -791,7 +822,7 @@
     const frame = document.createElement(imageUrl ? "a" : "div");
     frame.className = "gallery-photo-frame";
     const image = document.createElement("img");
-    image.alt = photo.alt_text || photo.caption || albumTitle || "Фотография из галереи";
+    image.alt = photo.alt_text || window.FFTOMarkdown.plainText(photo.caption) || albumTitle || "Фотография из галереи";
     image.loading = "lazy";
     image.decoding = "async";
     if (imageUrl) {
@@ -806,7 +837,7 @@
     }
 
     const caption = document.createElement("figcaption");
-    caption.textContent = photo.caption || "";
+    caption.innerHTML = window.FFTOMarkdown.inline(photo.caption);
     frame.append(image);
     figure.append(frame, caption);
     return figure;

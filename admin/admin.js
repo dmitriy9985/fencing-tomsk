@@ -362,8 +362,8 @@
   function updatePreview() {
     elements.previewTitle.textContent = elements.title.value.trim() || "Заголовок новости";
     elements.previewDate.textContent = elements.date.value ? formatDate(elements.date.value) : "Дата новости";
-    elements.previewSummary.textContent = elements.summary.value.trim() || "Краткое описание появится здесь.";
-    elements.previewFullText.textContent = elements.content.value.trim() || "Полный текст появится здесь.";
+    window.FFTOTextPreview(elements.previewSummary, elements.summary.value, "Краткое описание появится здесь.", 3);
+    window.FFTOTextPreview(elements.previewFullText, elements.content.value, "Полный текст появится здесь.", 3);
     elements.previewStatus.textContent = elements.published.checked ? "Опубликовано" : "Черновик";
     elements.previewStatus.className = elements.published.checked
       ? "status status-published"

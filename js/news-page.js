@@ -247,7 +247,7 @@
     const title = document.createElement("h2");
     title.textContent = item.title || "Без заголовка";
     const summary = document.createElement("p");
-    summary.textContent = newsSummary(item);
+    summary.textContent = window.FFTOMarkdown.plainText(newsSummary(item));
     body.append(title, summary, createReadLink(item.id));
 
     article.append(media, body);
@@ -269,7 +269,7 @@
     const title = document.createElement("h3");
     title.textContent = item.title || "Без заголовка";
     const summary = document.createElement("p");
-    summary.textContent = newsSummary(item);
+    summary.textContent = window.FFTOMarkdown.plainText(newsSummary(item));
     body.append(title, summary, createReadLink(item.id));
 
     article.append(media, body);
@@ -346,9 +346,9 @@
 
     const title = document.createElement("h1");
     title.textContent = item.title || "Без заголовка";
-    const summary = document.createElement("p");
+    const summary = document.createElement("div");
     summary.className = "news-detail-summary";
-    summary.textContent = newsSummary(item);
+    summary.innerHTML = window.FFTOMarkdown.render(newsSummary(item), { firstHeading: 2 });
     header.append(title, summary);
 
     const cover = document.createElement("figure");
@@ -357,7 +357,7 @@
 
     const content = document.createElement("div");
     content.className = "news-detail-content";
-    appendTextParagraphs(content, item.content || item.summary || "");
+    content.innerHTML = window.FFTOMarkdown.render(item.content || item.summary) || "<p>Полный текст новости пока не добавлен.</p>";
 
     article.append(back, header, cover, content);
     if (photos.length > 0) {
@@ -386,7 +386,7 @@
       if (imageUrl) {
         const image = document.createElement("img");
         image.src = imageUrl;
-        image.alt = photo.alt_text || photo.caption || item.title || "Дополнительная фотография";
+        image.alt = photo.alt_text || window.FFTOMarkdown.plainText(photo.caption) || item.title || "Дополнительная фотография";
         image.loading = "lazy";
         const link = photoLink(image);
         image.addEventListener("error", () => {
@@ -399,7 +399,7 @@
 
       if (photo.caption) {
         const caption = document.createElement("figcaption");
-        caption.textContent = photo.caption;
+        caption.innerHTML = window.FFTOMarkdown.inline(photo.caption);
         figure.append(caption);
       }
       grid.append(figure);
@@ -407,21 +407,6 @@
 
     section.append(title, grid);
     return section;
-  }
-
-  function appendTextParagraphs(containerElement, value) {
-    const chunks = String(value || "").trim().split(/\n\s*\n/).filter(Boolean);
-    if (chunks.length === 0) {
-      const empty = document.createElement("p");
-      empty.textContent = "Полный текст новости пока не добавлен.";
-      containerElement.append(empty);
-      return;
-    }
-    chunks.forEach((chunk) => {
-      const paragraph = document.createElement("p");
-      paragraph.textContent = chunk.trim();
-      containerElement.append(paragraph);
-    });
   }
 
   function renderNotFound() {

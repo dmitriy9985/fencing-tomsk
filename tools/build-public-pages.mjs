@@ -6,6 +6,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { competitionLinks, groupRelatedResults, newsCompetitionLinks } from "../js/competition-links.mjs";
 import { build as calendarFile, googleCalendarUrl } from "../js/event-calendar.mjs";
 
+import markdown from "../js/editor-markdown.js";
+import competitionSchedule from "../js/competition-schedule.js";
+
 const origin = "https://fencing-tomsk.ru";
 const projectOrigin = "https://niyxpscxjqundylwzycv.supabase.co";
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -17,10 +20,9 @@ const sourceFolders = new Set(["admin", "images", "js"]);
 const requiredAssets = new Set(["support/payment-qr.png", "training/training.css"]);
 const rootFiles = new Set(["CNAME", "styles.css", "robots.txt", "sitemap.xml", "index.html"]);
 const newsFields = "id,published,title,date,date_label,summary,content,image_url,cover_position,photos:news_photos(id,image_url,caption,alt_text,sort_order)";
-const eventFields = "id,published,title,start_date,end_date,date_precision,date_month,date_year,location,category_label,description,start_time,meeting_time,time_zone,organizer_contact,regulation_url,document_title,document_url,participant_groups,weapon_label,updated_at,results:competition_results(id,news_id,published,competition_date)";
+const eventFields = "id,published,title,start_date,end_date,date_precision,date_month,date_year,location,category_label,description,start_time,meeting_time,time_zone,organizer_contact,regulation_url,document_title,document_url,participant_groups,weapon_label,schedule,updated_at,results:competition_results(id,news_id,published,competition_date)";
 const escaped = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => escaped[char]);
-const paragraphs = (value) => String(value || "").trim().split(/\n\s*\n/).filter(Boolean).map(part => `<p>${escape(part.trim())}</p>`).join("");
 const route = (kind, id) => `/${kind === "news" ? "news" : "calendar/event"}/${id}/`;
 const dateFormat = new Intl.DateTimeFormat("ru", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
@@ -129,12 +131,12 @@ function newsContent(item, sourceFiles, links = []) {
   const cover = publicImage(item.image_url, sourceFiles);
   const time = item.date_label || formattedDate(item.date);
   const gallery = photos.length ? `<section class="news-detail-gallery"><h2>Фотографии</h2><div class="news-detail-photo-grid photo-count-${Math.min(photos.length, 10)}">${photos.map(photo =>
-    `<figure class="news-detail-photo"><a href="${escape(photo.url)}" data-photo-view><img src="${escape(photo.url)}" loading="lazy" alt="${escape(photo.alt_text || photo.caption || item.title)}"></a>${photo.caption ? `<figcaption>${escape(photo.caption)}</figcaption>` : ""}</figure>`).join("")}</div></section>` : "";
-  const subtitle = summary ? `<p class="news-detail-summary">${escape(summary)}</p>` : "";
+    `<figure class="news-detail-photo"><a href="${escape(photo.url)}" data-photo-view><img src="${escape(photo.url)}" loading="lazy" alt="${escape(photo.alt_text || markdown.plainText(photo.caption) || item.title)}"></a>${photo.caption ? `<figcaption>${markdown.inline(photo.caption)}</figcaption>` : ""}</figure>`).join("")}</div></section>` : "";
+  const subtitle = summary ? `<div class="news-detail-summary">${markdown.render(summary)}</div>` : "";
   const hero = cover ? `<figure class="news-detail-cover"><a href="${escape(cover)}" data-photo-view><img src="${escape(cover)}" alt="${escape(item.title)}"></a></figure>` : "";
-  const body = paragraphs(item.content || item.summary) || "<p>Полный текст новости пока не добавлен.</p>";
+  const body = markdown.render(item.content || item.summary) || "<p>Полный текст новости пока не добавлен.</p>";
   return {
-    description: compact(summary || item.title),
+    description: compact(markdown.plainText(summary) || item.title),
     image: cover || photos[0]?.url,
     content: `<article class="news-detail-article"><a class="news-back-link" href="/news/">← Все новости</a>
 <header class="news-detail-header"><time datetime="${escape(item.date)}">${escape(time)}</time><h1>${escape(item.title)}</h1>${subtitle}</header>
@@ -163,12 +165,12 @@ function eventContent(item, links = []) {
   } catch {
     // Missing or invalid time zone does not prevent the public card from rendering.
   }
-  const description = item.description ? `<section><h2>О соревновании</h2>${paragraphs(item.description)}</section>` : "";
+  const description = item.description ? `<section><h2>О соревновании</h2><div class="formatted-event-description">${markdown.render(item.description, { firstHeading: 3 })}</div></section>` : "";
   const documentSection = documents ? `<section><h2>Документы</h2>${documents}</section>` : "";
   return {
-    description: compact([date, item.location, item.description || item.category_label || item.title].filter(Boolean).join(" · ")),
+    description: compact([date, item.location, markdown.plainText(item.description) || item.category_label || item.title].filter(Boolean).join(" · ")),
     content: `<p class="event-category">${escape(date)}</p><h1>${escape(item.title)}</h1>${facts ? `<dl>${facts}</dl>` : ""}
-${description}${documentSection}${relatedMarkup(links)}${calendars}`
+${description}${competitionSchedule.render(item.schedule, item.time_zone)}${documentSection}${relatedMarkup(links)}${calendars}`
   };
 }
 
@@ -185,7 +187,7 @@ function newsList(items, sourceFiles, home) {
     return image ? `<img src="${escape(image)}" alt="${escape(item.title)}" loading="lazy"${crop}>` : "";
   };
   const date = item => `<time datetime="${escape(item.date)}">${escape(item.date_label || formattedDate(item.date))}</time>`;
-  const summary = item => `<p>${escape(compact(item.summary || item.content))}</p>`;
+  const summary = item => `<p>${escape(compact(markdown.plainText(item.summary || item.content)))}</p>`;
   const name = item => `<a class="home-news-link" href="${route("news", item.id)}">${escape(item.title)}</a>`;
   if (home) {
     return `<article class="news-featured">${media(first)}<div class="news-featured-body">${date(first)}<h3>${name(first)}</h3>${summary(first)}</div></article>
@@ -215,10 +217,11 @@ async function publishedRows(table, fields, publicKey, request) {
       headers: { apikey: publicKey, "Cache-Control": "no-cache" }, signal: AbortSignal.timeout(20_000)
     });
     if (!response.ok) {
-      if (table === "news" && response.status === 400 && fields.includes(",cover_position")) {
+      const optional = table === "news" ? "cover_position" : table === "competition_events" ? "schedule" : "";
+      if (optional && response.status === 400 && fields.includes("," + optional)) {
         const error = await response.json().catch(() => null);
-        if (["42703", "PGRST204"].includes(error?.code) && /\bcover_position\b/.test(error.message || "")) {
-          fields = fields.replace(",cover_position", "");
+        if (["42703", "PGRST204"].includes(error?.code) && error.message?.includes(optional)) {
+          fields = fields.replace("," + optional, "");
           continue;
         }
       }

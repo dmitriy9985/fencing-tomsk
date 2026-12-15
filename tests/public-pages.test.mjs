@@ -242,3 +242,35 @@ test("public artifact has no Metrika integration and retains the privacy policy"
     }
   }
 });
+
+test("renders existing Markdown and optional multi-day schedules without executable markup", async (t) => {
+  const output = await tempDirectory(t);
+  const city = event(11, {
+    title: "Турнир «Юный мушкетёр»", start_date: "2026-12-19", end_date: "2026-12-20",
+    description: "### Условия\n*Местное время*\n\n[Положение](https://example.org/rules)",
+    schedule: [
+      { date: "2026-12-20", category: "Команды", note: "<img src=x onerror=alert(1)>" },
+      { date: "2026-12-19", category: "Мальчики 2013–2014", meeting_time: "08:00", start_time: "09:00" }
+    ]
+  });
+  await buildPublicPages(output, fixture({
+    newsRows: [news(16, {
+      summary: "**Бронзовая медаль**",
+      content: "## Результаты\n**Томская область**\n\n• Александр Будько — 3-е место.\n• Другие участники\n\n3. *Место*\n5. Участник\n\n[Ссылка](javascript:alert(1)) <script>alert(1)</script>"
+    })],
+    eventRows: [event(10), city]
+  }));
+  const article = await readFile(join(output, "news/16/index.html"), "utf8");
+  const calendar = await readFile(join(output, "calendar/event/11/index.html"), "utf8");
+  assert.match(article, /content="Бронзовая медаль"/);
+  assert.match(article, /<h2>Результаты<\/h2><p><strong>Томская область<\/strong><\/p><ul><li>Александр Будько — 3-е место\.<\/li>/);
+  assert.match(article, /<ol start="3"><li><em>Место<\/em><\/li><li value="5">Участник<\/li>/);
+  assert.doesNotMatch(article, /href="javascript:|<script>alert/);
+  assert.match(article, /&lt;script&gt;alert/);
+  assert.match(calendar, /<em>Местное время<\/em>/);
+  assert.match(calendar, /<a href="https:\/\/example\.org\/rules">Положение<\/a>/);
+  assert.match(calendar, /2026-12-19[\s\S]*08:00[\s\S]*2026-12-20[\s\S]*Время начала уточняется/);
+  assert.match(calendar, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.doesNotMatch(calendar, /<img src=x/);
+  assert.doesNotMatch(await readFile(join(output, "calendar/event/10/index.html"), "utf8"), /class="competition-schedule"/);
+});

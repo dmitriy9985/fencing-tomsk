@@ -89,4 +89,23 @@ test("Optional calendar metadata preserves records, legacy clients and RLS", asy
   assert.deepEqual(legacy.rows, [{participant_groups: [], weapon_label: null}]);
   await edit(() => db.exec("update competition_events set short_label='СФО' where id=8"));
   assert.deepEqual((await as("anon", null, select)).rows[0].participant_groups, groups);
+
+  const snapshot = (await db.query("select * from competition_events order by id")).rows;
+  await db.exec(await sql("competition-schedule.sql"));
+  const migrated = (await db.query("select * from competition_events order by id")).rows;
+  assert.deepEqual(migrated.map(({schedule, ...row}) => row), snapshot);
+  assert(migrated.every(row => row.schedule.length === 0));
+  const selectSchedule = () => db.query("select schedule from competition_events where id=8");
+  const updateSchedule = value => db.query("update competition_events set schedule=$1::jsonb where id=8 returning id", [JSON.stringify(value)]);
+  const program = [{date: "2026-11-28", category: "Юниоры", meeting_time: "08:00", start_time: null}];
+  await assert.rejects(as("anon", null, () => updateSchedule(program)), {code: "42501"});
+  assert.deepEqual((await as("authenticated", ordinary, () => updateSchedule(program))).rows, []);
+  assert.equal((await edit(() => updateSchedule(program))).rows.length, 1);
+  assert.deepEqual((await as("anon", null, selectSchedule)).rows[0].schedule, program);
+  for (const invalid of [{}, [null], [{}], [{...program[0], private: true}],
+    [{...program[0], date: "2026-02-30"}], [{...program[0], date: "2026-11-29"}],
+    [{...program[0], category: "  "}], [{...program[0], start_time: "24:00"}]]) {
+    await assert.rejects(edit(() => updateSchedule(invalid)), {code: "23514"}, JSON.stringify(invalid));
+  }
+  assert.deepEqual((await as("anon", null, selectSchedule)).rows[0].schedule, program);
 });

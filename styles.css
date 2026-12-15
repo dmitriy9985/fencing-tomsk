@@ -568,7 +568,8 @@ h2 {
   box-shadow: 0 0 0 1px var(--line);
 }
 
-.about-copy > p {
+.about-copy > p,
+.about-copy > #about-text {
   max-width: 680px;
   margin: 0 0 26px;
   color: #4a566b;
@@ -4629,4 +4630,83 @@ body[data-page="gallery"] .gallery-album-detail {
 
 @media (max-width: 320px) {
   .gallery-album-detail .gallery-grid { --album-gap: 8px; }
+}
+
+.news-detail-summary,
+.news-detail-content,
+.formatted-event-description,
+.competition-schedule {
+  overflow-wrap: anywhere;
+}
+
+.news-detail-summary > :first-child,
+.formatted-event-description > :first-child { margin-top: 0; }
+
+.news-detail-summary > :last-child,
+.formatted-event-description > :last-child { margin-bottom: 0; }
+
+.news-detail-summary a,
+.news-detail-content a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.competition-schedule-day + .competition-schedule-day {
+  margin-top: 0.85rem;
+}
+
+.competition-schedule-day h3 {
+  margin: 0 0 0.3rem;
+  font-size: 1rem;
+}
+
+.competition-schedule-day ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.competition-schedule-day li {
+  padding: 0.45rem 0.65rem;
+  border-inline-start: 2px solid var(--red);
+  background: rgb(0 0 0 / 4%);
+}
+
+.competition-schedule-day li p { margin: 0.25rem 0 0; }
+
+.competition-schedule-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  font-size: 0.9rem;
+}
+
+.competition-schedule-times time { font-variant-numeric: tabular-nums; }
+
+.tournament-card .formatted-event-description a {
+  display: inline;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.gallery-album-description,
+.result-legacy-text {
+  overflow-wrap: anywhere;
+}
+
+.gallery-album-description {
+  margin-top: 0.6rem;
+}
+
+:is(.gallery-album-description, #about-text, .result-legacy-text) > :first-child { margin-top: 0; }
+:is(.gallery-album-description, #about-text, .result-legacy-text) > :last-child { margin-bottom: 0; }
+
+:is(.gallery-album-description, #hero-subtitle, #about-text, .result-legacy-text, #gallery-viewer-caption, .news-detail-photo figcaption) a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
 }

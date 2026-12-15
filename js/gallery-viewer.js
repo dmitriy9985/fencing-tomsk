@@ -17,11 +17,13 @@
     if (location.hash) (active || list).scrollIntoView({ block: "start" });
   }
 
-  window.addEventListener("hashchange", showAlbumRoute);
-  albums.addEventListener("gallery:ready", showAlbumRoute);
-  showAlbumRoute();
+  if (albums) {
+    window.addEventListener("hashchange", showAlbumRoute);
+    albums.addEventListener("gallery:ready", showAlbumRoute);
+    showAlbumRoute();
+  }
 
-  if (typeof viewer.showModal !== "function") return;
+  if (typeof viewer?.showModal !== "function") return;
 
   const image = document.getElementById("gallery-viewer-image");
   const caption = document.getElementById("gallery-viewer-caption");
@@ -49,12 +51,14 @@
     if (photos.length > 1) showPhoto((index + offset + photos.length) % photos.length);
   }
 
-  albums.addEventListener("click", (event) => {
-    const link = event.target.closest(".gallery-photo-frame[href]");
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest(".gallery-photo-frame[href], [data-photo-view][href]");
     if (!link || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
 
+    const group = link.closest(".gallery-grid, .news-detail-article");
+    if (!group || viewer.open) return;
     event.preventDefault();
-    photos = Array.from(link.closest(".gallery-grid").querySelectorAll(".gallery-photo-frame[href]"));
+    photos = [...group.querySelectorAll(".gallery-photo-frame[href], [data-photo-view][href]")];
     opener = link;
     showPhoto(photos.indexOf(link));
     viewer.showModal();
@@ -72,8 +76,25 @@
       step(event.key === "ArrowLeft" ? -1 : 1);
     }
   });
+  let swipe;
+  image.addEventListener("touchstart", event => {
+    swipe = event.touches.length === 1 ? event.touches[0] : null;
+  }, { passive: true });
+  image.addEventListener("touchcancel", () => { swipe = null; });
+  image.addEventListener("touchend", event => {
+    if (!swipe || event.touches.length) return;
+    const touch = [...event.changedTouches].find(item => item.identifier === swipe.identifier);
+    if (touch) {
+      const dx = touch.clientX - swipe.clientX;
+      const dy = touch.clientY - swipe.clientY;
+      if (Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
+    }
+    swipe = null;
+  }, { passive: true });
+
   viewer.addEventListener("close", () => {
     opener?.focus({ preventScroll: true });
     image.removeAttribute("src");
+    swipe = null;
   });
 }());

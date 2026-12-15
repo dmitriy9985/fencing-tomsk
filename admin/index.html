@@ -8,19 +8,20 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://niyxpscxjqundylwzycv.supabase.co wss://niyxpscxjqundylwzycv.supabase.co; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>Управление сайтом — Федерация фехтования Томской области</title>
   <link rel="icon" type="image/png" sizes="16x16" href="../images/logo/logoffto-16.png"><link rel="icon" type="image/png" sizes="32x32" href="../images/logo/logoffto.png?v=3.1">
-  <link rel="stylesheet" href="admin.css?v=calendar-participants">
+  <link rel="stylesheet" href="admin.css?v=cover-position">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js" integrity="sha384-sLWJsCmP+Z4Qn+HgF7Hi64Djta4fZMu0fcgi3uUL3GFV/ubx2G86LPOuMf7+ZIyX" crossorigin="anonymous"></script>
   <script defer src="../js/supabase-config.js"></script>
   <link rel="stylesheet" href="../training/training.css">
   <script defer src="shared.js"></script>
+  <script defer src="../js/cover-position.js?v=1"></script><script defer src="cover-crop.js?v=1"></script>
   <script defer src="../js/training-schedule.js?v=training-max-format"></script>
   <script defer src="training.js?v=training-max-format"></script>
   <script defer src="calendar-filter.js?v=3.3"></script>
   <script defer src="calendar.js?v=calendar-participants"></script>
   <script defer src="results.js?v=atomic-1"></script>
-  <script defer src="gallery.js?v=album-cover-v1"></script>
+  <script defer src="gallery.js?v=cover-position"></script>
   <script defer src="home.js"></script>
-  <script defer src="admin.js"></script>
+  <script defer src="admin.js?v=cover-position"></script>
 </head>
 <body>
   <header class="admin-header">
@@ -122,6 +123,14 @@
                     <input id="news-image" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
                     <small id="image-help">JPG, JPEG, PNG или WEBP. До 10 МБ; большое изображение будет уменьшено.</small>
                   </label>
+                  <fieldset id="news-cover-crop" class="cover-crop" hidden>
+                    <legend>Кадрирование обложки</legend>
+                    <div class="cover-crop-frame"><img alt="Предпросмотр кадрирования" draggable="false"></div>
+                    <small>Пропорции 16:9. Перетащите фото или используйте ползунки. Снимок сохраняется целиком.</small>
+                    <label>По горизонтали<input type="range" min="0" max="100" step="1"></label>
+                    <label>По вертикали<input type="range" min="0" max="100" step="1"></label>
+                    <button class="button button-secondary button-small" type="button">Сбросить положение</button>
+                  </fieldset>
                   <div class="additional-photos-field">
                     <p class="form-section-title">Дополнительные фотографии</p>
                     <label>
@@ -494,6 +503,14 @@
                 <button id="gallery-photo-close-button" class="icon-button" type="button" aria-label="Закрыть редактор">×</button>
               </div>
               <form id="gallery-photo-form" class="form-stack form-compact-width">
+                <fieldset id="gallery-cover-crop" class="cover-crop cover-crop-gallery" hidden>
+                  <legend>Кадрирование обложки</legend>
+                  <div class="cover-crop-frame"><img alt="Предпросмотр кадрирования" draggable="false"></div>
+                  <small>Пропорции 16:10. Перетащите фото или используйте ползунки. Снимок сохраняется целиком.</small>
+                  <label>По горизонтали<input type="range" min="0" max="100" step="1"></label>
+                  <label>По вертикали<input type="range" min="0" max="100" step="1"></label>
+                  <button class="button button-secondary button-small" type="button">Сбросить положение</button>
+                </fieldset>
                 <label>Подпись (необязательно)<textarea id="gallery-photo-caption" maxlength="500" rows="4"></textarea></label>
                 <label>Описание для доступности<textarea id="gallery-photo-alt" maxlength="300" rows="3"></textarea></label>
                 <label>Альбом<select id="gallery-photo-album" required></select></label>

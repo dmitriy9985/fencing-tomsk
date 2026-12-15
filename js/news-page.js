@@ -161,13 +161,13 @@
   }
 
   async function fetchNewsRange(from, to) {
-    const result = await client
+    const result = await window.FFTOCover.read(fields => client
       .from("news")
-      .select("id,title,date,date_label,summary,content,image_url,created_at")
+      .select(fields)
       .eq("published", true)
       .order("date", { ascending: false })
       .order("created_at", { ascending: false })
-      .range(from, to);
+      .range(from, to), "id,title,date,date_label,summary,content,image_url,created_at");
 
     if (result.error) {
       throw result.error;
@@ -184,12 +184,12 @@
       return;
     }
 
-    const newsResult = await client
+    const newsResult = await window.FFTOCover.read(fields => client
       .from("news")
-      .select("id,title,date,date_label,summary,content,image_url,created_at")
+      .select(fields)
       .eq("published", true)
       .eq("id", rawId)
-      .maybeSingle();
+      .maybeSingle(), "id,title,date,date_label,summary,content,image_url,created_at");
 
     if (newsResult.error) {
       throw newsResult.error;
@@ -276,6 +276,14 @@
     return article;
   }
 
+  function photoLink(image) {
+    const anchor = document.createElement("a");
+    anchor.href = image.src;
+    anchor.dataset.photoView = "";
+    anchor.append(image);
+    return anchor;
+  }
+
   function appendCover(containerElement, item, lazy) {
     const imageUrl = resolveUrl(item.image_url);
     if (!imageUrl) {
@@ -287,10 +295,12 @@
     image.src = imageUrl;
     image.alt = item.title || "Фотография к новости";
     image.loading = lazy ? "lazy" : "eager";
+    const media = containerElement.classList.contains("news-detail-cover") ? photoLink(image) : image;
+    if (media === image) window.FFTOCover.apply(image, item.cover_position);
     image.addEventListener("error", () => {
-      image.replaceWith(createImagePlaceholder("news-cover-placeholder"));
+      media.replaceWith(createImagePlaceholder("news-cover-placeholder"));
     }, { once: true });
-    containerElement.append(image);
+    containerElement.append(media);
   }
 
   function createNewsTime(item) {
@@ -378,10 +388,11 @@
         image.src = imageUrl;
         image.alt = photo.alt_text || photo.caption || item.title || "Дополнительная фотография";
         image.loading = "lazy";
+        const link = photoLink(image);
         image.addEventListener("error", () => {
-          image.replaceWith(createImagePlaceholder("news-detail-photo-placeholder"));
+          link.replaceWith(createImagePlaceholder("news-detail-photo-placeholder"));
         }, { once: true });
-        figure.append(image);
+        figure.append(link);
       } else {
         figure.append(createImagePlaceholder("news-detail-photo-placeholder"));
       }

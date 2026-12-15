@@ -48,7 +48,7 @@ function checkMarkup(html, path, title, content) {
 test("separate public HTML, metadata, sitemap, and fingerprint on successive builds", async (t) => {
   const dir = await tempDirectory(t);
   const initial = join(dir, "initial");
-  const published = news(1, { title: 'Шпага <script> & "Томск"', image_url: photo });
+  const published = news(1, { title: 'Шпага <script> & "Томск"', image_url: photo, cover_position: [28, 12], date: "2026-05-18" });
   const hidden = news(2, { published: false, content: "PRIVATE_NEWS_SENTINEL" });
   const current = fixture({ newsRows: [published, hidden, news(9)], eventRows: [
     event(8, { results: [{ published: true, news_id: 1 }], regulation_url: "https://example.org/rules?id=8" }),
@@ -70,11 +70,14 @@ test("separate public HTML, metadata, sitemap, and fingerprint on successive bui
   assert(website.alternateName.includes("Fencing Tomsk"));
   assert.match(home, /Краткое название федерации — ФФТО \(FFTO\)/);
   assert.match(home, /<meta property="og:url" content="https:\/\/fencing-tomsk\.ru\/">/);
+  assert.match(home, /<img[^>]+data-cover-position="28,12"/);
   const first = await readFile(join(initial, "news/1/index.html"), "utf8");
   const ninth = await readFile(join(initial, "news/9/index.html"), "utf8");
   const eighth = await readFile(join(initial, "calendar/event/8/index.html"), "utf8");
   const tenth = await readFile(join(initial, "calendar/event/10/index.html"), "utf8");
   checkMarkup(first, "/news/1/", "Шпага &lt;script&gt; &amp; &quot;Томск&quot;", "Полный текст новости 1");
+  assert.match(first, /class="news-detail-cover"><a [^>]+data-photo-view>/);
+  assert.doesNotMatch(first, /data-cover-position=/);
   checkMarkup(ninth, "/news/9/", "Новость 9", "Полный текст новости 9");
   checkMarkup(eighth, "/calendar/event/8/", "Соревнование 8", "Большой зал предоставлен до 14:00.");
   checkMarkup(tenth, "/calendar/event/10/", "Соревнование 10", "10:00 по Томску");
@@ -167,6 +170,22 @@ test("generated detail pages link only published materials and one result per to
   assert.match(newsHtml, /href="\/results\/#result-20"/);
   assert.match(newsHtml, /news-detail-summary[\s\S]*<h2>Связанные материалы<\/h2>[\s\S]*>Результаты<\/a>[\s\S]*>Результаты<\/a>[\s\S]*>Фотоальбом<\/a>[\s\S]*>О соревновании<\/a>[\s\S]*news-detail-cover[\s\S]*news-detail-content[\s\S]*news-detail-gallery/);
   assert.doesNotMatch(await readFile(join(output, "calendar/event/11/index.html"), "utf8"), /href="\/news\/15\//);
+});
+
+test("build supports news records before the cover-position migration", async (t) => {
+  const output = join(await tempDirectory(t), "site");
+  const request = fixture({ newsRows: [news(1, { image_url: photo })] });
+  let rejected = 0;
+  await buildPublicPages(output, (url, options) => {
+    if (url.pathname.endsWith("/news") && url.searchParams.get("select").includes("cover_position")) {
+      rejected++;
+      return Response.json({ code: "42703", message: "column news.cover_position does not exist" }, { status: 400 });
+    }
+    return request(url, options);
+  });
+  assert.equal(rejected, 1);
+  assert.match(await readFile(join(output, "news/1/index.html"), "utf8"), /data-photo-view/);
+  assert.doesNotMatch(await readFile(join(output, "index.html"), "utf8"), /data-cover-position=/);
 });
 
 test("build publishes reviewed local resources byte for byte", async (t) => {

@@ -101,17 +101,11 @@
     const container = document.querySelector("#news-list");
     const limit = parseLimit(container.dataset.limit);
     const preview = container.dataset.mode === "preview";
-    let query = client
-      .from("news")
-      .select("id,title,date,date_label,summary,content,image_url,created_at")
-      .eq("published", true)
-      .order("date", { ascending: false })
-      .order("created_at", { ascending: false });
-
-    if (limit) {
-      query = query.limit(limit);
-    }
-    const result = await query;
+    const result = await window.FFTOCover.read(fields => {
+      const query = client.from("news").select(fields).eq("published", true)
+        .order("date", { ascending: false }).order("created_at", { ascending: false });
+      return limit ? query.limit(limit) : query;
+    }, "id,title,date,date_label,summary,content,image_url,created_at");
 
     if (result.error) {
       throw result.error;
@@ -154,6 +148,7 @@
       image.addEventListener("error", () => {
         image.replaceWith(createImagePlaceholder("news-feature-placeholder"));
       }, { once: true });
+      window.FFTOCover.apply(image, item.cover_position);
       article.append(image);
     } else {
       article.append(createImagePlaceholder("news-feature-placeholder"));
@@ -666,13 +661,13 @@
     }
 
     const albumIds = albumsResult.data.map((album) => album.id);
-    const photosResult = await client
+    const photosResult = await window.FFTOCover.read(fields => client
       .from("gallery_photos")
-      .select("id,album_id,image_url,caption,alt_text,sort_order,created_at")
+      .select(fields)
       .in("album_id", albumIds)
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: true })
-      .order("id", { ascending: true });
+      .order("id", { ascending: true }), "id,album_id,image_url,caption,alt_text,sort_order,created_at");
 
     if (photosResult.error) {
       throw photosResult.error;
@@ -698,6 +693,7 @@
         cover.src = coverUrl;
         cover.alt = "";
         cover.loading = "lazy";
+        window.FFTOCover.apply(cover, photos[0].cover_position);
         card.append(cover);
       }
       card.append(section.querySelector(".gallery-album-heading").cloneNode(true));

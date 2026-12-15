@@ -16,7 +16,7 @@ const sourceFolders = new Set(["admin", "images", "js"]);
 // Resources outside the public asset directories are reviewed individually.
 const requiredAssets = new Set(["support/payment-qr.png", "training/training.css"]);
 const rootFiles = new Set(["CNAME", "styles.css", "robots.txt", "sitemap.xml", "index.html"]);
-const newsFields = "id,published,title,date,date_label,summary,content,image_url,photos:news_photos(id,image_url,caption,alt_text,sort_order)";
+const newsFields = "id,published,title,date,date_label,summary,content,image_url,cover_position,photos:news_photos(id,image_url,caption,alt_text,sort_order)";
 const eventFields = "id,published,title,start_date,end_date,date_precision,date_month,date_year,location,category_label,description,start_time,meeting_time,time_zone,organizer_contact,regulation_url,document_title,document_url,participant_groups,weapon_label,updated_at,results:competition_results(id,news_id,published,competition_date)";
 const escaped = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => escaped[char]);
@@ -129,9 +129,9 @@ function newsContent(item, sourceFiles, links = []) {
   const cover = publicImage(item.image_url, sourceFiles);
   const time = item.date_label || formattedDate(item.date);
   const gallery = photos.length ? `<section class="news-detail-gallery"><h2>Фотографии</h2><div class="news-detail-photo-grid photo-count-${Math.min(photos.length, 10)}">${photos.map(photo =>
-    `<figure class="news-detail-photo"><img src="${escape(photo.url)}" loading="lazy" alt="${escape(photo.alt_text || photo.caption || item.title)}">${photo.caption ? `<figcaption>${escape(photo.caption)}</figcaption>` : ""}</figure>`).join("")}</div></section>` : "";
+    `<figure class="news-detail-photo"><a href="${escape(photo.url)}" data-photo-view><img src="${escape(photo.url)}" loading="lazy" alt="${escape(photo.alt_text || photo.caption || item.title)}"></a>${photo.caption ? `<figcaption>${escape(photo.caption)}</figcaption>` : ""}</figure>`).join("")}</div></section>` : "";
   const subtitle = summary ? `<p class="news-detail-summary">${escape(summary)}</p>` : "";
-  const hero = cover ? `<figure class="news-detail-cover"><img src="${escape(cover)}" alt="${escape(item.title)}"></figure>` : "";
+  const hero = cover ? `<figure class="news-detail-cover"><a href="${escape(cover)}" data-photo-view><img src="${escape(cover)}" alt="${escape(item.title)}"></a></figure>` : "";
   const body = paragraphs(item.content || item.summary) || "<p>Полный текст новости пока не добавлен.</p>";
   return {
     description: compact(summary || item.title),
@@ -178,7 +178,11 @@ function newsList(items, sourceFiles, home) {
   if (!first) return '<p class="empty-state">Пока нет опубликованных новостей.</p>';
   const media = (item) => {
     const image = publicImage(item.image_url, sourceFiles);
-    return image ? `<img src="${escape(image)}" alt="${escape(item.title)}" loading="lazy">` : "";
+    const position = item.cover_position;
+    const crop = Array.isArray(position) && position.length === 2
+      && position.every(value => Number.isInteger(value) && value >= 0 && value <= 100)
+      ? ` data-cover-position="${position.join(",")}"` : "";
+    return image ? `<img src="${escape(image)}" alt="${escape(item.title)}" loading="lazy"${crop}>` : "";
   };
   const date = item => `<time datetime="${escape(item.date)}">${escape(item.date_label || formattedDate(item.date))}</time>`;
   const summary = item => `<p>${escape(compact(item.summary || item.content))}</p>`;
@@ -210,7 +214,16 @@ async function publishedRows(table, fields, publicKey, request) {
     const response = await request(endpoint, {
       headers: { apikey: publicKey, "Cache-Control": "no-cache" }, signal: AbortSignal.timeout(20_000)
     });
-    if (!response.ok) throw new Error(`Public API ${table}: HTTP ${response.status}`);
+    if (!response.ok) {
+      if (table === "news" && response.status === 400 && fields.includes(",cover_position")) {
+        const error = await response.json().catch(() => null);
+        if (["42703", "PGRST204"].includes(error?.code) && /\bcover_position\b/.test(error.message || "")) {
+          fields = fields.replace(",cover_position", "");
+          continue;
+        }
+      }
+      throw new Error(`Public API ${table}: HTTP ${response.status}`);
+    }
     const page = await response.json();
     if (!Array.isArray(page) || page.length > pageSize) throw new Error(`Unexpected public API response: ${table}`);
     if (!page.length) return rows;

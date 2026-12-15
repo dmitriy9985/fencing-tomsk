@@ -47,6 +47,11 @@
   let loaded = false;
   let working = false;
 
+  const galleryCrop = window.createCoverCropEditor(document.getElementById("gallery-cover-crop"), {
+    defaults: [50, 50],
+    onChange: () => api.setDirty(sectionName, true)
+  });
+
   bindEvents();
   api.registerSection(sectionName, { activate, reset, discardChanges });
 
@@ -307,13 +312,13 @@
     }
     elements.photoList.replaceChildren(api.createStateBlock("Загружаем фотографии…", "loading-state"));
     try {
-      const { data, error } = await api.getClient()
+      const { data, error } = await window.FFTOCover.read(fields => api.getClient()
         .from("gallery_photos")
-        .select("id,album_id,image_url,image_path,caption,alt_text,sort_order,created_at,updated_at")
+        .select(fields)
         .eq("album_id", selectedAlbum.id)
         .order("sort_order", { ascending: true })
         .order("created_at", { ascending: true })
-        .order("id", { ascending: true });
+        .order("id", { ascending: true }), "id,album_id,image_url,image_path,caption,alt_text,sort_order,created_at,updated_at");
       if (error) {
         throw error;
       }
@@ -475,6 +480,7 @@
     closeAlbumEditor(false);
     editingPhoto = photo;
     elements.photoForm.reset();
+    galleryCrop.show(safeImageUrl(photo.image_url), photo.cover_position);
     elements.photoCaption.value = photo.caption || "";
     elements.photoAlt.value = photo.alt_text || "";
     elements.photoAlbum.replaceChildren(...albums.map((album) =>
@@ -506,7 +512,8 @@
       album_id: Number(elements.photoAlbum.value),
       caption: elements.photoCaption.value.trim(),
       alt_text: elements.photoAlt.value.trim(),
-      sort_order: Number(elements.photoOrder.value)
+      sort_order: Number(elements.photoOrder.value),
+      ...(galleryCrop.changed() && { cover_position: galleryCrop.value() })
     };
     setWorking(true, elements.photoSave, "Сохраняем…");
     try {

@@ -207,11 +207,11 @@
     elements.refreshButton.disabled = true;
 
     try {
-      const { data, error } = await client
+      const { data, error } = await window.FFTOCover.read(fields => client
         .from("news")
-        .select("id,title,date,date_label,summary,content,image_url,image_path,published,created_at,updated_at")
+        .select(fields)
         .order("date", { ascending: false })
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: false }), "id,title,date,date_label,summary,content,image_url,image_path,published,created_at,updated_at");
 
       if (error) {
         throw error;
@@ -388,11 +388,21 @@
     }
 
     previewObjectUrl = URL.createObjectURL(file);
-    setPreviewImage(previewObjectUrl);
+    setPreviewImage(previewObjectUrl, null);
     window.SiteAdmin.setDirty("news", true);
   }
 
-  function setPreviewImage(source) {
+  const newsCrop = window.createCoverCropEditor(document.getElementById("news-cover-crop"), {
+    defaults: [50, 27],
+    onChange() {
+      window.FFTOCover.apply(elements.previewImage, newsCrop.value() || [50, 27]);
+      window.SiteAdmin.setDirty("news", true);
+    }
+  });
+
+  function setPreviewImage(source, position = editingItem?.cover_position) {
+    newsCrop.show(source, position);
+    window.FFTOCover.apply(elements.previewImage, position || [50, 27]);
     if (source) {
       elements.previewImage.src = source;
       elements.previewImage.hidden = false;
@@ -718,6 +728,8 @@
         content: elements.content.value.trim(),
         image_url: imageUrl,
         image_path: imagePath,
+        ...(newsCrop.changed() || (selectedFile && editingItem?.cover_position)
+          ? { cover_position: newsCrop.value() } : {}),
         published: elements.published.checked
       };
 

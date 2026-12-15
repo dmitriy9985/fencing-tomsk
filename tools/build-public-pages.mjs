@@ -276,7 +276,7 @@ export async function buildPublicPages(output, request = fetch, sourceRoot = roo
   const sitemap = await readFile(join(sourceRoot, "sitemap.xml"), "utf8");
   const mainPaths = [...sitemap.matchAll(/<loc>https:\/\/fencing-tomsk\.ru(\/[^<]*)<\/loc>/g)].map(match => match[1]);
   if (!mainPaths.includes("/") || mainPaths.some(path => !/^\/(?:[a-z-]+\/)*$/.test(path))) throw new Error("Invalid base sitemap");
-  const mainFiles = new Set([...mainPaths, "/calendar/event/", "/privacy/analytics-consent/"].map(path => path.slice(1) + "index.html"));
+  const mainFiles = new Set([...mainPaths, "/calendar/event/"].map(path => path.slice(1) + "index.html"));
   const tracked = execFileSync("git", ["ls-files", "-z", "--cached"], { cwd: sourceRoot }).toString().split("\0").filter(Boolean);
   const files = new Set(tracked.filter(file => rootFiles.has(file) || mainFiles.has(file) || requiredAssets.has(file)
     || /^(google[0-9a-f]+|yandex_[0-9a-f]+)\.html$/.test(file)

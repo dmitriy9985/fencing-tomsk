@@ -431,17 +431,17 @@
     }
     fact("Связь с организатором", item.organizer_contact);
     if (facts.childElementCount) content.append(facts);
-    if (item.description) {
-      const description = element("div");
-      description.className = "formatted-event-description";
-      description.innerHTML = window.FFTOMarkdown.render(item.description, { firstHeading: 3 });
-      section("О соревновании").append(description);
-    }
     const schedule = window.FFTOCompetitionSchedule.render(item.schedule, item.time_zone);
     if (schedule) {
       const template = document.createElement("template");
       template.innerHTML = schedule;
       content.append(template.content);
+    }
+    if (item.description) {
+      const description = element("div");
+      description.className = "formatted-event-description";
+      description.innerHTML = window.FFTOMarkdown.render(item.description, { firstHeading: 3 });
+      section("О соревновании").append(description);
     }
 
     const documents = [[item.regulation_url, "Положение о соревновании"], [item.document_url, item.document_title]]

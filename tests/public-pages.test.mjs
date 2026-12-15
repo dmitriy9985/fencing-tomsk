@@ -268,6 +268,7 @@ test("renders existing Markdown and optional multi-day schedules without executa
   assert.doesNotMatch(article, /href="javascript:|<script>alert/);
   assert.match(article, /&lt;script&gt;alert/);
   assert.match(calendar, /<em>Местное время<\/em>/);
+  assert.match(calendar, /<\/dl>\s*<section class="competition-schedule">[\s\S]*<section><h2>О соревновании<\/h2>/);
   assert.match(calendar, /<a href="https:\/\/example\.org\/rules">Положение<\/a>/);
   assert.match(calendar, /2026-12-19[\s\S]*08:00[\s\S]*2026-12-20[\s\S]*Время начала уточняется/);
   assert.match(calendar, /&lt;img src=x onerror=alert\(1\)&gt;/);

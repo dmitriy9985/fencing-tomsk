@@ -170,7 +170,7 @@ function eventContent(item, links = []) {
   return {
     description: compact([date, item.location, markdown.plainText(item.description) || item.category_label || item.title].filter(Boolean).join(" · ")),
     content: `<p class="event-category">${escape(date)}</p><h1>${escape(item.title)}</h1>${facts ? `<dl>${facts}</dl>` : ""}
-${description}${competitionSchedule.render(item.schedule, item.time_zone)}${documentSection}${relatedMarkup(links)}${calendars}`
+${competitionSchedule.render(item.schedule, item.time_zone)}${description}${documentSection}${relatedMarkup(links)}${calendars}`
   };
 }
 

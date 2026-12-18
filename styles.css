@@ -4710,3 +4710,43 @@ body[data-page="gallery"] .gallery-album-detail {
   text-decoration: underline;
   text-underline-offset: 0.18em;
 }
+
+.event-partners ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: 0.65rem;
+  margin: 0.7rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.event-partners li {
+  min-width: 0;
+}
+
+.tournament-card .event-partners li > :is(a, div) {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0.45rem;
+  width: 100%;
+  height: 100%;
+  min-height: 5rem;
+  padding: 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  color: var(--navy);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.event-partners img {
+  width: min(100%, 10rem);
+  height: 4.5rem;
+  object-fit: contain;
+}
+
+.event-partners a span {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}

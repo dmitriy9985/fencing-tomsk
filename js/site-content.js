@@ -290,21 +290,24 @@
       cardMessage(target, "Соревнование не найдено.");
       return;
     }
+    const partners = window.FFTOCompetitionPartners;
     const endpoint = new URL("/rest/v1/competition_events", config.url);
     endpoint.search = new URLSearchParams({
-      select: "id,title,start_date,end_date,date_precision,date_month,date_year,location,category_label,description,start_time,meeting_time,time_zone,organizer_contact,regulation_url,document_title,document_url,participant_groups,weapon_label,schedule,updated_at,results:competition_results(id,competition_date,news:news(id,title)),albums:gallery_albums(id,title)",
+      select: "id,title,start_date,end_date,date_precision,date_month,date_year,location,category_label,description,start_time,meeting_time,time_zone,organizer_contact,regulation_url,document_title,document_url,participant_groups,weapon_label,schedule,updated_at,results:competition_results(id,competition_date,news:news(id,title)),albums:gallery_albums(id,title)" + partners.relation,
       id: "eq." + id, published: "eq.true", "results.published": "eq.true",
       "results.news.published": "eq.true", "albums.published": "eq.true", "results.order": "competition_date.desc,id.desc"
     });
     try {
       const options = { headers: { apikey: config.anonKey }, signal };
       let response = await fetch(endpoint, options);
-      if (response.status === 400) {
+      while (response.status === 400) {
         const error = await response.json().catch(() => null);
-        if (["42703", "PGRST204"].includes(error?.code) && error.message?.includes("schedule")) {
-          endpoint.searchParams.set("select", endpoint.searchParams.get("select").replace(",schedule", ""));
-          response = await fetch(endpoint, options);
-        }
+        const select = endpoint.searchParams.get("select");
+        const missing = partners.missingRelation(error) ? partners.relation
+          : ["42703", "PGRST204"].includes(error?.code) && error.message?.includes("schedule") ? ",schedule" : "";
+        if (!missing || !select.includes(missing)) break;
+        endpoint.searchParams.set("select", select.replace(missing, ""));
+        response = await fetch(endpoint, options);
       }
       if (!response.ok) throw new Error("HTTP " + response.status);
       const [item] = await response.json();
@@ -442,6 +445,13 @@
       description.className = "formatted-event-description";
       description.innerHTML = window.FFTOMarkdown.render(item.description, { firstHeading: 3 });
       section("О соревновании").append(description);
+    }
+
+    const partners = window.FFTOCompetitionPartners.render(item.partners, config.url);
+    if (partners) {
+      const template = document.createElement("template");
+      template.innerHTML = partners;
+      content.append(template.content);
     }
 
     const documents = [[item.regulation_url, "Положение о соревновании"], [item.document_url, item.document_title]]

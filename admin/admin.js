@@ -7,7 +7,7 @@
   const MAX_ADDITIONAL_PHOTOS = 10;
   const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
   const STORAGE_BUCKET = "news-images";
-  const ADMIN_SECTIONS = new Set(["news", "calendar", "results", "gallery", "home", "training"]);
+  const ADMIN_SECTIONS = new Set(["news", "calendar", "results", "gallery", "home", "training", "partners"]);
 
   const elements = {
     message: document.getElementById("message"),

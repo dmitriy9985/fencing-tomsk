@@ -275,3 +275,32 @@ test("renders existing Markdown and optional multi-day schedules without executa
   assert.doesNotMatch(calendar, /<img src=x/);
   assert.doesNotMatch(await readFile(join(output, "calendar/event/10/index.html"), "utf8"), /class="competition-schedule"/);
 });
+
+test("partner cards render for published archived events and the build tolerates an unapplied migration", async t => {
+  const dir = await tempDirectory(t);
+  const partner = (id, name, website_url) => ({ partner: {
+    id, name, website_url, sort_order: id, logo_path: `test/logos/${id}.png`
+  } });
+  const archived = event(8, { start_date: "2025-11-28", partners: [
+    partner(2, "Без ссылки", "javascript:alert(1)"), partner(1, "<Партнёр>", "https://example.org/")
+  ] });
+  const mock = fixture({ eventRows: [archived, event(10)] });
+  const newSite = join(dir, "current");
+  const updated = await buildPublicPages(newSite, mock);
+  const page = await readFile(join(newSite, "calendar/event/8/index.html"), "utf8");
+  assert.match(page, /Партнёры соревнований[\s\S]*https:\/\/example\.org\/[\s\S]*&lt;Партнёр&gt;[\s\S]*Без ссылки/);
+  assert.match(page, /\/storage\/v1\/object\/public\/partner-logos\/test\/logos\/1\.png/);
+  assert.doesNotMatch(page, /javascript:alert/);
+  assert.doesNotMatch(await readFile(join(newSite, "calendar/event/10/index.html"), "utf8"), /class="event-partners"/);
+
+  const before = join(dir, "before");
+  const previous = fixture({ eventRows: [event(8), event(10)] });
+  const old = await buildPublicPages(before, async (url, request) => {
+    if (url.searchParams.get("select")?.includes("competition_event_partners")) {
+      return Response.json({ code: "PGRST200", message: "No relationship found for competition_event_partners" }, { status: 400 });
+    }
+    return previous(url, request);
+  });
+  assert.notEqual(updated.hash, old.hash);
+  assert.doesNotMatch(await readFile(join(before, "calendar/event/8/index.html"), "utf8"), /class="event-partners"/);
+});

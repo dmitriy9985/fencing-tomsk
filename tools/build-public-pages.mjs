@@ -8,6 +8,7 @@ import { build as calendarFile, googleCalendarUrl } from "../js/event-calendar.m
 
 import markdown from "../js/editor-markdown.js";
 import competitionSchedule from "../js/competition-schedule.js";
+import competitionPartners from "../js/competition-partners.js";
 
 const origin = "https://fencing-tomsk.ru";
 const projectOrigin = "https://niyxpscxjqundylwzycv.supabase.co";
@@ -20,7 +21,7 @@ const sourceFolders = new Set(["admin", "images", "js"]);
 const requiredAssets = new Set(["support/payment-qr.png", "training/training.css"]);
 const rootFiles = new Set(["CNAME", "styles.css", "robots.txt", "sitemap.xml", "index.html"]);
 const newsFields = "id,published,title,date,date_label,summary,content,image_url,cover_position,photos:news_photos(id,image_url,caption,alt_text,sort_order)";
-const eventFields = "id,published,title,start_date,end_date,date_precision,date_month,date_year,location,category_label,description,start_time,meeting_time,time_zone,organizer_contact,regulation_url,document_title,document_url,participant_groups,weapon_label,schedule,updated_at,results:competition_results(id,news_id,published,competition_date)";
+const eventFields = "id,published,title,start_date,end_date,date_precision,date_month,date_year,location,category_label,description,start_time,meeting_time,time_zone,organizer_contact,regulation_url,document_title,document_url,participant_groups,weapon_label,schedule,updated_at,results:competition_results(id,news_id,published,competition_date)" + competitionPartners.relation;
 const escaped = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => escaped[char]);
 const route = (kind, id) => `/${kind === "news" ? "news" : "calendar/event"}/${id}/`;
@@ -170,7 +171,7 @@ function eventContent(item, links = []) {
   return {
     description: compact([date, item.location, markdown.plainText(item.description) || item.category_label || item.title].filter(Boolean).join(" · ")),
     content: `<p class="event-category">${escape(date)}</p><h1>${escape(item.title)}</h1>${facts ? `<dl>${facts}</dl>` : ""}
-${competitionSchedule.render(item.schedule, item.time_zone)}${description}${documentSection}${relatedMarkup(links)}${calendars}`
+${competitionSchedule.render(item.schedule, item.time_zone)}${description}${competitionPartners.render(item.partners, projectOrigin)}${documentSection}${relatedMarkup(links)}${calendars}`
   };
 }
 
@@ -218,9 +219,15 @@ async function publishedRows(table, fields, publicKey, request) {
     });
     if (!response.ok) {
       const optional = table === "news" ? "cover_position" : table === "competition_events" ? "schedule" : "";
-      if (optional && response.status === 400 && fields.includes("," + optional)) {
+      if (optional && response.status === 400) {
         const error = await response.json().catch(() => null);
-        if (["42703", "PGRST204"].includes(error?.code) && error.message?.includes(optional)) {
+        if (table === "competition_events" && fields.includes(competitionPartners.relation)
+            && competitionPartners.missingRelation(error)) {
+          fields = fields.replace(competitionPartners.relation, "");
+          continue;
+        }
+        if (fields.includes("," + optional)
+            && ["42703", "PGRST204"].includes(error?.code) && error.message?.includes(optional)) {
           fields = fields.replace("," + optional, "");
           continue;
         }

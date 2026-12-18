@@ -1397,3 +1397,30 @@ input[type="file"] {
   flex-wrap: wrap;
   gap: 0 0.6rem;
 }
+
+.partner-admin-logo {
+  width: min(100%, 12rem);
+  height: 5rem;
+  object-fit: contain;
+  object-position: left center;
+}
+
+.partner-event-options {
+  display: grid;
+  max-height: 19rem;
+  overflow: auto;
+  padding-inline: 0.25rem;
+}
+
+.partner-event-options .partner-event-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.5rem 0.25rem;
+  overflow-wrap: anywhere;
+}
+
+.partner-event-option input {
+  flex: none;
+  width: auto;
+}

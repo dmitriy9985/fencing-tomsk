@@ -8,7 +8,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://niyxpscxjqundylwzycv.supabase.co wss://niyxpscxjqundylwzycv.supabase.co; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>Управление сайтом — Федерация фехтования Томской области</title>
   <link rel="icon" type="image/png" sizes="16x16" href="../images/logo/logoffto-16.png"><link rel="icon" type="image/png" sizes="32x32" href="../images/logo/logoffto.png?v=3.1">
-  <link rel="stylesheet" href="admin.css?v=editor-format">
+  <link rel="stylesheet" href="admin.css?v=competition-partners">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js" integrity="sha384-sLWJsCmP+Z4Qn+HgF7Hi64Djta4fZMu0fcgi3uUL3GFV/ubx2G86LPOuMf7+ZIyX" crossorigin="anonymous"></script>
   <script defer src="../js/supabase-config.js"></script>
   <link rel="stylesheet" href="../training/training.css">
@@ -16,6 +16,8 @@
   <script defer src="../js/editor-markdown.js"></script>
   <script defer src="../js/competition-schedule.js"></script>
   <script defer src="text-format.js"></script>
+  <script defer src="../js/competition-partners.js"></script>
+  <script defer src="partners.js"></script>
   <script defer src="../js/cover-position.js?v=1"></script><script defer src="cover-crop.js?v=1"></script>
   <script defer src="../js/training-schedule.js?v=training-max-format"></script>
   <script defer src="training.js?v=training-max-format"></script>
@@ -24,7 +26,7 @@
   <script defer src="results.js?v=atomic-1"></script>
   <script defer src="gallery.js?v=cover-position"></script>
   <script defer src="home.js"></script>
-  <script defer src="admin.js?v=editor-format"></script>
+  <script defer src="admin.js?v=competition-partners"></script>
 </head>
 <body>
   <header class="admin-header">
@@ -77,6 +79,7 @@
           <a class="admin-nav-link" href="#news" data-section-link="news">Новости</a>
           <a class="admin-nav-link" href="#training" data-section-link="training">Тренировки</a>
           <a class="admin-nav-link" href="#calendar" data-section-link="calendar">Календарь</a>
+          <a class="admin-nav-link" href="#partners" data-section-link="partners">Партнёры</a>
           <a class="admin-nav-link" href="#results" data-section-link="results">Результаты</a>
           <a class="admin-nav-link" href="#gallery" data-section-link="gallery">Галерея</a>
           <a class="admin-nav-link" href="#home" data-section-link="home">Главная</a>
@@ -383,6 +386,42 @@
                 </div>
               </div>
               <div id="calendar-list" class="record-list" aria-live="polite"></div>
+            </section>
+          </section>
+
+          <section class="admin-section" data-admin-section="partners" aria-labelledby="partners-section-title" hidden>
+            <div class="section-heading">
+              <div><h2 id="partners-section-title">Партнёры соревнований</h2></div>
+              <button id="partner-add" class="button button-primary" type="button" disabled>+ Добавить партнёра</button>
+            </div>
+            <section id="partner-editor" class="panel editor-panel" hidden>
+              <div class="editor-heading"><h2 id="partner-editor-title">Новый партнёр</h2></div>
+              <form id="partner-form" class="form-stack">
+                <label>Название<input name="partner_name" type="text" maxlength="150" required></label>
+                <label>Логотип<input name="logo" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+                  <small>JPG, PNG или WebP. Загружайте только логотипы, предназначенные для публикации.</small>
+                </label>
+                <img id="partner-logo-preview" class="partner-admin-logo" alt="Логотип партнёра" hidden>
+                <div class="form-grid two-columns">
+                  <label>Ссылка на сайт<input name="partner_website_url" type="url" maxlength="1000" placeholder="https://"></label>
+                  <label>Порядок отображения<input name="partner_sort_order" type="number" min="0" max="9999" step="1" value="0" required>
+                    <small>Меньшее число показывается первым.</small>
+                  </label>
+                </div>
+                <fieldset class="calendar-details-fields">
+                  <legend>Соревнования</legend>
+                  <label>Найти соревнование<input id="partner-event-search" type="search" placeholder="Название или год"></label>
+                  <div id="partner-events" class="partner-event-options"></div>
+                </fieldset>
+                <div class="form-actions">
+                  <button class="button button-primary" type="submit">Сохранить</button>
+                  <button id="partner-cancel" class="button button-secondary" type="button">Отмена</button>
+                </div>
+              </form>
+            </section>
+            <section class="panel">
+              <div class="list-heading"><h2>Все партнёры</h2><button id="partner-refresh" class="button button-secondary button-small" type="button">Обновить</button></div>
+              <div id="partner-list" class="record-list" aria-live="polite"></div>
             </section>
           </section>
 

@@ -153,7 +153,7 @@ async function run() {
       }
       assert.equal(
         (await row(8).locator(".event-category").textContent()).trim(),
-        "Первенство СФО",
+        "Категория: Первенство СФО",
       );
       assert.doesNotMatch(
         await row(8).innerText(),

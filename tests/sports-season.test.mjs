@@ -4,6 +4,27 @@ import "../js/sports-season.js";
 const s = globalThis.FFTOSportsSeason;
 const day = start_date => ({date_precision: "exact", start_date});
 const month = (date_month,date_year=2026) => ({date_precision:"month",date_month,date_year,sort_date:"2026-07-01"});
+test("Public phase: Tomsk boundaries, provisional dates, explicit postponement/cancellation", () => {
+  const exact = {...day("2026-12-19"), end_date:"2026-12-20"};
+  for (const [time, phase] of [["2026-12-18T16:59:59Z","upcoming"], ["2026-12-18T17:00:00Z","current"],
+      ["2026-12-20T16:59:59Z","current"], ["2026-12-20T17:00:00Z","past"]]) {
+    const status = s.publicStatus(exact,s.today(new Date(time)));
+    assert.equal(status,phase);
+    assert.equal(s.mayExport(exact,status),phase !== "past");
+  }
+  for(const item of [month(12),{...exact,date_precision:"approximate"}]){
+    assert.equal(s.publicStatus(item,"2026-12-19"),"unknown");
+    assert.equal(s.publicStatus(item,"2026-11-30"),"upcoming");
+    assert.equal(s.publicStatus(item,"2027-01-01"),"past");
+    assert.equal(s.mayExport(item,"upcoming"),false);
+  }
+  for(const state of ["postponed","cancelled"]) {
+    assert.equal(s.publicStatus({...exact,status_override:state},"2026-12-19"), state);
+    assert.equal(s.mayExport(exact,state),false);
+  }
+  assert.equal(s.publicStatus({title:"Турнир отменён",description:"перенос",sort_date:"2026-01-01"}),"unknown");
+  assert.doesNotMatch(s.admissionText({participant_groups:[{label:"Взрослые",birth_years:"2013"}]}),/2013|Взрослые/);
+});
 test("Official boundary: August through 30 July; page default is not an event season",()=>{
   assert.equal(s.forEvent(day("2026-07-30")),"2025/2026");
   assert.equal(s.forEvent(day("2026-07-31")),"");

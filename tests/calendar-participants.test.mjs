@@ -90,6 +90,20 @@ test("Optional calendar metadata preserves records, legacy clients and RLS", asy
   await edit(() => db.exec("update competition_events set short_label='СФО' where id=8"));
   assert.deepEqual((await as("anon", null, select)).rows[0].participant_groups, groups);
 
+  const beforeStatus = (await db.query("select * from competition_events order by id")).rows;
+  await db.exec(await sql("calendar-public-status.sql"));
+  await db.exec(await sql("calendar-public-status.sql")); // retry is safe
+  const afterStatus = (await db.query("select * from competition_events order by id")).rows;
+  assert.deepEqual(afterStatus.map(({status_override, eligibility_note, ...old}) => old), beforeStatus);
+  assert(afterStatus.every(row => row.status_override === null && row.eligibility_note === null));
+  const meta = (status, note) => db.query("update competition_events set status_override=$1, eligibility_note=$2 where id=8 returning status_override,eligibility_note", [status,note]);
+  await assert.rejects(as("anon",null,()=>meta("cancelled",null)), {code:"42501"});
+  assert.deepEqual((await as("authenticated",ordinary,()=>meta("cancelled",null))).rows, []);
+  assert.deepEqual((await edit(()=>meta("postponed","По положению"))).rows,[{status_override:"postponed",eligibility_note:"По положению"}]);
+  for (const [status,note] of [["invalid",null],["cancelled"," "],[null,"а".repeat(501)]]) {
+    await assert.rejects(edit(()=>meta(status,note)), {code:"23514"});
+  }
+  await edit(()=>meta(null,null));
   const snapshot = (await db.query("select * from competition_events order by id")).rows;
   await db.exec(await sql("competition-schedule.sql"));
   const migrated = (await db.query("select * from competition_events order by id")).rows;

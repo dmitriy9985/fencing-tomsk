@@ -59,6 +59,9 @@
     previewStatus: document.getElementById("calendar-preview-status")
   };
 
+  const sports = window.FFTOSportsSeason;
+  const season = document.getElementById("calendar-season");
+  const seasonPreview = document.getElementById("calendar-preview-season");
   let items = [];
   let editingItem = null;
   let loaded = false;
@@ -86,6 +89,7 @@
     });
     elements.form.addEventListener("submit", saveItem);
     elements.refresh.addEventListener("click", loadItems);
+    season.addEventListener("change", renderList);
     elements.period.addEventListener("change", renderList);
     elements.publication.addEventListener("change", renderList);
     elements.datePrecision.addEventListener("change", () => {
@@ -128,6 +132,7 @@
         throw error;
       }
       items = Array.isArray(data) ? data : [];
+      sports.options(season, items.map(sports.forEvent), season.value || sports.current());
       loaded = true;
       renderList();
     } catch (error) {
@@ -143,13 +148,23 @@
       elements.list.replaceChildren(api.createStateBlock("Событий пока нет. Нажмите «Добавить событие»."));
       return;
     }
-    const sorted = window.CalendarFilter.select(items, elements.period.value, elements.publication.value);
+    const date = sports.today();
+    const sorted = window.CalendarFilter.select(items, elements.period.value, elements.publication.value, date, season.value);
     if (sorted.length === 0) {
       elements.list.replaceChildren(api.createStateBlock("Событий по выбранным фильтрам нет."));
       return;
     }
     const fragment = document.createDocumentFragment();
-    sorted.forEach((item) => fragment.append(createRow(item)));
+    let previous = "";
+    sorted.forEach((item) => {
+      const status = sports.eventStatus(item, date);
+      const label = status === "past" ? "Завершённые" : status === "unknown" ? "Дата уточняется" : "Текущие и предстоящие";
+      if (elements.period.value === "all" && label !== previous) {
+        fragment.append(api.createElement("h3", { className: "record-meta", text: label }));
+      }
+      previous = label;
+      fragment.append(createRow(item));
+    });
     elements.list.replaceChildren(fragment);
   }
 
@@ -163,7 +178,7 @@
       text: [item.location, item.category_label].filter(Boolean).join(" · ") || "Место и категория не указаны"
     });
     const status = createStatus(item.published);
-    content.append(date, title, details, status);
+    content.append(date, title, details, status, api.createElement("span", { className: "tag", text: sports.forEvent(item) || "Сезон уточняется" }));
 
     const actions = api.createElement("div", { className: "record-actions" });
     if (item.published) {
@@ -339,7 +354,9 @@
   }
 
   function updatePreview() {
-    const dateLabel = formatEventDate(readFormDateState());
+    const formDate = readFormDateState();
+    const dateLabel = formatEventDate(formDate);
+    seasonPreview.textContent = seasonText(sports.forEvent(formDate));
     elements.previewDate.textContent = dateLabel || "Дата события";
     elements.previewTitle.textContent = elements.title.value.trim() || "Название события";
     elements.previewLocation.textContent = elements.location.value.trim() || "Место проведения";
@@ -604,9 +621,12 @@
     }
   }
 
+  function seasonText(value) { return value ? "Сезон " + value : "Сезон уточняется"; }
+
   function reset() {
     items = [];
-    elements.period.value = "current";
+    season.value = "";
+    elements.period.value = "all";
     elements.publication.value = "all";
     loaded = false;
     working = false;

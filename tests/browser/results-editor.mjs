@@ -6,17 +6,31 @@ const home="http://fixture.test";
 try {
   for (const width of [1440,390]) {
     const page=await browser.newPage({viewport:{width,height:900},isMobile:width<500,hasTouch:width<500});
+    await page.clock.setFixedTime(new Date("2026-12-20T05:30:00Z"));
     const errors=[];
     page.on("pageerror",e=>errors.push(e.message));
     await page.addInitScript(()=>{
       window.calls=[];
+      window.sections={};
+      const events=[
+        {id:8,title:"Архивный турнир",date_precision:"approximate",start_date:"2026-07-29",end_date:"2026-07-30",published:true},
+        {id:9,title:"Июль без дня",date_precision:"month",date_month:7,date_year:2026,published:false},
+        {id:10,title:"Проходит сегодня",date_precision:"exact",start_date:"2026-12-19",end_date:"2026-12-20",published:true},
+        {id:11,title:"Январские соревнования",date_precision:"month",date_month:1,date_year:2027,published:false}
+      ];
+      const parents = [
+        {id:90,competition_date:"2026-08-03",event_id:8,title:"Архивный зачёт"},
+        {id:92,competition_date:"2026-12-03",title:"Текущий зачёт"},
+        {id:93,competition_date:"2026-07-31",title:"Результат без сезона"}
+      ];
       window.SiteAdmin={
-        registerSection: (_,v)=>{window.resultSection=v;},
+        registerSection: (name,v)=>{window.sections[name]=v;},
         createElement(tag,{text,className}={}){const e=document.createElement(tag);e.className=className||"";e.textContent=text||"";return e;},
         createStateBlock:text=>Object.assign(document.createElement("p"),{textContent:text}),
         confirmDiscard:()=>true,todayAsInputValue:()=>"2026-12-20",formatDate:x=>x,setDirty(){},setSectionBusy(){},
         hideMessage(){},showMessage(text){document.getElementById("message").textContent=text;},readableError:e=>e.message,
-        getClient:()=>({from:()=>({select(){return this;},order(){return this;},data:[]}),
+        getClient:()=>({from:(table)=>({select(){return this;},order(){return this;},
+          data:table==="competition_events"?events:table==="competition_results"?parents:[]}),
           rpc(name,args){window.calls.push({name,args});return Promise.resolve({error:null});}})
       };
     });
@@ -28,16 +42,45 @@ try {
       if(!type)return route.fulfill({status:404,body:""});
       let data=await readFile(new URL("../.."+f,import.meta.url),"utf8");
       if(f==="/admin/index.html")data=data.replace(/<script[^>]+src="([^"]+)"[^>]*><\/script>/g,
-        (tag,src)=>/(?:results|results-import|results-batch)\.js(?:\?|$)/.test(src)?tag:"");
+        (tag,src)=>/(?:results|results-import|results-batch|sports-season|calendar|calendar-filter|competition-schedule|editor-markdown|text-format)\.js(?:\?|$)/.test(src)?tag:"");
       await route.fulfill({contentType:type,body:data});
     });
     await page.goto(home+"/admin/");
-    await page.evaluate(async()=>{
+    const open = name => page.evaluate(async name=>{
       document.getElementById("dashboard").hidden=false;
-      document.querySelectorAll("[data-admin-section]").forEach(s=>s.hidden=s.dataset.adminSection!=="results");
-      await window.resultSection.activate();
-    });
+      document.querySelectorAll("[data-admin-section]").forEach(s=>s.hidden=s.dataset.adminSection!==name);
+      await window.sections[name].activate();
+    },name);
+    await open("calendar");
+    await expect(page.locator("#calendar-season")).toHaveValue("2026/2027");
+    await expect(page.locator("#calendar-list")).toContainText("Проходит сегодня");
+    await expect(page.locator("#calendar-list")).not.toContainText("Архивный турнир");
+    await page.selectOption("#calendar-season","2025/2026");
+    await expect(page.locator("#calendar-list")).toContainText("Завершённые");
+    await expect(page.locator("#calendar-list")).toContainText("Архивный турнир");
+    await page.selectOption("#calendar-publication","draft");
+    await expect(page.locator("#calendar-list")).not.toContainText("Архивный турнир");
+    await page.selectOption("#calendar-season","unknown");
+    await expect(page.locator("#calendar-list")).toContainText("Июль без дня");
+    await page.click("#calendar-add-button");
+    await page.fill("#calendar-start-date","2026-07-31");
+    await expect(page.locator("#calendar-preview-season")).toHaveText("Сезон уточняется");
+    await page.fill("#calendar-start-date","2026-08-01");
+    await expect(page.locator("#calendar-preview-season")).toHaveText("Сезон 2026/2027");
+    await page.click("#calendar-cancel-button");
+    await open("results");
+    await expect(page.locator("#results-season")).toHaveValue("2026/2027");
+    await expect(page.locator("#results-list")).toContainText("Текущий зачёт");
+    await expect(page.locator("#results-list")).not.toContainText("Архивный зачёт");
+    await page.selectOption("#results-season","2025/2026");
+    await expect(page.locator("#results-list")).toContainText("Архивный зачёт");
+    await page.selectOption("#results-season","unknown");
+    await expect(page.locator("#results-list")).toContainText("Результат без сезона");
     await page.click("#results-add-button");
+    await expect(page.locator("#results-preview-season")).toHaveText("Сезон 2026/2027");
+    await page.selectOption("#results-event","8");
+    await expect(page.locator("#results-preview-season")).toHaveText("Сезон 2025/2026");
+    await page.selectOption("#results-event","");
     await page.fill("#results-title","Тестовый протокол");
     await page.selectOption("#results-scope","away");
     const header="Место;Участник;Город\n";
@@ -67,7 +110,7 @@ try {
     assert.deepEqual(call.args.p_entries.slice(1,3).map(x=>x.place),[3,3]);
     assert.deepEqual(call.args.p_entries.slice(0,2).map(x=>x.participant_city),["Омск","Томск"]);
     assert.deepEqual(errors,[]);
-    console.log(`OK admin: ${width}px, import errors, 300 preview/150 visible, paging, true ranks and single save`);
+    console.log(`OK admin: ${width}px, calendar/results seasons, filters and previews; import errors, 300 preview/150 visible, paging, true ranks and single save`);
     await page.close();
   }
 } finally {await browser.close();}

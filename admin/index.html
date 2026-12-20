@@ -21,9 +21,9 @@
   <script defer src="../js/cover-position.js?v=1"></script><script defer src="cover-crop.js?v=1"></script>
   <script defer src="../js/training-schedule.js?v=training-max-format"></script>
   <script defer src="training.js?v=training-max-format"></script>
-  <script defer src="calendar-filter.js?v=3.3"></script>
-  <script defer src="calendar.js?v=editor-schedule"></script>
-  <script defer src="../js/results-import.js"></script><script defer src="results-batch.js"></script><script defer src="results.js?v=scope-1"></script>
+  <script defer src="../js/sports-season.js"></script><script defer src="calendar-filter.js?v=seasons-1"></script>
+  <script defer src="calendar.js?v=seasons-1"></script>
+  <script defer src="../js/results-import.js"></script><script defer src="results-batch.js"></script><script defer src="results.js?v=seasons-1"></script>
   <script defer src="gallery.js?v=cover-position"></script>
   <script defer src="home.js"></script>
   <script defer src="admin.js?v=competition-partners"></script>
@@ -358,6 +358,7 @@
                   <article class="preview-card compact-preview">
                     <div class="preview-content">
                       <p id="calendar-preview-date" class="preview-date">Дата события</p>
+                    <p class="record-meta" id="calendar-preview-season" aria-live="polite"></p>
                       <h3 id="calendar-preview-title">Название события</h3>
                       <p id="calendar-preview-location" class="muted">Место проведения</p>
                       <div id="calendar-preview-description" class="formatted-preview">Описание события появится здесь.</div>
@@ -376,8 +377,9 @@
               <div class="list-heading">
                 <h2>События календаря</h2>
                 <div class="heading-actions calendar-filters">
+                  <label class="compact-control">Спортивный сезон<select id="calendar-season"><option value="">Текущий сезон</option></select></label>
                   <label class="compact-control">Период
-                    <select id="calendar-period"><option value="current">Актуальные</option><option value="past">Прошедшие</option><option value="all">Все</option></select>
+                    <select id="calendar-period"><option value="all">Все</option><option value="current">Актуальные</option><option value="past">Прошедшие</option><option value="unknown">Дата уточняется</option></select>
                   </label>
                   <label class="compact-control">Публикация
                     <select id="calendar-publication"><option value="all">Все</option><option value="published">Опубликованные</option><option value="draft">Черновики</option></select>
@@ -488,6 +490,7 @@
                   <article class="preview-card compact-preview">
                     <div class="preview-content">
                       <p id="results-preview-date" class="preview-date">Дата соревнования</p>
+                    <p class="record-meta" id="results-preview-season" aria-live="polite"></p>
                       <h3 id="results-preview-title">Название соревнования</h3>
                       <p id="results-preview-text">Результат появится здесь.</p>
                       <div class="preview-meta">
@@ -504,6 +507,7 @@
               <div class="list-heading">
                 <h2>Все результаты</h2>
                 <div class="heading-actions">
+                  <label class="compact-control">Спортивный сезон<select id="results-season"><option value="">Текущий сезон</option></select></label>
                   <label class="compact-control">Сортировка
                     <select id="results-sort"><option value="desc">Сначала новые</option><option value="asc">Сначала старые</option></select>
                   </label>

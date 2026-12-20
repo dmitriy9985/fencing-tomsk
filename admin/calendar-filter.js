@@ -1,30 +1,24 @@
 (function () {
   "use strict";
 
-  const tomskDate = new Intl.DateTimeFormat("sv-SE", {
-    timeZone: "Asia/Tomsk", year: "numeric", month: "2-digit", day: "2-digit"
-  });
+  const sports = window.FFTOSportsSeason;
   const lastDate = "9999-12-31";
+  const { today } = sports;
 
-  function today(now = new Date()) {
-    return tomskDate.format(now);
-  }
-
-  function select(items, period, publication, date = today()) {
+  function select(items, period, publication, date = today(), season = "all") {
     const scheduled = items.map(item => {
-      const month = item.date_precision === "month" && item.date_year && item.date_month
-        ? `${item.date_year}-${String(item.date_month).padStart(2, "0")}` : "";
-      const end = month
-        ? new Date(Date.UTC(item.date_year, item.date_month, 0)).toISOString().slice(0, 10)
-        : item.end_date || item.start_date || lastDate;
-      return { item, start: month ? month + "-01" : item.start_date || lastDate, end, past: end < date };
+      const range = sports.bounds(item);
+      const status = sports.eventStatus(item, date);
+      return { item, range, status, start: range?.start || lastDate, end: range?.end || lastDate, past: status === "past" };
     });
-    return scheduled.filter(({ item, past }) => {
-      const inPeriod = period === "all" || past === (period === "past");
+    return scheduled.filter(({ item, range, status, past }) => {
+      const inPeriod = period === "all" || (period === "unknown" ? status === "unknown"
+        : period === "past" ? past : status === "current" || status === "upcoming");
       const inStatus = publication === "all" || Boolean(item.published) === (publication === "published");
-      return inPeriod && inStatus;
+      return inPeriod && inStatus && sports.matches(season, sports.forEvent(item), range);
     }).sort((a, b) => (
-      Number(a.past) - Number(b.past)
+      Number(a.status === "unknown") - Number(b.status === "unknown")
+      || Number(a.past) - Number(b.past)
       || (a.past ? b.end.localeCompare(a.end) : a.start.localeCompare(b.start))
       || String(b.item.created_at || "").localeCompare(String(a.item.created_at || ""))
     )).map(({ item }) => item);

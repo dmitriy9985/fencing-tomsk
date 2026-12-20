@@ -50,6 +50,10 @@ try{
       assert.deepEqual(await area.locator("nav a").evaluateAll(els=>els.map(e=>e.getAttribute("href"))),["/results/#result-13","/news/?id=17","/gallery/#album-7"]);
       assert(await area.evaluate(el=>Boolean(el.querySelector("nav").compareDocumentPosition(el.querySelector(".event-program"))&Node.DOCUMENT_POSITION_FOLLOWING)));
       assert(!await area.locator(".event-program").evaluate(el=>el.open));
+      const program=area.locator(".event-program");
+      await program.locator("summary").click();
+      assert(await program.getByText("Программа соревнований",{exact:true}).isVisible());
+      await program.locator("summary").click();
       assert.equal(await area.locator(".event-calendar-options").count(),0);
     }
     await completed(modal);await visit(11);await completed(card);

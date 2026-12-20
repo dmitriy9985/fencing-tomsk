@@ -4,8 +4,8 @@
   <link rel="canonical" href="https://fencing-tomsk.ru/results/">
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Результаты соревнований спортсменов Томской области."><meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
-  <title>Результаты · Федерация фехтования Томской области</title><link rel="icon" type="image/png" sizes="16x16" href="/images/logo/logoffto-16.png"><link rel="icon" type="image/png" sizes="32x32" href="/images/logo/logoffto.png?v=3.1"><link rel="stylesheet" href="/styles.css?v=results-city-1">
-  <script defer src="/js/editor-markdown.js"></script><script defer src="/js/site.js"></script><script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4"></script><script defer src="/js/publication-routes.js"></script><script defer src="/js/supabase-config.js"></script><script defer src="/js/sports-season.js?v=1"></script><script defer src="/js/results-page.js?v=regions-1"></script>
+  <title>Результаты · Федерация фехтования Томской области</title><link rel="icon" type="image/png" sizes="16x16" href="/images/logo/logoffto-16.png"><link rel="icon" type="image/png" sizes="32x32" href="/images/logo/logoffto.png?v=3.1"><link rel="stylesheet" href="/styles.css?v=results-city-1"><link rel="stylesheet" href="/js/results-layout.css?v=1">
+  <script defer src="/js/editor-markdown.js"></script><script defer src="/js/site.js"></script><script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4"></script><script defer src="/js/publication-routes.js"></script><script defer src="/js/supabase-config.js"></script><script defer src="/js/sports-season.js?v=1"></script><script defer src="/js/results-page.js?v=layout-1"></script>
 </head>
 <body data-page="results">
   <a class="skip-link" href="#main-content">Перейти к содержанию</a>
@@ -20,15 +20,21 @@
       <div class="wrap">
         <div class="section-heading results-heading">
           <div><p class="kicker">Последние итоги</p><h2>Результаты соревнований</h2></div>
-          <p class="section-note">Новые итоги — сверху. Предыдущие сезоны доступны в архиве.</p>
+          <p class="section-note">Выберите зачёт, чтобы увидеть места и составы. Предыдущие сезоны доступны в архиве.</p>
         </div>
         <form class="results-filters" id="results-filters" aria-label="Фильтры результатов" hidden>
           <label class="results-search">Найти участника или команду<input type="search" id="results-search" placeholder="Фамилия или название команды" autocomplete="off"></label>
+          <button class="results-tomsk-toggle" id="results-tomsk" type="button" aria-pressed="false">Томск и Томская область</button>
           <label>Спортивный сезон<select id="results-season"><option value="all">Все сезоны</option></select></label>
-          <label>Дисциплина<select id="results-weapon"><option value="">Все дисциплины</option></select></label>
-          <label>Город / регион участника<select id="results-city"><option value="">Все города и регионы</option></select></label>
-          <label>Возрастная категория<select id="results-age"><option value="">Все категории</option></select></label>
-          <label>Формат<select id="results-format"><option value="">Все форматы</option><option value="individual">Личные</option><option value="team">Командные</option></select></label>
+          <details class="results-extra-filters" id="results-extra-filters">
+            <summary>Фильтры по городу, возрасту, оружию и формату</summary>
+            <div class="results-extra-fields">
+              <label>Дисциплина<select id="results-weapon"><option value="">Все дисциплины</option></select></label>
+              <label>Город / регион участника<select id="results-city"><option value="">Все города и регионы</option></select></label>
+              <label>Возрастная категория<select id="results-age"><option value="">Все категории</option></select></label>
+              <label>Формат<select id="results-format"><option value="">Все форматы</option><option value="individual">Личные</option><option value="team">Командные</option></select></label>
+            </div>
+          </details>
           <button class="text-link results-reset" id="results-reset" type="button" hidden>Сбросить фильтры</button>
         </form>
         <p class="results-count" id="results-count" aria-live="polite"></p>

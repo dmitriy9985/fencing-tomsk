@@ -6,6 +6,9 @@
   const seasonSelect = document.getElementById("results-season");
   const seasonsApi = window.FFTOSportsSeason;
   const weaponSelect = document.getElementById("results-weapon");
+  const extraFilters = document.getElementById("results-extra-filters");
+  const tomskButton = document.getElementById("results-tomsk");
+  const tomskRegion = "scope:tomsk-region";
   const citySelect = document.getElementById("results-city");
   const ageSelect = document.getElementById("results-age");
   const formatSelect = document.getElementById("results-format");
@@ -19,7 +22,7 @@
   let availableSeasons = [];
   const currentSeason = seasonsApi?.current() || "all";
 
-  if (!container || !filters || !seasonSelect || !weaponSelect || !citySelect || !ageSelect || !formatSelect || !search || !resetButton || !count) {
+  if (!container || !filters || !seasonSelect || !weaponSelect || !extraFilters || !tomskButton || !citySelect || !ageSelect || !formatSelect || !search || !resetButton || !count) {
     return;
   }
 
@@ -29,6 +32,10 @@
     if (event.target !== search) renderResults();
   });
   search.addEventListener("input", renderResults);
+  tomskButton.addEventListener("click", () => {
+    citySelect.value = citySelect.value === tomskRegion ? "" : tomskRegion;
+    renderResults();
+  });
   resetButton.addEventListener("click", () => {
     resetFilters(currentSeason);
     updateSeasonUrl(currentSeason, true);
@@ -99,6 +106,7 @@
     tournaments = groupTournaments(results);
     populateFilters();
     applySeason(selectionFromUrl());
+    extraFilters.open = window.matchMedia("(min-width: 701px)").matches;
     filters.hidden = false;
     renderResults();
     revealLinkedResult();
@@ -159,8 +167,14 @@
       }
     }
     if (!target) return;
-    const linkedSections = target.closest("article").querySelectorAll(`[data-result-section="${id}"]`);
-    linkedSections.forEach((section) => { section.open = true; });
+    // A link identifies a saved protocol, not every category in it. Reveal the first
+    // relevant category if none is already visible; keep the rest compact.
+    const linkedSections = [...target.closest("article").querySelectorAll(`[data-result-section="${id}"]`)];
+    const section = linkedSections.find((details) => details.open) || linkedSections[0];
+    if (section) {
+      section.open = true;
+      section.querySelector("summary")?.focus({ preventScroll: true });
+    }
     target.scrollIntoView();
   }
 
@@ -205,18 +219,26 @@
     const entries = results.flatMap((item) => item.entries);
     const cities = new Map(entries.flatMap((entry) => participantOrigins(entry.participant_city))
       .map((origin) => [searchKey(origin), origin]));
-    replaceOptions(citySelect, "Все города и регионы", uniqueSorted([...cities.values()], false));
+    replaceOptions(citySelect, "Все города и регионы", uniqueSorted([...cities.values()], false), {
+      value: tomskRegion, label: "Томск и Томская область"
+    });
     replaceOptions(ageSelect, "Все категории", uniqueSorted(entries.map((entry) => entry.age_category).filter(Boolean), false));
     replaceOptions(weaponSelect, "Все дисциплины", weapons);
   }
 
-  function replaceOptions(select, defaultLabel, values) {
+  function replaceOptions(select, defaultLabel, values, shortcut) {
     const currentValue = select.value;
     const fragment = document.createDocumentFragment();
     const defaultOption = document.createElement("option");
     defaultOption.value = "";
     defaultOption.textContent = defaultLabel;
     fragment.append(defaultOption);
+    if (shortcut) {
+      const option = document.createElement("option");
+      option.value = shortcut.value;
+      option.textContent = shortcut.label;
+      fragment.append(option);
+    }
     values.forEach((value) => {
       const option = document.createElement("option");
       option.value = value;
@@ -224,12 +246,14 @@
       fragment.append(option);
     });
     select.replaceChildren(fragment);
-    select.value = values.includes(currentValue) ? currentValue : "";
+    select.value = values.includes(currentValue) || currentValue === shortcut?.value ? currentValue : "";
   }
 
   function renderResults() {
     const selectedSeason = seasonSelect.value;
     const selectedWeapon = weaponSelect.value;
+    const useTomskRegion = citySelect.value === tomskRegion;
+    tomskButton.setAttribute("aria-pressed", String(useTomskRegion));
     const city = searchKey(citySelect.value);
     const age = ageSelect.value;
     const format = formatSelect.value;
@@ -238,7 +262,8 @@
     const filterRows = structured || Boolean(query);
     const matchesEntry = (entry) =>
       (!selectedWeapon || entry.weapon === selectedWeapon) &&
-      (!city || participantOrigins(entry.participant_city).some((origin) => searchKey(origin) === city)) &&
+      (!city || participantOrigins(entry.participant_city).some((origin) =>
+        useTomskRegion ? isTomskOrigin(origin) : searchKey(origin) === city)) &&
       (!age || entry.age_category === age) &&
       (!format || entry.competition_format === format) &&
       (!query || searchKey(entry.participant_name).includes(query) ||
@@ -273,11 +298,11 @@
     }
 
     const fragment = document.createDocumentFragment();
-    filtered.forEach(({ items, visible }) => fragment.append(createTournament(items, visible, filterRows)));
+    filtered.forEach(({ items, visible }) => fragment.append(createTournament(items, visible, query)));
     container.replaceChildren(fragment);
   }
 
-  function createTournament(items, visible, filterRows) {
+  function createTournament(items, visible, query) {
     const standalone = items.length === 1;
     const event = items.find((item) => item.event)?.event;
     const dates = items.map((item) => item.competition_date).filter(Boolean).sort();
@@ -322,66 +347,62 @@
       }
     }
     const anchors = new Set();
-    for (const { id, entries } of resultGroups.sort(compareResultGroups)) {
-      sections.append(createResultSection(id, groupTitle(entries[0]) + " · " + entries.length, createPlaces(entries), !standalone && !anchors.has(id), filterRows));
+    const sortedGroups = resultGroups.sort(compareResultGroups);
+    const formats = [
+      { title: "Личные зачёты", groups: sortedGroups.filter(({ entries }) => entries[0].competition_format !== "team") },
+      { title: "Командные зачёты", groups: sortedGroups.filter(({ entries }) => entries[0].competition_format === "team") }
+    ];
+    const formatGroups = document.createElement("div");
+    formatGroups.className = "result-format-groups";
+    for (const { title, groups } of formats) {
+      if (!groups.length) continue;
+      const column = document.createElement("div");
+      column.className = "result-format-group";
+      const heading = document.createElement("h4");
+      heading.textContent = title;
+      column.append(heading);
+      for (const { id, entries } of groups) {
+        const first = entries[0];
+        const description = [first.weapon || "Оружие не указано", first.age_category || "Возрастная категория не указана"].join(" · ");
+        column.append(createResultSection(id, description, createPlaces(entries, query), !standalone && !anchors.has(id), Boolean(query), entries.length));
+        anchors.add(id);
+      }
+      formatGroups.append(column);
+    }
+    if (formatGroups.childElementCount) sections.append(formatGroups);
+    for (const { id, title, content } of additionalSections) {
+      sections.append(createResultSection(id, title, content, !standalone && !anchors.has(id), Boolean(query)));
       anchors.add(id);
     }
-    for (const { id, title, content } of additionalSections) {
-      sections.append(createResultSection(id, title, content, !standalone && !anchors.has(id), filterRows));
-    }
-    appendHighlights(main, resultGroups, permitsTopEight(items, event));
     main.append(sections);
     const actions = createTournamentActions(items, event);
     if (actions.childElementCount > 0) main.append(actions);
     return article;
   }
 
-  function createResultSection(id, title, content, isFirst, open) {
+  function createResultSection(id, title, content, isFirst, open, rows) {
     const details = document.createElement("details");
     details.className = "result-section";
     details.dataset.resultSection = id;
     details.open = open;
     if (isFirst) details.id = id;
     const summary = document.createElement("summary");
-    summary.textContent = title;
+    const label = document.createElement("span");
+    label.className = "result-section-title";
+    label.textContent = title;
+    summary.append(label);
+    if (rows !== undefined) {
+      const badge = document.createElement("span");
+      badge.className = "result-section-count";
+      badge.textContent = String(rows);
+      badge.setAttribute("aria-label", `Строк в зачёте: ${rows}`);
+      summary.append(badge);
+    }
     const body = document.createElement("div");
     body.className = "result-section-body";
     body.append(content);
     details.append(summary, body);
     return details;
-  }
-
-  function permitsTopEight(items, event) {
-    const levels = [event?.category_label, event?.title,
-      ...items.flatMap((item) => [item.category, item.title])];
-    return levels.some((label) => /межрегиональн|международн|всероссийск|окружн|федеральн[а-яё]*\s+округ|(?:^|[^а-яё])[а-яё]фо(?:$|[^а-яё])/iu.test(label || ""));
-  }
-
-  function appendHighlights(target, resultGroups, topEight) {
-    const groups = [[], [], [], []];
-    for (const { entries } of resultGroups) {
-      const gender = categoryOrder(entries[0].age_category || "");
-      for (const entry of entries) {
-        const place = numberValue(entry.place);
-        if (place >= 1 && (place <= 3 || (topEight && entry.competition_format === "individual" && place <= 8))) {
-          groups[gender].push(entry);
-        }
-      }
-    }
-    if (!groups.some((group) => group.length)) return;
-    const section = document.createElement("section");
-    section.className = "result-highlights";
-    const heading = document.createElement("h4");
-    heading.textContent = "Главные результаты";
-    section.append(heading);
-    const labels = ["Мужские зачёты", "Женские зачёты", "Другие зачёты", "Смешанные зачёты"];
-    groups.forEach((entries, index) => {
-      if (!entries.length) return;
-      const title = document.createElement("h5");
-      title.textContent = labels[index];
-      section.append(title, createPlaces(entries, true));
-    });
-    target.append(section);
   }
 
   function createCard({ title, category, city, date, dateLabel }) {
@@ -527,7 +548,7 @@
     return left.entries.length - right.entries.length;
   }
 
-  function createPlaces(entries, summaryOnly = false) {
+  function createPlaces(entries, query) {
     const list = document.createElement("ol");
     list.className = "result-places";
     const renderRows = (start) => list.replaceChildren(...entries.slice(start, start + pageSize).map((entry) => {
@@ -550,24 +571,10 @@
         content.append(city);
       }
       const members = entry.competition_format === "team" ? cleanTeamMembers(entry.team_members) : [];
-      if (summaryOnly) {
-        const discipline = document.createElement("small");
-        discipline.textContent = groupTitle(entry);
-        content.append(discipline);
-        if (members.length > 0) {
-          const roster = document.createElement("small");
-          roster.className = "result-highlight-members";
-          members.forEach((member, index) => {
-            const fullName = document.createElement("span");
-            fullName.textContent = index === members.length - 1 ? member : `${member},`;
-            if (index > 0) roster.append(" ");
-            roster.append(fullName);
-          });
-          content.append(roster);
-        }
-      } else if (members.length > 0) {
+      if (members.length > 0) {
         const details = document.createElement("details");
         details.className = "team-members";
+        details.open = Boolean(query && members.some((member) => searchKey(member).includes(query)));
         const summary = document.createElement("summary");
         summary.textContent = "Состав команды";
         const memberList = document.createElement("ul");

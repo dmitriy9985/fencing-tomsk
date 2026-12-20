@@ -1335,7 +1335,8 @@ body.news-detail-mode .news-page-section {
 }
 
 .results-filters {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(158px, 100%), 1fr));
   align-items: end;
   padding: 20px 0;
   gap: 14px;
@@ -1344,7 +1345,7 @@ body.news-detail-mode .news-page-section {
 
 .results-filters label {
   display: grid;
-  min-width: min(240px, 100%);
+  min-width: 0;
   gap: 7px;
   color: var(--navy);
   font-size: 11px;
@@ -1353,7 +1354,12 @@ body.news-detail-mode .news-page-section {
   text-transform: uppercase;
 }
 
+.results-filters[hidden] { display: none; }
+.results-search { grid-column: 1 / -1; }
+.results-filters input,
 .results-filters select {
+  min-width: 0;
+  width: 100%;
   min-height: 46px;
   padding: 0 42px 0 14px;
   color: var(--navy);
@@ -1604,6 +1610,43 @@ body.news-detail-mode .news-page-section {
   overflow-wrap: anywhere;
 }
 
+.result-scope-note { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+.result-entry-city {
+  display: inline-block;
+  max-width: 100%;
+  margin-bottom: 3px;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.result-city-tomsk {
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: #e6eff9;
+  color: #224d73;
+  font-weight: 700;
+}
+.result-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.result-pagination button {
+  min-height: 44px;
+  padding: 0 12px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--blue);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+}
+.result-pagination button:disabled { opacity: .48; cursor: default; }
 .result-place {
   display: inline-flex;
   align-items: center;
@@ -2980,7 +3023,7 @@ html:has(#gallery-viewer[open]) {
 
   .results-filters {
     align-items: stretch;
-    flex-direction: column;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .results-filters label {

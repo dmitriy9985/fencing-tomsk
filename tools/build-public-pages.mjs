@@ -18,7 +18,7 @@ const pageSize = 200;
 const assetExtensions = new Set([".html", ".css", ".js", ".mjs", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".ico", ".woff", ".woff2", ".avif", ".gif", ".pdf"]);
 const sourceFolders = new Set(["admin", "images", "js"]);
 // Resources outside the public asset directories are reviewed individually.
-const requiredAssets = new Set(["support/payment-qr.png", "training/training.css"]);
+const requiredAssets = new Set(["support/payment-qr.png", "training/training.css", "admin/results-import-template.csv"]);
 const rootFiles = new Set(["CNAME", "styles.css", "robots.txt", "sitemap.xml", "index.html"]);
 const newsFields = "id,published,title,date,date_label,summary,content,image_url,cover_position,photos:news_photos(id,image_url,caption,alt_text,sort_order)";
 const eventFields = "id,published,title,start_date,end_date,date_precision,date_month,date_year,location,category_label,description,start_time,meeting_time,time_zone,organizer_contact,regulation_url,document_title,document_url,participant_groups,weapon_label,schedule,updated_at,results:competition_results(id,news_id,published,competition_date)" + competitionPartners.relation;

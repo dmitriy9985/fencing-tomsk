@@ -10,6 +10,14 @@ on:
       - 'js/site-content.js'
       - 'js/sports-season.js'
       - 'js/results-page.js'
+      - 'js/results-layout.css'
+      - 'js/site.js'
+      - 'js/ux-navigation.css'
+      - 'js/training-schedule.js'
+      - 'js/news-blocks.*'
+      - 'training/**'
+      - 'start/**'
+      - 'news/**'
       - 'results/**'
       - 'tests/sports-season.test.mjs'
       - 'tests/calendar-filter.test.cjs'
@@ -73,6 +81,16 @@ jobs:
           node tests/browser/calendar-seasons.mjs
           node tests/browser/results-archive.mjs
           node tests/browser/results-editor.mjs
+      - name: Check public UX and forms in isolated browsers
+        if: env.QA_TARGET == 'fixture'
+        run: |
+          node tests/browser/ux-navigation.mjs
+          node tests/browser/calendar-phase.mjs
+          node tests/browser/calendar-editor-phase.mjs
+          node tests/browser/training-first-visit.mjs
+          node tests/browser/training-day.mjs
+          node tests/browser/news-tables.mjs
+          node tests/browser/news-block-editor.mjs
       - name: Start isolated database, API and static site
         if: env.QA_TARGET == 'fixture'
         run: |

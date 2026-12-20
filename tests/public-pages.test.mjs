@@ -191,7 +191,7 @@ test("build supports news records before the cover-position migration", async (t
 test("build publishes reviewed local resources byte for byte", async (t) => {
   const output = join(await tempDirectory(t), "site");
   await buildPublicPages(output, fixture());
-  for (const path of ["support/payment-qr.png", "training/training.css"]) {
+  for (const path of ["support/payment-qr.png", "training/training.css", "admin/results-import-template.csv"]) {
     assert.deepEqual(await readFile(join(output, path)), await readFile(new URL("../" + path, import.meta.url)));
   }
 });

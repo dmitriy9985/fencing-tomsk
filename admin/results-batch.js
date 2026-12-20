@@ -1,0 +1,93 @@
+/* Local-only preview; no network calls or database writes. */
+(function () {
+  "use strict";
+  const pageSize = 10;
+  const get = id => document.getElementById(id);
+  const cityKey = s => String(s || "").trim().toLocaleLowerCase("ru").replace(/^(?:г\.\s*|г\s+|город\s+)/u, "").trim();
+  const isTomsk = s => cityKey(s) === "томск";
+
+  function pager(target, page, total, size, change) {
+    target.replaceChildren();
+    target.hidden = total <= size;
+    if (target.hidden) return;
+    function button(label, index, disabled) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "button button-secondary button-small";
+      b.textContent = label;
+      b.disabled = disabled;
+      b.addEventListener("click", () => change(index));
+      return b;
+    }
+    const label = document.createElement("span");
+    label.textContent = `${page * size + 1}–${Math.min(total, (page + 1) * size)} из ${total}`;
+    target.append(button("Назад", page - 1, page === 0), label,
+      button("Далее", page + 1, (page + 1) * size >= total));
+  }
+
+  function setup({entries, scope, append}) {
+    const file = get("results-import-file"), output = get("results-import-output");
+    const apply = get("results-import-apply"), cancel = get("results-import-cancel");
+    let ticket = 0, matrix = null, page = 0, pending = false;
+    function clear() {
+      ticket++; matrix = null; pending = false; page = 0;
+      file.value = ""; apply.hidden = cancel.hidden = true; output.replaceChildren();
+    }
+    function compute() {
+      const result = window.FFTOResultImport.preview(matrix, entries());
+      const errors = [...result.errors];
+      if (!scope()) errors.push("Сначала укажите, кто проводит соревнование.");
+      if (result.rows.length + entries().length > 1000) errors.push("В одном протоколе допускается до 1000 строк.");
+      return { rows: result.rows, errors };
+    }
+    function render() {
+      if (!matrix) return;
+      const {rows, errors} = compute();
+      apply.hidden = errors.length > 0 || !rows.length;
+      cancel.hidden = false;
+      const title = document.createElement("p");
+      title.textContent = errors.length ? `Ошибок: ${errors.length}. Ничего не добавлено.`
+        : `Готово к добавлению: ${rows.length}. При публикации будут видны: ${scope() === "away" ? rows.filter(r=>isTomsk(r.participant_city)).length : rows.length}. В базе пока ничего не изменено.`;
+      const data = errors.length ? errors : rows;
+      page = Math.max(0, Math.min(page, Math.ceil(data.length / pageSize) - 1));
+      const list = document.createElement("ul");
+      for (const row of data.slice(page * pageSize, (page + 1) * pageSize)) {
+        const li = document.createElement("li");
+        li.textContent = errors.length ? row : [
+          row.place + "-е место", row.participant_name, row.participant_city, row.weapon, row.age_category,
+          row.competition_format === "team" ? "командные" : "личные",
+          ...(row.team_members || []),
+          scope() === "away" && !isTomsk(row.participant_city) ? "только для администратора" : ""
+        ].filter(Boolean).join(" · ");
+        list.append(li);
+      }
+      const nav = document.createElement("div"); nav.className = "results-editor-nav";
+      pager(nav, page, data.length, pageSize, next => {page = next; render();});
+      output.replaceChildren(title, list, nav);
+    }
+    file.addEventListener("change", async () => {
+      const selected = file.files[0], generation = ++ticket;
+      page = 0; matrix = null; pending = Boolean(selected); apply.hidden = true; cancel.hidden = !selected;
+      output.textContent = selected ? "Читаем файл на этом устройстве…" : "";
+      if (!selected) return;
+      try {
+        const value = await window.FFTOResultImport.read(selected);
+        if (generation !== ticket) return;
+        matrix = value; render();
+      } catch (e) {
+        if (generation === ticket) output.textContent = "Импорт не выполнен: " + e.message;
+      }
+    });
+    apply.addEventListener("click", () => {
+      if (!matrix) return;
+      const {rows, errors} = compute();
+      if (errors.length || !rows.length) {render(); return;}
+      append(rows);
+      clear();
+      output.textContent = `В форму добавлено: ${rows.length}. Нажмите «Сохранить», чтобы записать протокол.`;
+    });
+    cancel.addEventListener("click", clear);
+    return {clear, render, hasPending: () => pending};
+  }
+  window.FFTOResultEditor = { pager, setup, isTomsk };
+})();

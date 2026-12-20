@@ -1424,3 +1424,10 @@ input[type="file"] {
   flex: none;
   width: auto;
 }
+
+.results-import { min-width: 0; border: 1px solid #d5dae0; border-radius: .75rem; padding: 1rem; }
+.results-import p { margin: .4rem 0 .7rem; }
+.results-import ul { padding-inline-start: 1.25rem; overflow-wrap: anywhere; }
+.results-import input { max-width: 100%; }
+.results-editor-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-block: .6rem; }
+.results-editor-nav[hidden], .results-import [hidden] { display: none; }

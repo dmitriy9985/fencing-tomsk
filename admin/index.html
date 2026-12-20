@@ -8,7 +8,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://niyxpscxjqundylwzycv.supabase.co wss://niyxpscxjqundylwzycv.supabase.co; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>Управление сайтом — Федерация фехтования Томской области</title>
   <link rel="icon" type="image/png" sizes="16x16" href="../images/logo/logoffto-16.png"><link rel="icon" type="image/png" sizes="32x32" href="../images/logo/logoffto.png?v=3.1">
-  <link rel="stylesheet" href="admin.css?v=competition-partners">
+  <link rel="stylesheet" href="admin.css?v=results-import-1">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js" integrity="sha384-sLWJsCmP+Z4Qn+HgF7Hi64Djta4fZMu0fcgi3uUL3GFV/ubx2G86LPOuMf7+ZIyX" crossorigin="anonymous"></script>
   <script defer src="../js/supabase-config.js"></script>
   <link rel="stylesheet" href="../training/training.css">
@@ -23,7 +23,7 @@
   <script defer src="training.js?v=training-max-format"></script>
   <script defer src="calendar-filter.js?v=3.3"></script>
   <script defer src="calendar.js?v=editor-schedule"></script>
-  <script defer src="results.js?v=atomic-1"></script>
+  <script defer src="../js/results-import.js"></script><script defer src="results-batch.js"></script><script defer src="results.js?v=scope-1"></script>
   <script defer src="gallery.js?v=cover-position"></script>
   <script defer src="home.js"></script>
   <script defer src="admin.js?v=competition-partners"></script>
@@ -444,19 +444,34 @@
                   </div>
                   <label>Название соревнования<input id="results-title" type="text" maxlength="200" required></label>
                   <div class="form-grid two-columns">
-                    <label>Город<input id="results-city" type="text" maxlength="200" placeholder="Необязательно"></label>
+                    <label>Город соревнования<input id="results-city" type="text" maxlength="200" placeholder="Необязательно"></label>
                     <label>Общая подпись категории<input id="results-category" type="text" maxlength="200" placeholder="Например, Юноши, шпага"></label>
                   </div>
+                  <label>Кто проводит соревнование<select id="results-scope" required>
+                    <option value="">Выберите тип соревнования</option><option value="ffto">Проводит ФФТО: все города</option>
+                    <option value="away">Выездное: публикуется только Томск</option></select></label>
+                  <p>Тип общий для всех протоколов одного события календаря. При выборе типа архивные протоколы этого события тоже получат его. На выезде строки без подтверждённого города не видны посетителям.</p>
                   <label>Событие календаря<select id="results-event"><option value="">Не связано с календарём</option></select></label>
                   <label>Новость о соревновании<select id="results-news"><option value="">Без связанной новости</option></select></label>
                   <label>Ссылка на официальный протокол<input id="results-protocol" type="url" maxlength="2048" placeholder="https://..."></label>
                   <section class="result-entries-editor" aria-labelledby="results-entries-title">
                     <div class="result-entries-heading">
-                      <div><h3 id="results-entries-title">Призовые места</h3><p>Добавьте личные или командные результаты. Места ниже третьего также поддерживаются.</p></div>
+                      <div><h3 id="results-entries-title">Участники и места</h3><p>Добавьте личные или командные результаты. Места ниже третьего также поддерживаются.</p></div>
                       <button id="results-add-entry" class="button button-secondary button-small" type="button">+ Добавить результат</button>
                     </div>
+                    <fieldset class="results-import"><legend>Импорт из Excel или CSV</legend>
+                      <p>Один лист .xlsx без формул или CSV в UTF-8. До 2 МиБ и 1000 строк. Обязательные колонки: Место, Участник, Город. Можно добавить Оружие, Возрастная категория, Формат и Состав.</p>
+                      <p><a href="results-import-template.csv" download>Скачать пример CSV</a></p>
+                      <label>Файл протокола<input type="file" id="results-import-file" accept=".xlsx,.csv"></label>
+                      <div id="results-import-output" aria-live="polite"></div>
+                      <div class="results-editor-nav"><button type="button" class="button button-secondary" id="results-import-apply" hidden>Добавить проверенные строки в форму</button>
+                      <button type="button" class="button button-secondary" id="results-import-cancel" hidden>Отменить импорт</button></div>
+                    </fieldset>
+                    <label>Найти в протоколе<input id="results-entry-search" type="search" placeholder="Участник, команда или город"></label>
+                    <div class="results-editor-nav" id="results-entry-nav" hidden></div>
                     <div id="results-entries" class="result-entry-list"></div>
                   </section>
+                  <details id="results-legacy-history" hidden><summary>Сохранённый исходный текст (только администратору)</summary><div></div></details>
                   <label>Другие участники Томской области<textarea id="results-other-participants" maxlength="5000" rows="3" placeholder="Имена через запятую или по одному на строку"></textarea></label>
                   <label>Примечание / старый текст<textarea id="results-text" maxlength="5000" rows="4" placeholder="Необязательно. Используется как fallback, если структурированных результатов нет."></textarea></label>
                   <label class="checkbox-label">

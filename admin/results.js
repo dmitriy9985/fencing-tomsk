@@ -31,6 +31,23 @@
   let loaded = false;
   let working = false;
 
+  const scope = document.getElementById("results-scope");
+  const entryNav = document.getElementById("results-entry-nav");
+  const entrySearch = document.getElementById("results-entry-search");
+  const pageSize = 10;
+  let entryPage = 0;
+  const batch = window.FFTOResultEditor.setup({
+    entries: () => formEntries, scope: () => scope.value,
+    append: rows => {
+      const first = formEntries.length;
+      formEntries.push(...rows.map(createFormEntry));
+      entrySearch.value = "";
+      entryPage = Math.floor(first / pageSize);
+      renderEntryEditor(); updatePreview(); api.setDirty(sectionName, true);
+    }
+  });
+  entrySearch.addEventListener("input", () => { entryPage = 0; renderEntryEditor(); });
+  scope.addEventListener("change", () => batch.render());
   bindEvents();
   api.registerSection(sectionName, { activate, reset, discardChanges });
 
@@ -60,10 +77,11 @@
     try {
       const [resultsResponse, eventsResponse, newsResponse] = await Promise.all([
         client.from("competition_results").select(`
-          id,competition_date,date_label,title,result_text,other_participants,category,city,event_id,news_id,protocol_url,
+          id,competition_date,date_label,title,result_scope,result_text,other_participants,category,city,event_id,news_id,protocol_url,
           published,created_at,updated_at,
+          history:competition_result_text_history(result_text,other_participants,saved_at),
           entries:competition_result_entries(
-            id,place,participant_name,weapon,age_category,competition_format,team_members,sort_order,created_at,updated_at
+            id,place,participant_name,participant_city,weapon,age_category,competition_format,team_members,sort_order,created_at,updated_at
           )
         `).order("competition_date", { ascending: false }).order("created_at", { ascending: false }),
         client.from("competition_events")
@@ -145,6 +163,8 @@
       text: entryCount > 0 ? `${entryCount} ${entryWord(entryCount)}` : (item.result_text || "Призовые места не указаны")
     });
     const meta = api.createElement("div", { className: "record-status-line" });
+    meta.append(api.createElement("span", { className: "tag", text:
+      item.result_scope === "away" ? "Выездное · только Томск" : item.result_scope === "ffto" ? "ФФТО · все города" : "Архив" }));
     if (item.category) meta.append(api.createElement("span", { className: "tag", text: item.category }));
     if (item.protocol_url) meta.append(api.createElement("span", { className: "tag", text: "Есть протокол" }));
     meta.append(createStatus(item.published));
@@ -175,6 +195,7 @@
     if (!prepareForAnotherForm()) return;
     editingItem = item;
     resetFormState();
+    scope.value = item.result_scope || "";
     elements.date.value = item.competition_date || "";
     elements.dateLabel.value = item.date_label || "";
     elements.title.value = item.title || "";
@@ -186,6 +207,12 @@
     elements.text.value = item.result_text || "";
     elements.otherParticipants.value = item.other_participants || "";
     elements.published.checked = Boolean(item.published);
+    const history = document.getElementById("results-legacy-history");
+    const notes = [...(item.history || [])].sort((a,b)=>String(b.saved_at).localeCompare(String(a.saved_at)));
+    history.hidden = notes.length === 0;
+    history.querySelector("div").replaceChildren(...notes.map(note=>api.createElement("p", {
+      className:"preserve-lines", text:[api.formatDate(note.saved_at.slice(0,10)), note.result_text, note.other_participants].filter(Boolean).join("\n")
+    })));
     formEntries = item.entries.map((entry) => createFormEntry(entry));
     renderEntryEditor();
     elements.editorTitle.textContent = "Изменение результата";
@@ -197,6 +224,13 @@
 
   function resetFormState() {
     elements.form.reset();
+    const history = document.getElementById("results-legacy-history");
+    history.hidden=true; history.open=false; history.querySelector("div").replaceChildren();
+    entryPage = 0; entrySearch.value = ""; batch.clear();
+    const archived = Boolean(editingItem && !editingItem.result_scope);
+    scope.required = !archived;
+    scope.options[0].disabled = !archived;
+    scope.options[0].textContent = archived ? "Архив · организатор не указан" : "Выберите тип соревнования";
     formEntries = [];
     removedEntryIds = new Set();
     renderEntryEditor();
@@ -219,6 +253,9 @@
   }
 
   function addEntry(source) {
+    if (formEntries.length >= 1000) { api.showMessage("В одном протоколе допускается до 1000 строк.", "error"); return; }
+    entrySearch.value = "";
+    entryPage = Math.floor(formEntries.length / pageSize);
     formEntries.push(createFormEntry(source));
     renderEntryEditor();
     api.setDirty(sectionName, true);
@@ -230,19 +267,29 @@
     return {
       key: nextEntryKey++, id: entry.id == null ? null : entry.id,
       place: entry.place == null ? 1 : numberValue(entry.place), participant_name: entry.participant_name || "",
-      weapon: entry.weapon || "Шпага", age_category: entry.age_category || "",
+      participant_city: entry.participant_city || "", weapon: entry.weapon ?? "Шпага", age_category: entry.age_category || "",
       competition_format: entry.competition_format === "team" ? "team" : "individual",
       team_members: Array.isArray(entry.team_members) ? entry.team_members.join("\n") : ""
     };
   }
 
   function renderEntryEditor() {
-    if (formEntries.length === 0) {
-      elements.entries.replaceChildren(api.createStateBlock("Призовые места пока не добавлены."));
+    const key = text => String(text || "").toLocaleLowerCase("ru").replace(/ё/g, "е").trim();
+    const q = key(entrySearch.value);
+    const matches = formEntries.map((entry, index) => ({entry, index}))
+      .filter(({entry}) => !q || key([entry.participant_name, entry.participant_city, entry.team_members].join(" ")).includes(q));
+    entryPage = Math.max(0, Math.min(entryPage, Math.ceil(matches.length / pageSize) - 1));
+    window.FFTOResultEditor.pager(entryNav, entryPage, matches.length, pageSize, next => {
+      entryPage = next; renderEntryEditor();
+    });
+    if (!matches.length) {
+      elements.entries.replaceChildren(api.createStateBlock(q ? "Совпадений нет." : "Строки протокола пока не добавлены."));
       return;
     }
     const fragment = document.createDocumentFragment();
-    formEntries.forEach((entry, index) => fragment.append(createEntryCard(entry, index)));
+    for (const {entry, index} of matches.slice(entryPage * pageSize, (entryPage + 1) * pageSize)) {
+      fragment.append(createEntryCard(entry, index));
+    }
     elements.entries.replaceChildren(fragment);
   }
 
@@ -266,6 +313,7 @@
     );
     const secondGrid = api.createElement("div", { className: "form-grid result-entry-grid result-entry-grid-secondary" });
     secondGrid.append(
+      createLabeledInput("Город участника / команды", "text", "participant_city", entry.participant_city, { maxlength: "150", required: entry.id == null }),
       createLabeledInput("Возрастная категория", "text", "age_category", entry.age_category, { maxlength: "150" }),
       createFormatSelect(entry.competition_format)
     );
@@ -341,6 +389,8 @@
         }
       }
     }
+    if (event.target === entrySearch || event.target.id === "results-import-file") return;
+    if (field && batch.hasPending()) batch.render();
     if (!elements.editor.hidden) {
       api.setDirty(sectionName, true);
       updatePreview();
@@ -373,12 +423,23 @@
       elements.protocol.setCustomValidity("");
       return;
     }
-    if (formEntries.some((entry) => numberValue(entry.place) < 1 || !entry.participant_name.trim())) {
-      api.showMessage("Для каждого результата укажите место и спортсмена либо команду.", "error");
+    if (batch.hasPending()) {api.showMessage("Добавьте проверенные строки или отмените импорт перед сохранением.", "error"); return;}
+    if (!scope.value && formEntries.some(e => e.id == null || editingItem?.entries.some(old =>
+      old.id === e.id && (old.participant_name !== e.participant_name.trim() || (old.participant_city || "") !== e.participant_city.trim())))) {
+      api.showMessage("Укажите тип соревнования до изменения участников архивного протокола.", "error"); return;
+    }
+    if (scope.value === "away" && (elements.text.value.trim() || elements.otherParticipants.value.trim())) {
+      api.showMessage("Для выездной публикации перенесите имена из свободного текста в строки с проверенным городом. Исходный текст не удаляется автоматически.", "error"); return;
+    }
+    const invalid = formEntries.findIndex(entry => !Number.isInteger(entry.place) || entry.place < 1 || entry.place > 999 ||
+      !entry.participant_name.trim() || ((!entry.id || editingItem?.entries.find(old => old.id === entry.id)?.participant_city) && !entry.participant_city.trim()));
+    if (invalid >= 0) {
+      entrySearch.value = ""; entryPage = Math.floor(invalid / pageSize); renderEntryEditor();
+      api.showMessage(`Строка ${invalid + 1}: проверьте место (1–999), имя и город.`, "error");
       return;
     }
     const payload = {
-      competition_date: elements.date.value, date_label: elements.dateLabel.value.trim() || null,
+      result_scope: scope.value || null, competition_date: elements.date.value, date_label: elements.dateLabel.value.trim() || null,
       title: elements.title.value.trim(), city: elements.city.value.trim(), category: elements.category.value.trim(),
       event_id: optionalNumber(elements.event.value), news_id: optionalNumber(elements.news.value),
       protocol_url: elements.protocol.value.trim() || null, result_text: elements.text.value.trim(),
@@ -412,7 +473,7 @@
 
   function entryPayload(entry, sortOrder) {
     return {
-      place: numberValue(entry.place), participant_name: entry.participant_name.trim(), weapon: entry.weapon.trim(),
+      participant_city: entry.participant_city.trim() || null, place: numberValue(entry.place), participant_name: entry.participant_name.trim(), weapon: entry.weapon.trim(),
       age_category: entry.age_category.trim(), competition_format: entry.competition_format,
       team_members: entry.competition_format === "team"
         ? entry.team_members.split(/\r?\n/).map((member) => member.trim()).filter(Boolean) : [],
@@ -422,6 +483,9 @@
 
   async function togglePublished(item) {
     if (working) return;
+    if (!item.published && !item.result_scope) {
+      openEditForm(item); api.showMessage("Укажите тип архивного соревнования и сохраните протокол с отметкой «Опубликовано».", "error"); return;
+    }
     setWorking(true);
     try {
       const { error } = await api.getClient().from("competition_results").update({ published: !item.published }).eq("id", item.id);

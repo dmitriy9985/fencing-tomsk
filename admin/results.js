@@ -178,7 +178,7 @@
     });
     const meta = api.createElement("div", { className: "record-status-line" });
     meta.append(api.createElement("span", { className: "tag", text:
-      item.result_scope === "away" ? "Выездное · только Томск" : item.result_scope === "ffto" ? "ФФТО · все города" : "Архив" }));
+      item.result_scope === "away" ? "Выездное · только город Томск" : item.result_scope === "ffto" ? "ФФТО · все участники" : "Архив" }));
     meta.append(api.createElement("span", { className: "tag", text: seasonText(sports.forResult(withEvent(item))) }));
     if (item.category) meta.append(api.createElement("span", { className: "tag", text: item.category }));
     if (item.protocol_url) meta.append(api.createElement("span", { className: "tag", text: "Есть протокол" }));
@@ -328,7 +328,7 @@
     );
     const secondGrid = api.createElement("div", { className: "form-grid result-entry-grid result-entry-grid-secondary" });
     secondGrid.append(
-      createLabeledInput("Город участника / команды", "text", "participant_city", entry.participant_city, { maxlength: "150", required: entry.id == null }),
+      createLabeledInput("Город / регион участника или команды", "text", "participant_city", entry.participant_city, { maxlength: "150", required: entry.id == null }),
       createLabeledInput("Возрастная категория", "text", "age_category", entry.age_category, { maxlength: "150" }),
       createFormatSelect(entry.competition_format)
     );
@@ -450,13 +450,13 @@
       api.showMessage("Укажите тип соревнования до изменения участников архивного протокола.", "error"); return;
     }
     if (scope.value === "away" && (elements.text.value.trim() || elements.otherParticipants.value.trim())) {
-      api.showMessage("Для выездной публикации перенесите имена из свободного текста в строки с проверенным городом. Исходный текст не удаляется автоматически.", "error"); return;
+      api.showMessage("Для выездной публикации перенесите имена из свободного текста в строки с подтверждённым городом или регионом. Исходный текст не удаляется автоматически.", "error"); return;
     }
     const invalid = formEntries.findIndex(entry => !Number.isInteger(entry.place) || entry.place < 1 || entry.place > 999 ||
       !entry.participant_name.trim() || ((!entry.id || editingItem?.entries.find(old => old.id === entry.id)?.participant_city) && !entry.participant_city.trim()));
     if (invalid >= 0) {
       entrySearch.value = ""; entryPage = Math.floor(invalid / pageSize); renderEntryEditor();
-      api.showMessage(`Строка ${invalid + 1}: проверьте место (1–999), имя и город.`, "error");
+      api.showMessage(`Строка ${invalid + 1}: проверьте место (1–999), имя и город / регион.`, "error");
       return;
     }
     const payload = {

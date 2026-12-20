@@ -171,32 +171,41 @@
   function normalizeResult(item) {
     const away = item.result_scope === "away";
     const entries = (Array.isArray(item.entries) ? item.entries : [])
-      .filter((entry) => !away || isTomsk(entry.participant_city))
+      .filter((entry) => !away || isTomskCity(entry.participant_city))
       .map((entry) => ({ ...entry, participant_city: displayCity(entry.participant_city) }));
     entries.sort(comparePlaces);
     const normalized = { ...item, entries, season: seasonsApi.forResult(item), seasonBounds: seasonsApi.boundsForResult(item) };
     return away ? { ...normalized, result_text: "", other_participants: "" } : normalized;
   }
 
-  function isTomsk(value) {
+  function isTomskCity(value) {
     return /^(?:г\.\s*|г\s+|город\s+)?томск$/iu.test(String(value || "").trim());
   }
 
   function displayCity(value) {
-    return isTomsk(value) ? "Томск" : String(value || "").trim();
+    return isTomskCity(value) ? "Томск" : String(value || "").trim();
   }
 
   function searchKey(value) {
     return String(value || "").normalize("NFC").trim().toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/\s+/g, " ");
   }
 
+  // The regional mark is visual only. Away protocols use the exact city predicate above.
+  function isTomskOrigin(value) {
+    return isTomskCity(value) || searchKey(value) === "томская область";
+  }
+
+  function participantOrigins(value) {
+    return String(value || "").split("/").map(displayCity).filter(Boolean);
+  }
+
   function populateFilters() {
     availableSeasons = [...new Set(results.map((item) => item.season))];
     const weapons = uniqueSorted(results.flatMap((item) => item.entries.map((entry) => entry.weapon).filter(Boolean)), false);
     const entries = results.flatMap((item) => item.entries);
-    const cities = new Map(entries.filter((entry) => entry.participant_city)
-      .map((entry) => [searchKey(entry.participant_city), entry.participant_city]));
-    replaceOptions(citySelect, "Все города", uniqueSorted([...cities.values()], false));
+    const cities = new Map(entries.flatMap((entry) => participantOrigins(entry.participant_city))
+      .map((origin) => [searchKey(origin), origin]));
+    replaceOptions(citySelect, "Все города и регионы", uniqueSorted([...cities.values()], false));
     replaceOptions(ageSelect, "Все категории", uniqueSorted(entries.map((entry) => entry.age_category).filter(Boolean), false));
     replaceOptions(weaponSelect, "Все дисциплины", weapons);
   }
@@ -229,7 +238,7 @@
     const filterRows = structured || Boolean(query);
     const matchesEntry = (entry) =>
       (!selectedWeapon || entry.weapon === selectedWeapon) &&
-      (!city || searchKey(entry.participant_city) === city) &&
+      (!city || participantOrigins(entry.participant_city).some((origin) => searchKey(origin) === city)) &&
       (!age || entry.age_category === age) &&
       (!format || entry.competition_format === format) &&
       (!query || searchKey(entry.participant_name).includes(query) ||
@@ -536,7 +545,7 @@
       if (entry.participant_city) {
         const city = document.createElement("span");
         city.className = "result-entry-city";
-        if (isTomsk(entry.participant_city)) city.classList.add("result-city-tomsk");
+        if (isTomskOrigin(entry.participant_city)) city.classList.add("result-city-tomsk");
         city.textContent = entry.participant_city;
         content.append(city);
       }

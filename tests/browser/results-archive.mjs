@@ -23,7 +23,8 @@ const data = [
   })], {event_id: 1, event: currentEvent}),
   result(13, "away", [entry(21, "Выездной Томич", "  г.ТОМСК  "), entry(22, "Выездной тест", "г Томск"),
     entry(23, "Выездной пример", "город Томск"), entry(1, "Чужой победитель", "Уфа"),
-    entry(2, "Без города", null), entry(3, "Не тот город", "Томск-7")],
+    entry(2, "Без города", null), entry(3, "Не тот город", "Томск-7"),
+    entry(4, "Выездной регион скрыт", "Томская область"), entry(5, "Выездная смешанная скрыта", "Томск / Омск")],
     {result_text: "Скрытый текст", other_participants: "Скрытое имя"}),
   result(14, null, [], {competition_date: "2016-10-10", result_text: "Архивный протокол", other_participants: "Архивов"}),
   result(15, "away", [entry(4, "Непубличный участник", "Самара")]),
@@ -33,7 +34,12 @@ const data = [
     event_id: 8, event: {id: 8, title: "Турнир из календаря", date_precision: "exact",
       start_date: "2026-07-29", end_date: "2026-07-30"}
   }),
-  result(19, "ffto", [entry(37, "Старт сезона", "Томск")], {competition_date: "2026-08-01"}),
+  result(19, "ffto", [entry(37, "Старт сезона", "Томск"),
+    entry(38, "Спортсмен из области", "ТОМСКАЯ   ОБЛАСТЬ"),
+    entry(39, "Смешанная региональная", "Томская область / Иркутская область", {competition_format: "team"}),
+    entry(40, "Смешанная городская", "Томск / Иркутск", {competition_format: "team"}),
+    entry(41, "Не точная метка", "Томский район"), entry(42, "Другой регион", "Красноярский край")
+  ], {competition_date: "2026-08-01"}),
 ];
 const browser = await chromium.launch({executablePath: process.env.CHROMIUM_EXECUTABLE});
 try {
@@ -69,9 +75,27 @@ try {
     assert.deepEqual(await list.locator("article h3").allTextContents(), ["Кубок ФФТО", "Турнир 13", "Турнир 19"]);
     assert.match(await page.evaluate(() => window.fixtureQuery), /participant_city/);
     assert.match(await page.evaluate(() => window.fixtureQuery), /result_scope/);
-    assert(!/Чужой победитель|Без города|Скрытый текст|Скрытое имя|Не тот город|Непубличный участник/.test(await list.textContent()));
+    assert(!/Чужой победитель|Без города|Скрытый текст|Скрытое имя|Не тот город|Непубличный участник|Выездной регион скрыт|Выездная смешанная скрыта/.test(await list.textContent()));
     assert.equal(await list.locator("#result-13 .result-section .result-city-tomsk").count(), 3);
-    assert.deepEqual(await page.locator("#results-city option").allTextContents(), ["Все города", "Омск", "Томск"]);
+    const originFilter = page.getByLabel("Город / регион участника");
+    assert.deepEqual(new Set(await originFilter.locator("option").allTextContents()), new Set([
+      "Все города и регионы", "Иркутск", "Иркутская область", "Красноярский край", "Омск", "Томск", "Томская область", "Томский район"
+    ]));
+    await originFilter.selectOption("Томская область");
+    assert.deepEqual(await list.locator("#result-19 .result-section b").allTextContents(), ["Спортсмен из области", "Смешанная региональная"]);
+    assert.deepEqual(await list.locator("#result-19 .result-section .result-city-tomsk").allTextContents(), ["ТОМСКАЯ   ОБЛАСТЬ"]);
+    await originFilter.selectOption("Иркутская область");
+    assert.equal(await list.locator(".result-section .result-entry-city").textContent(), "Томская область / Иркутская область");
+    assert.equal(await list.locator(".result-section .result-city-tomsk").count(), 0);
+    assert.equal(await list.locator(".result-section .result-place").innerText(), "39-е место");
+    await originFilter.selectOption("Иркутск");
+    assert.equal(await list.locator(".result-section .result-entry-city").textContent(), "Томск / Иркутск");
+    assert.equal(await list.locator(".result-section .result-place").innerText(), "40-е место");
+    await originFilter.selectOption("Томский район");
+    assert.equal(await list.locator(".result-section .result-city-tomsk").count(), 0);
+    await originFilter.selectOption("Красноярский край");
+    assert.equal(await list.locator(".result-section .result-entry-city").textContent(), "Красноярский край");
+    await page.locator("#results-reset").click();
     const section = page.locator('[data-result-section="result-11"]');
     assert.equal(await section.count(), 1);
     await page.locator('[data-result-section="result-11"] > summary').click();
@@ -140,6 +164,6 @@ try {
     assert.equal(await page.locator("#results-filters").isVisible(),false);
     assert(!/result-tournament-grouped|class="result-places"/.test(await readFile(new URL("results/index.html",root),"utf8")));
     await page.close();
-    console.log("OK: public results, " + width + "px, 300 participants, sports seasons and legacy links");
+    console.log("OK: public results, " + width + "px, 300 participants, sports seasons, cities/regions and legacy links");
   }
 } finally { await browser.close(); }

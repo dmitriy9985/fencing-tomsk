@@ -84,18 +84,22 @@ try {
     await page.fill("#results-title","Тестовый протокол");
     await page.selectOption("#results-scope","away");
     const header="Место;Участник;Город\n";
-    const upload=async content=>page.locator("#results-import-file").setInputFiles({
-      name:"fixture.csv",mimeType:"text/csv",buffer:Buffer.from(header+content)});
+    const upload=async (content, templateHeader=header)=>page.locator("#results-import-file").setInputFiles({
+      name:"fixture.csv",mimeType:"text/csv",buffer:Buffer.from(templateHeader+content)});
     await upload("3;Пример;Томск\n6;Пример;г. Томск");
     await expect(page.locator("#results-import-output")).toContainText("дубликат");
     await expect(page.locator("#results-import-apply")).toBeHidden();
     await expect(page.locator(".result-entry-editor")).toHaveCount(0);
-    await upload(Array.from({length:300},(_,i)=>(i===1||i===2?3:i+1)+";Участник "+i+";"+(i%2?"Томск":"Омск")).join("\n"));
+    const origins = new Map([[2, "Томская область"], [4, "Томская область / Иркутская область"]]);
+    await upload(Array.from({length:300},(_,i)=>(i===1||i===2?3:i+1)+";Участник "+i+";"+(origins.get(i) || (i%2?"Томск":"Омск"))).join("\n"),
+      "Место;Участник;Город / регион\n");
     await expect(page.locator("#results-import-output")).toContainText("видны: 150");
+    await expect(page.locator("#results-import-output li").filter({hasText: "Участник 4"})).toContainText("Томская область / Иркутская область · личные · только для администратора");
     await page.click("#results-import-output button:last-child");
     await expect(page.locator("#results-import-output")).toContainText("Участник 10");
     await page.click("#results-import-apply");
     await expect(page.locator(".result-entry-editor")).toHaveCount(10);
+    await expect(page.getByLabel("Город / регион участника или команды").nth(2)).toHaveValue("Томская область");
     await expect(page.locator("#results-entry-nav")).toContainText("из 300");
     await page.fill("#results-entry-search","Участник 299");
     await expect(page.locator(".result-entry-editor")).toHaveCount(1);
@@ -108,7 +112,8 @@ try {
     assert.equal(call.name,"save_competition_result");assert.equal(call.args.p_result.result_scope,"away");
     assert.equal(call.args.p_entries.length,300);
     assert.deepEqual(call.args.p_entries.slice(1,3).map(x=>x.place),[3,3]);
-    assert.deepEqual(call.args.p_entries.slice(0,2).map(x=>x.participant_city),["Омск","Томск"]);
+    assert.deepEqual(call.args.p_entries.slice(0,5).map(x=>x.participant_city),
+      ["Омск","Томск","Томская область","Томск","Томская область / Иркутская область"]);
     assert.deepEqual(errors,[]);
     console.log(`OK admin: ${width}px, calendar/results seasons, filters and previews; import errors, 300 preview/150 visible, paging, true ranks and single save`);
     await page.close();

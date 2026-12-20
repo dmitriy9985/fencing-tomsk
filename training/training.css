@@ -204,7 +204,7 @@
 
 .training-panel .training-control:hover,
 .training-panel .training-control:focus-visible { border-color: var(--blue); color: var(--navy-2); }
-.training-panel .training-upcoming[aria-pressed="true"] {
+[data-training-public] .training-control[aria-pressed="true"] {
   color: var(--white);
   background: var(--navy-2);
   border-color: var(--navy-2);
@@ -264,3 +264,13 @@
   .training-change-group { grid-template-columns: minmax(0, 1fr); }
   .training-regular-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
 }
+
+[data-training-public] .training-control, [data-training-public] .training-week-picker input { min-height: 44px; }
+[data-training-public] .training-week-picker button { min-width: 44px; }
+[data-training-public] .training-today-regular { margin: 18px 0; padding: 14px; border-left: 3px solid var(--navy-2); background: var(--paper); border-radius: 6px; }
+[data-training-public] .training-today-regular h3, [data-training-public] .training-today-label { margin: 0; color: var(--navy); font-size: 1.08rem; }
+[data-training-public] .training-today-hours { display: flex; flex-wrap: wrap; gap: .35rem 1rem; margin-top: .5rem; }
+[data-training-public] .training-today-hours span { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+[data-training-public] .training-today-regular p { margin: .4rem 0 0; line-height: 1.5; }
+[data-training-public] .training-contact-help { margin: 1rem 0 0; line-height: 1.6; }
+[data-training-public] .training-contact-help a { display: inline-block; padding-block: .45rem; }

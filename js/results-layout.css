@@ -1,0 +1,225 @@
+/* Only the public results archive uses this compact layout. */
+.results-section .results-heading {
+  margin-bottom: clamp(16px, 2.5vw, 26px);
+}
+
+.results-section .results-filters {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 9px 12px;
+  padding-block: 14px;
+}
+
+.results-section .results-search {
+  grid-column: auto;
+}
+
+.results-section .results-filters :is(input, select) {
+  padding-inline: 11px 22px;
+}
+
+.results-section .results-extra-filters {
+  grid-column: 1 / -1;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+}
+
+.results-section .results-extra-filters > summary {
+  display: list-item;
+  min-height: 44px;
+  padding: 11px 2px 6px;
+  color: var(--navy);
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1.35;
+  font-weight: 800;
+}
+
+.results-section .results-extra-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: end;
+  gap: 8px 12px;
+}
+
+.results-section .results-reset {
+  grid-column: 1 / -1;
+  min-height: 40px;
+  margin-left: 0;
+  justify-self: start;
+}
+
+.results-section .results-tomsk-toggle {
+  min-height: 46px;
+  padding: 5px 10px;
+  color: #224d73;
+  background: #e6eff9;
+  border: 1px solid #bed5f0;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.results-section .results-tomsk-toggle[aria-pressed="true"] {
+  color: var(--white);
+  background: #224d73;
+  border-color: #224d73;
+}
+
+.results-section .results-list {
+  gap: 14px;
+}
+
+.results-section .result-tournament {
+  grid-template-columns: minmax(110px, 142px) minmax(0, 1fr);
+  border-top: 2px solid var(--navy);
+}
+
+.results-section .result-tournament-main {
+  padding: clamp(14px, 2.4vw, 25px);
+}
+
+.results-section .result-tournament-date {
+  min-height: 0;
+  padding: 16px 10px;
+  text-align: start;
+  align-content: start;
+  justify-items: start;
+}
+
+.results-section .result-tournament-date time {
+  font-size: 14px;
+}
+
+.results-section .result-tournament-main > h3 {
+  margin-top: 5px;
+  font-size: clamp(21px, 2.2vw, 32px);
+  letter-spacing: -.025em;
+}
+
+.results-section .result-eyebrow {
+  line-height: 1.25;
+}
+
+.results-section .result-metadata {
+  margin-top: 7px;
+}
+
+.results-section .result-scope-note {
+  margin-top: 3px;
+  font-size: 12px;
+}
+
+.results-section .result-sections {
+  gap: 6px;
+  margin-top: 12px;
+  border: 0;
+}
+
+.results-section .result-format-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
+  align-items: start;
+  gap: 10px 20px;
+}
+
+.results-section .result-format-group {
+  min-width: 0;
+}
+
+.results-section .result-format-group h4 {
+  margin: 0 0 5px;
+  font-size: 13px;
+  font-weight: 850;
+  color: var(--navy);
+}
+
+.results-section .result-section {
+  margin-bottom: 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.results-section .result-section > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 9px;
+  background: var(--paper);
+  border-radius: 5px;
+  font-size: 13px;
+}
+
+.results-section .result-section > summary::-webkit-details-marker {
+  display: none;
+}
+
+.results-section .result-section > summary::before {
+  content: "";
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  border: solid var(--blue);
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+
+.results-section .result-section[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.results-section .result-section-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.results-section .result-section-count {
+  padding: 1px 5px;
+  color: #224d73;
+  background: #e6eff9;
+  border-radius: 4px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.results-section .result-section-body {
+  padding: 9px;
+}
+
+.results-section .result-actions {
+  gap: 4px 16px;
+  margin-top: 9px;
+}
+
+.results-section .result-action {
+  min-height: 34px;
+}
+
+@media (max-width: 700px) {
+  .results-section :is(.results-filters, .results-extra-fields) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .results-section .results-search {
+    grid-column: 1 / -1;
+  }
+
+  .results-section .result-tournament {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .results-section .result-tournament-date {
+    padding: 6px 14px;
+  }
+
+  .results-section .result-format-groups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .results-section .result-action {
+    min-height: 44px;
+  }
+}

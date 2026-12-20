@@ -76,8 +76,8 @@ test("separate public HTML, metadata, sitemap, and fingerprint on successive bui
   const eighth = await readFile(join(initial, "calendar/event/8/index.html"), "utf8");
   const tenth = await readFile(join(initial, "calendar/event/10/index.html"), "utf8");
   checkMarkup(first, "/news/1/", "Шпага &lt;script&gt; &amp; &quot;Томск&quot;", "Полный текст новости 1");
-  assert.match(first, /class="news-detail-cover"><a [^>]+data-photo-view>/);
-  assert.doesNotMatch(first, /data-cover-position=/);
+  assert.match(first, /class="news-detail-cover" data-news-cover-fit="cover"><a [^>]+data-photo-view>/);
+  assert.match(first, /data-cover-position="28,12"/);
   checkMarkup(ninth, "/news/9/", "Новость 9", "Полный текст новости 9");
   checkMarkup(eighth, "/calendar/event/8/", "Соревнование 8", "Большой зал предоставлен до 14:00.");
   checkMarkup(tenth, "/calendar/event/10/", "Соревнование 10", "10:00 по Томску");

@@ -9,7 +9,8 @@
   <title>Управление сайтом — Федерация фехтования Томской области</title>
   <link rel="icon" type="image/png" sizes="16x16" href="../images/logo/logoffto-16.png"><link rel="icon" type="image/png" sizes="32x32" href="../images/logo/logoffto.png?v=3.1">
   <link rel="stylesheet" href="admin.css?v=news-blocks-1">
-  <link rel="stylesheet" href="../js/news-blocks.css?v=1">
+  <link rel="stylesheet" href="../js/news-blocks.css?v=layout-2">
+  <link rel="stylesheet" href="../js/news-cover.css?v=2">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js" integrity="sha384-sLWJsCmP+Z4Qn+HgF7Hi64Djta4fZMu0fcgi3uUL3GFV/ubx2G86LPOuMf7+ZIyX" crossorigin="anonymous"></script>
   <script defer src="../js/supabase-config.js"></script>
   <link rel="stylesheet" href="../training/training.css">
@@ -19,7 +20,7 @@
   <script defer src="text-format.js?v=news-blocks-1"></script>
   <script defer src="../js/competition-partners.js"></script>
   <script defer src="partners.js"></script>
-  <script defer src="../js/cover-position.js?v=1"></script><script defer src="cover-crop.js?v=1"></script>
+  <script defer src="../js/cover-position.js?v=news-fit-1"></script><script defer src="cover-crop.js?v=1"></script>
   <script defer src="../js/training-schedule.js?v=training-max-format"></script>
   <script defer src="training.js?v=training-max-format"></script>
   <script defer src="../js/sports-season.js"></script><script defer src="calendar-filter.js?v=seasons-1"></script>
@@ -27,8 +28,8 @@
   <script defer src="../js/results-import.js?v=regions-1"></script><script defer src="results-batch.js"></script><script defer src="results.js?v=regions-1"></script>
   <script defer src="gallery.js?v=cover-position"></script>
   <script defer src="home.js"></script>
-  <script defer src="../js/news-blocks.js?v=1"></script><script defer src="news-block-editor.js?v=1"></script>
-  <script defer src="admin.js?v=news-blocks-1"></script>
+  <script defer src="../js/news-blocks.js?v=layout-2"></script><script defer src="news-block-editor.js?v=1"></script>
+  <script defer src="admin.js?v=news-fit-1"></script>
 </head>
 <body>
   <header class="admin-header">
@@ -149,6 +150,15 @@
                     Обложка новости
                     <input id="news-image" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
                     <small id="image-help">JPG, JPEG, PNG или WEBP. До 10 МБ; большое изображение будет уменьшено.</small>
+                  </label>
+                  <label id="news-cover-fit-field" hidden>
+                    Режим обложки
+                    <select id="news-cover-fit" aria-describedby="news-cover-fit-help">
+                      <option value="" hidden>По умолчанию сайта</option>
+                      <option value="contain">Целиком</option>
+                      <option value="cover">Заполнить карточку</option>
+                    </select>
+                    <small id="news-cover-fit-help">Для групповых фото выбирайте «Целиком»: края останутся в кадре.</small>
                   </label>
                   <fieldset id="news-cover-crop" class="cover-crop" hidden>
                     <legend>Кадрирование обложки</legend>

@@ -109,6 +109,55 @@
     return "";
   }
 
+  function medalRank(header) {
+    const matches = String(header).trim().toLowerCase().match(/^([123])(?:\s*[-\u2013\u2014]?\s*\u0435)?\s+\u043c\u0435\u0441\u0442[\u043e\u0430]$/u);
+    return matches ? Number(matches[1]) : 0;
+  }
+
+  function tableMarkup(block) {
+    const caption = markdown.escape(block.caption);
+    const ranks = block.headers.map(medalRank);
+    const isPodium = ranks[0] === 0 && [1, 2, 3].every(rank => ranks.filter(value => value === rank).length === 1);
+    const headers = block.headers.map((header, i) => {
+      const rank = isPodium ? ranks[i] : 0;
+      const badge = rank ? `<span class="news-podium-medal" data-medal="${rank}" aria-hidden="true">${rank}</span>` : "";
+      return `<th scope="col">${badge}${markdown.escape(header)}</th>`;
+    }).join("");
+    const inline = value => markdown.escape(value).replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+    const rows = block.rows.map(row => {
+      const cells = row.map((cell, i) => {
+        if (isPodium && i === 0) return `<th scope="row">${inline(cell)}</th>`;
+        return `<td>${inline(cell)}</td>`;
+      }).join("");
+      return `<tr>${cells}</tr>`;
+    }).join("");
+    const hint = block.headers.length >= 4 ? '<p class="news-block-scroll-hint" aria-hidden="true">\u0422\u0430\u0431\u043b\u0438\u0446\u0443 \u043c\u043e\u0436\u043d\u043e \u043f\u0440\u043e\u043a\u0440\u0443\u0442\u0438\u0442\u044c \u0432\u043f\u0440\u0430\u0432\u043e \u2192</p>' : "";
+    return `${hint}<div class="news-block-table-wrap" role="region" aria-label="${caption}" tabindex="0" data-columns="${block.headers.length}"><table class="news-block-table${isPodium ? " news-block-table--podium" : ""}"><caption>${caption}</caption><thead><tr>${headers}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  }
+
+  function medalCards(text) {
+    const paragraphs = text.trim().split(/\r?\n[\t ]*\r?\n/u);
+    const heading = /^## ([^\r\n]+)$/u.exec(paragraphs[0]);
+    if (!heading || !/^Составы?\s/iu.test(heading[1]) || paragraphs.length < 4 || (paragraphs.length - 1) % 3) return "";
+    const cards = [];
+    for (let i = 1; i < paragraphs.length; i += 3) {
+      const match = /^### (([123])-е место)\s+[–—-]\s+([^\r\n]+)$/iu.exec(paragraphs[i]);
+      const description = paragraphs[i + 1].trim();
+      const names = paragraphs[i + 2].replace(/\.$/, "").split(",").map(value => value.trim());
+      if (!match || !description || /\r|\n|^#|^[-*]\s/u.test(description) ||
+          names.length < 2 || names.length > 12 || names.some(name => !name || /\r|\n|^#|^[-*]\s/u.test(name))) return "";
+      const [, label, rank, title] = match;
+      cards.push('<div class="news-roster-medal-card" data-medal="' + rank + '"><h3>'
+        + '<span class="news-roster-medal-label"><span class="news-podium-medal" data-medal="' + rank + '" aria-hidden="true">'
+        + rank + '</span>' + markdown.escape(label) + '</span>'
+        + '<span class="news-roster-team">' + markdown.inline(title) + '</span></h3>'
+        + '<p class="news-roster-category">' + markdown.inline(description) + '</p>'
+        + '<ul class="news-roster-members" role="list">' + names.map(name => '<li>' + markdown.inline(name) + '</li>').join("") + '</ul></div>');
+    }
+    return '<section class="news-roster-section"><h2>' + markdown.inline(heading[1])
+      + '</h2><div class="news-roster-grid">' + cards.join("") + '</div></section>';
+  }
+
   function render(doc, photos, opts = {}) {
     if (!validate(doc).ok) return "";
     const byPath = new Map();
@@ -118,7 +167,7 @@
     }
     return doc.blocks.map(block => {
       if (block.type === "text") {
-        return `<div class="news-block-text">${markdown.render(block.text, { firstHeading: 2 })}</div>`;
+        return `<div class="news-block-text">${medalCards(block.text) || markdown.render(block.text, { firstHeading: 2 })}</div>`;
       }
       if (block.type === "photos") {
         const items = block.paths.flatMap(path => {
@@ -134,12 +183,7 @@
         });
         return items.length ? `<div class="news-block-photos" data-columns="${Math.min(items.length, 3)}">${items.join("")}</div>` : "";
       }
-      const caption = markdown.escape(block.caption);
-      const headers = block.headers.map(header => `<th scope="col">${markdown.escape(header)}</th>`).join("");
-      const inlineCell = value => markdown.escape(value).replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
-      const rows = block.rows.map(row => `<tr>${row.map(cell => `<td>${inlineCell(cell)}</td>`).join("")}</tr>`).join("");
-      const hint = block.headers.length >= 4 ? '<p class="news-block-scroll-hint" aria-hidden="true">Таблицу можно прокрутить вправо →</p>' : "";
-      return `${hint}<div class="news-block-table-wrap" role="region" aria-label="${caption}" tabindex="0" data-columns="${block.headers.length}"><table class="news-block-table"><caption>${caption}</caption><thead><tr>${headers}</tr></thead><tbody>${rows}</tbody></table></div>`;
+      return tableMarkup(block);
     }).join("");
   }
 

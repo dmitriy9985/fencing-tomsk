@@ -36,6 +36,9 @@
     content: document.getElementById("news-content"),
     image: document.getElementById("news-image"),
     imageHelp: document.getElementById("image-help"),
+    coverFit: document.getElementById("news-cover-fit"),
+    coverFitField: document.getElementById("news-cover-fit-field"),
+    coverCrop: document.getElementById("news-cover-crop"),
     additionalImages: document.getElementById("news-additional-images"),
     additionalImagesHelp: document.getElementById("additional-images-help"),
     additionalPhotos: document.getElementById("news-additional-photos"),
@@ -62,6 +65,7 @@
   let activeSection = "";
 
   let newsBlockSchema = false;
+  let newsCoverFitSchema = false;
   let newsPhotosReady = false;
   let retiredPhotoIds = [];
   let verifyBeforeRetry = false;
@@ -142,6 +146,10 @@
         updatePreview();
       }));
 
+    elements.coverFit.addEventListener("change", () => {
+      applyCoverPreview();
+      if (!elements.editorPanel.hidden) window.SiteAdmin.setDirty("news", true);
+    });
     elements.image.addEventListener("change", handlePreviewImage);
     elements.additionalImages.addEventListener("change", handleAdditionalImages);
     elements.previewImage.addEventListener("error", () => setPreviewImage(""));
@@ -237,12 +245,11 @@
       const query = fields => client.from("news").select(fields)
         .order("date", { ascending: false }).order("created_at", { ascending: false });
       const base = "id,title,date,date_label,summary,content,image_url,image_path,published,created_at,updated_at";
-      let response = await window.FFTOCover.read(query, base + ",content_blocks");
-      const missing = ["42703", "PGRST204"].includes(response.error?.code)
-        && /\bcontent_blocks\b/.test(response.error.message || "");
-      if (missing) response = await window.FFTOCover.read(query, base);
-      const { data, error } = response;
-      if (!error) newsBlockSchema = !missing;
+      const { data, error, newsFields } = await window.FFTOCover.readNews(query, base, { blocks: true });
+      if (!error) {
+        newsBlockSchema = newsFields.has("content_blocks");
+        newsCoverFitSchema = newsBlockSchema && newsFields.has("cover_fit");
+      }
 
       if (error) {
         throw error;
@@ -336,6 +343,7 @@
     resetAdditionalPhotos();
     elements.newsForm.reset();
     newsPhotosReady = true;
+    setCoverFit(null);
     blockEditor?.set(null, "", newsBlockSchema);
     elements.date.value = todayAsInputValue();
     elements.editorTitle.textContent = "Новая новость";
@@ -365,6 +373,7 @@
     elements.title.value = item.title || "";
     elements.date.value = item.date || "";
     elements.summary.value = item.summary || "";
+    setCoverFit(item);
     elements.content.value = item.content || "";
     blockEditor?.set(item.content_blocks, elements.content.value, false);
     elements.published.checked = Boolean(item.published);
@@ -436,17 +445,34 @@
     window.SiteAdmin.setDirty("news", true);
   }
 
-  const newsCrop = window.createCoverCropEditor(document.getElementById("news-cover-crop"), {
+  function setCoverFit(item) {
+    elements.coverFitField.hidden = !newsCoverFitSchema;
+    elements.coverFit.disabled = !newsCoverFitSchema;
+    elements.coverFit.value = item
+      ? (["contain", "cover"].includes(item.cover_fit) ? item.cover_fit : "")
+      : (newsCoverFitSchema ? "contain" : "");
+  }
+
+  const newsCrop = window.createCoverCropEditor(elements.coverCrop, {
     defaults: [50, 27],
     onChange() {
-      window.FFTOCover.apply(elements.previewImage, newsCrop.value() || [50, 27]);
+      applyCoverPreview();
       window.SiteAdmin.setDirty("news", true);
     }
   });
 
+  function applyCoverPreview() {
+    const mode = newsCoverFitSchema ? elements.coverFit.value : "";
+    const position = newsCrop.changed() ? newsCrop.value() : coverPreviewPosition;
+    window.FFTOCover.applyNews(elements.previewImage, mode, position);
+    // Keep legacy manual crop available when the new selector has no explicit choice.
+    elements.coverCrop.hidden = elements.previewImage.hidden || mode === "contain";
+  }
+
+  let coverPreviewPosition = null;
   function setPreviewImage(source, position = editingItem?.cover_position) {
+    coverPreviewPosition = position || null;
     newsCrop.show(source, position);
-    window.FFTOCover.apply(elements.previewImage, position || [50, 27]);
     if (source) {
       elements.previewImage.src = source;
       elements.previewImage.hidden = false;
@@ -456,6 +482,7 @@
       elements.previewImage.hidden = true;
       elements.previewImagePlaceholder.hidden = false;
     }
+    applyCoverPreview();
   }
 
   function clearPreviewObjectUrl() {
@@ -990,7 +1017,8 @@
       const response = await client.rpc("save_news_article", {
         p_id: editingItem?.id ?? null,
         p_expected_updated_at: editingItem?.updated_at ?? null,
-        p_news: payload, p_blocks: doc, p_photos: photos, p_removed_ids: removedIds
+        p_news: payload, p_blocks: doc, p_photos: photos, p_removed_ids: removedIds,
+        ...(newsCoverFitSchema && { p_cover_fit: elements.coverFit.value || null })
       });
       if (response.error) {
         knownRejected = /^[A-Z0-9]{5}$|^PGRST[0-9]+$/.test(response.error.code || "");

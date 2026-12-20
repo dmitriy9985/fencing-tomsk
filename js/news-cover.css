@@ -1,0 +1,80 @@
+/* Match the editor, landing/news cards and article; avoid styling gallery images. */
+img[data-news-cover-fit="contain"] {
+  object-fit: contain;
+  object-position: center;
+}
+
+.news-featured > img[data-news-cover-fit="contain"] {
+  background: #101e48;
+}
+
+.news-detail-cover[data-news-cover-fit="contain"] {
+  background: transparent;
+}
+
+.news-detail-cover[data-news-cover-fit="contain"] > a {
+  display: grid;
+  justify-items: center;
+}
+
+.news-detail-cover img[data-news-cover-fit="contain"] {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: min(76dvh, 760px);
+  border-radius: .65rem;
+}
+
+.news-detail-cover img[data-news-cover-fit="cover"] {
+  width: 100%;
+  height: auto;
+  max-height: min(76dvh, 760px);
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  object-position: center 27%;
+}
+
+.news-row-thumbnail img[data-news-cover-fit="cover"] {
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  object-position: center 27%;
+}
+
+#news-cover-fit-field[hidden] {
+  display: none;
+}
+
+.preview-image-wrap > img[data-news-cover-fit="contain"] {
+  object-fit: contain;
+  object-position: center;
+  background: #e7edf7;
+}
+
+.preview-image-wrap > img[data-news-cover-fit="cover"] { object-position: center 27%; }
+
+/* News-detail typography only, not the cards, archive or any other section. */
+.news-detail-article .news-back-link { margin-block-end: 1.65rem; }
+.news-detail-article .news-detail-header { margin-block-end: 1.45rem; }
+.news-detail-article .news-detail-header h1 {
+  margin-block: .32em .45em;
+  font-size: clamp(2.15rem, 4.3vw, 3.75rem);
+  line-height: 1.06;
+  letter-spacing: -.042em;
+  text-wrap: balance;
+}
+
+@media (max-width: 500px) {
+  .news-detail-article .news-back-link { margin-block-end: 1rem; }
+  .news-detail-article .news-detail-header { margin-block-end: .9rem; }
+  .news-detail-article .news-detail-header h1 {
+    font-size: clamp(1.75rem, 8.15vw, 2.125rem);
+    line-height: 1.12;
+    letter-spacing: -.035em;
+  }
+  .news-detail-article .news-detail-summary {
+    font-size: clamp(1rem, 4.25vw, 1.1rem);
+    line-height: 1.54;
+    overflow-wrap: anywhere;
+  }
+  .news-detail-article > .result-actions { margin-block: .65rem .85rem; }
+}

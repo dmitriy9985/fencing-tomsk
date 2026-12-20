@@ -16,13 +16,16 @@
   const pageSize = 25;
   const resetButton = document.getElementById("results-reset");
   const count = document.getElementById("results-count");
+  const activeFilters = document.getElementById("results-active-filters");
+  const filterChips = document.getElementById("results-filter-chips");
+  const activeLabel = document.getElementById("results-active-label");
   const textOrder = new Intl.Collator("ru", { numeric: true });
   let results = [];
   let tournaments = [];
   let availableSeasons = [];
   const currentSeason = seasonsApi?.current() || "all";
 
-  if (!container || !filters || !seasonSelect || !weaponSelect || !extraFilters || !tomskButton || !citySelect || !ageSelect || !formatSelect || !search || !resetButton || !count) {
+  if (!container || !filters || !seasonSelect || !weaponSelect || !extraFilters || !tomskButton || !citySelect || !ageSelect || !formatSelect || !search || !resetButton || !count || !activeFilters || !activeLabel || !filterChips) {
     return;
   }
 
@@ -204,6 +207,28 @@
     return String(value || "").normalize("NFC").trim().toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/\s+/g, " ");
   }
 
+  function words(value) {
+    return value.match(/[\p{L}\p{N}]+/gu) || [];
+  }
+
+  function nameMatcher(query) {
+    // Match partial input as before. In a reordered name, every word must match a
+    // different word of this one person (longest prefixes first).
+    const terms = words(query).sort((a, b) => b.length - a.length);
+    return (value) => {
+      const candidate = searchKey(value);
+      if (candidate.includes(query)) return true;
+      if (terms.length < 2) return false;
+      const name = words(candidate);
+      return terms.every((term) => {
+        const index = name.findIndex((word) => word.startsWith(term));
+        if (index === -1) return false;
+        name.splice(index, 1);
+        return true;
+      });
+    };
+  }
+
   // The regional mark is visual only. Away protocols use the exact city predicate above.
   function isTomskOrigin(value) {
     return isTomskCity(value) || searchKey(value) === "томская область";
@@ -249,6 +274,47 @@
     select.value = values.includes(currentValue) || currentValue === shortcut?.value ? currentValue : "";
   }
 
+  function renderActiveFilters() {
+    const chips = [];
+    if (search.value.trim()) chips.push(["Поиск", search.value.trim(), () => { search.value = ""; }]);
+    if (seasonSelect.value && seasonSelect.value !== "all") {
+      chips.push(["Сезон", seasonSelect.selectedOptions[0].textContent, () => {
+        applySeason("all");
+        updateSeasonUrl("all", true);
+      }]);
+    }
+    for (const [label, select] of [
+      ["Город / регион", citySelect], ["Дисциплина", weaponSelect],
+      ["Возраст", ageSelect], ["Формат", formatSelect]
+    ]) {
+      if (select.value) chips.push([label, select.selectedOptions[0].textContent, () => { select.value = ""; }]);
+    }
+    activeFilters.hidden = chips.length === 0 && resetButton.hidden;
+    activeLabel.textContent = chips.length === 0 ? "Все сезоны" : "Активные фильтры";
+    filterChips.replaceChildren(...chips.map(([kind, value, remove], index) => {
+      const item = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      const label = `${kind}: ${value}`;
+      button.setAttribute("aria-label", `Снять фильтр «${label}»`);
+      const caption = document.createElement("span");
+      caption.textContent = label;
+      const icon = document.createElement("span");
+      icon.className = "results-chip-remove";
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = "×";
+      button.append(caption, icon);
+      button.addEventListener("click", () => {
+        remove();
+        renderResults();
+        const remaining = filterChips.querySelectorAll("button");
+        (remaining[Math.min(index, remaining.length - 1)] || search).focus({ preventScroll: true });
+      });
+      item.append(button);
+      return item;
+    }));
+  }
+
   function renderResults() {
     const selectedSeason = seasonSelect.value;
     const selectedWeapon = weaponSelect.value;
@@ -260,14 +326,16 @@
     const query = searchKey(search.value);
     const structured = Boolean(selectedWeapon || city || age || format);
     const filterRows = structured || Boolean(query);
+    const matchesName = nameMatcher(query);
     const matchesEntry = (entry) =>
       (!selectedWeapon || entry.weapon === selectedWeapon) &&
       (!city || participantOrigins(entry.participant_city).some((origin) =>
         useTomskRegion ? isTomskOrigin(origin) : searchKey(origin) === city)) &&
       (!age || entry.age_category === age) &&
       (!format || entry.competition_format === format) &&
-      (!query || searchKey(entry.participant_name).includes(query) ||
-        (entry.competition_format === "team" && cleanTeamMembers(entry.team_members).some((name) => searchKey(name).includes(query))));
+      (!query || (entry.competition_format === "team"
+        ? searchKey(entry.participant_name).includes(query) || cleanTeamMembers(entry.team_members).some(matchesName)
+        : matchesName(entry.participant_name)));
     const filtered = tournaments.map((items) => {
       const visible = [];
       for (const item of items) {
@@ -275,7 +343,7 @@
         if (!filterRows) { visible.push(item); continue; }
         const entries = item.entries.filter(matchesEntry);
         // Старые списки без места не содержат подтверждённых города, возраста и формата.
-        const other = structured ? [] : getOtherParticipants(item).filter((name) => searchKey(name).includes(query));
+        const other = structured ? [] : getOtherParticipants(item).filter(matchesName);
         const legacyText = !structured && !item.entries.length && searchKey(item.result_text).includes(query) ? item.result_text : "";
         if (entries.length || other.length || legacyText) {
           visible.push({ ...item, entries, other_participants: other.join(", "), result_text: legacyText });
@@ -285,7 +353,17 @@
     }).filter(({ visible }) => visible.length > 0);
 
     resetButton.hidden = selectedSeason === currentSeason && !filterRows;
-    count.textContent = resultCountText(filtered.length);
+    resetButton.textContent = !filterRows && selectedSeason === "all" ? "К текущему сезону" : "Сбросить фильтры";
+    renderActiveFilters();
+    const counts = { individual: 0, team: 0 };
+    for (const { visible } of filtered) {
+      for (const { entries } of visible) {
+        for (const entry of entries) {
+          counts[entry.competition_format === "team" ? "team" : "individual"] += 1;
+        }
+      }
+    }
+    count.textContent = `${resultCountText(filtered.length)} · Личных записей: ${counts.individual} · Командных записей: ${counts.team}`;
 
     if (filtered.length === 0) {
       const empty = document.createElement("div");
@@ -298,11 +376,11 @@
     }
 
     const fragment = document.createDocumentFragment();
-    filtered.forEach(({ items, visible }) => fragment.append(createTournament(items, visible, query)));
+    filtered.forEach(({ items, visible }) => fragment.append(createTournament(items, visible, query, matchesName)));
     container.replaceChildren(fragment);
   }
 
-  function createTournament(items, visible, query) {
+  function createTournament(items, visible, query, matchesName) {
     const standalone = items.length === 1;
     const event = items.find((item) => item.event)?.event;
     const dates = items.map((item) => item.competition_date).filter(Boolean).sort();
@@ -364,7 +442,7 @@
       for (const { id, entries } of groups) {
         const first = entries[0];
         const description = [first.weapon || "Оружие не указано", first.age_category || "Возрастная категория не указана"].join(" · ");
-        column.append(createResultSection(id, description, createPlaces(entries, query), !standalone && !anchors.has(id), Boolean(query), entries.length));
+        column.append(createResultSection(id, description, createPlaces(entries, query, matchesName), !standalone && !anchors.has(id), Boolean(query), entries.length));
         anchors.add(id);
       }
       formatGroups.append(column);
@@ -548,7 +626,7 @@
     return left.entries.length - right.entries.length;
   }
 
-  function createPlaces(entries, query) {
+  function createPlaces(entries, query, matchesName) {
     const list = document.createElement("ol");
     list.className = "result-places";
     const renderRows = (start) => list.replaceChildren(...entries.slice(start, start + pageSize).map((entry) => {
@@ -574,7 +652,7 @@
       if (members.length > 0) {
         const details = document.createElement("details");
         details.className = "team-members";
-        details.open = Boolean(query && members.some((member) => searchKey(member).includes(query)));
+        details.open = Boolean(query && members.some(matchesName));
         const summary = document.createElement("summary");
         summary.textContent = "Состав команды";
         const memberList = document.createElement("ul");
@@ -777,6 +855,7 @@
 
   function showFallbackNotice() {
     filters.hidden = true;
+    activeFilters.hidden = true;
     container.replaceChildren();
     count.textContent = "Не удалось загрузить актуальные результаты. Обновите страницу позднее.";
   }

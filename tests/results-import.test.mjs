@@ -6,6 +6,17 @@ import "../js/results-import.js";
 const {read,preview}=globalThis.FFTOResultImport;
 const header=["Место","Участник","Город","Оружие","Возрастная категория","Формат","Состав команды"];
 const file=(text,name="data.csv")=>Object.assign(new Blob([text]),{name});
+test("new and legacy city/region headers preserve the protocol wording", () => {
+  const values = ["Томская область", "Красноярский край", "Новосибирская область", "Омская область", "Иркутская область",
+    "Северск", "Красноярск", "Томск / Иркутск", "Томская область / Иркутская область"];
+  for (const column of ["Город / регион", "Город/регион", "Регион", "Город", "city", "participant_city"]) {
+    const imported = preview([["Место", "Команда", column], ...values.map((origin, i) => [i + 1, "Команда " + i, origin])]);
+    assert.deepEqual(imported.errors, []);
+    assert.deepEqual(imported.rows.map((row) => row.participant_city), values);
+  }
+  assert.match(preview([["Место", "Участник", "Город", "Регион"]]).errors.join(), /Повтор заголовка/);
+});
+
 test("CSV: UTF-8 BOM, semicolon, quotes, multiline roster and blank lines",async()=>{
   const text='\ufeffМесто;Команда;Город;Состав\r\n2;"Сборная ""А""";г. Томск;"Синтетический А.\nСинтетический Б."\r\n\r\n';
   const x=preview(await read(file(text)));

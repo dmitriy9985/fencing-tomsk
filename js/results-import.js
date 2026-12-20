@@ -8,7 +8,7 @@
   const labels = {
     place: ["место", "место в протоколе", "итоговое место", "place"],
     participant_name: ["участник", "спортсмен", "фио", "ф.и.о.", "фамилия имя", "команда", "название команды", "спортсмен/команда", "участник/команда", "участник или команда", "participant_name"],
-    participant_city: ["город", "город участника", "город команды", "participant_city", "city"],
+    participant_city: ["город / регион", "город/регион", "регион", "город", "город участника", "город команды", "participant_city", "city"],
     competition_format: ["формат", "формат соревнований", "формат соревнования", "личные/командные", "competition_format"],
     age_category: ["возраст", "категория", "возрастная категория", "возрастная группа", "age_category"],
     weapon: ["оружие", "вид оружия", "дисциплина", "weapon"],
@@ -16,7 +16,9 @@
   };
   const aliases = new Map(Object.entries(labels).flatMap(([k, all]) => all.map(v => [v, k])));
   function city(x) {
-    const value = clean(x).replace(/^(?:г\.\s*|г\s+|город\s+)/iu, "").trim();
+    const origin = clean(x);
+    if (origin.includes("/")) return origin;
+    const value = origin.replace(/^(?:г\.\s*|г\s+|город\s+)/iu, "").trim();
     return fold(value) === "томск" ? "Томск" : value;
   }
   function entryKey(x) {
@@ -55,7 +57,7 @@
         team_members:String(cells[cols.get("team_members")] ?? "").split(/[,;\n|]/).map(clean).filter(Boolean) };
       if (!/^\d{1,3}$/.test(placeText) || place < 1 || place > 999) err("место должно быть целым числом от 1 до 999");
       if (!fmt) err("неизвестный формат: укажите «личные» или «командные»");
-      if (!entry.participant_name || !entry.participant_city) err("укажите участника/команду и город");
+      if (!entry.participant_name || !entry.participant_city) err("укажите участника/команду и город или регион");
       if (entry.participant_name.length>300 || entry.participant_city.length>150 || entry.weapon.length>100 || entry.age_category.length>150) err("слишком длинное значение в одном из полей");
       if (entry.team_members.length && fmt !== "team") err("состав допустим только для командных результатов");
       if (entry.team_members.length>30 || entry.team_members.some(x=>x.length>300)) err("превышен размер состава команды");

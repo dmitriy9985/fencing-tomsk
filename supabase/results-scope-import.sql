@@ -6,6 +6,24 @@ alter table public.competition_results add column if not exists result_scope tex
 alter table public.competition_result_entries add column if not exists participant_city text
   check (participant_city is null or char_length(btrim(participant_city)) between 1 and 150);
 
+-- Keep the original text if an editor clears/replaces it while classifying a historical protocol.
+-- The old text is private. Never embed it in an anonymous query or an offline public page.
+create table if not exists public.competition_result_text_history (
+  id bigint generated always as identity primary key,
+  competition_result_id bigint not null references public.competition_results(id) on delete cascade,
+  result_text text, other_participants text, saved_at timestamptz not null default now()
+);
+create index if not exists competition_result_text_history_result_idx
+  on public.competition_result_text_history(competition_result_id, saved_at desc);
+alter table public.competition_result_text_history enable row level security;
+revoke all on public.competition_result_text_history from public, anon, authenticated;
+grant select,insert on public.competition_result_text_history to authenticated;
+grant usage on sequence public.competition_result_text_history_id_seq to authenticated;
+drop policy if exists results_history_admin on public.competition_result_text_history;
+create policy results_history_admin on public.competition_result_text_history to authenticated
+  using (exists(select 1 from public.admin_users where user_id=(select auth.uid())))
+  with check (exists(select 1 from public.admin_users where user_id=(select auth.uid())));
+
 -- Archive rows intentionally stay NULL: neither venue nor surname proves a participant’s origin.
 create or replace function public.result_key(text) returns text
 language sql immutable set search_path = '' as $$
@@ -14,19 +32,40 @@ language sql immutable set search_path = '' as $$
 $$;
 create or replace function public.result_city_key(text) returns text
 language sql immutable set search_path = '' as $$
-  select regexp_replace(public.result_key($1), '^г[.] *', '')
+  select regexp_replace(public.result_key($1), '^(г[.] *|г +|город +)', '')
 $$;
 
 create or replace function public.check_result_scope() returns trigger
 language plpgsql set search_path = '' as $$
 begin
+  if new.event_id is not null then
+    -- Serialise concurrent classification of protocols linked to the same calendar event.
+    perform 1 from public.competition_events where id=new.event_id for update;
+    if exists (select 1 from public.competition_results r where r.event_id=new.event_id
+      and r.id is distinct from new.id and r.result_scope is not null and r.result_scope is distinct from new.result_scope) then
+      raise exception 'У протоколов одного события должен быть один тип соревнования' using errcode='23514';
+    end if;
+  end if;
   if new.result_scope is null and (tg_op='INSERT' or old.result_scope is not null) then
     raise exception 'Укажите организатора соревнований' using errcode='23514';
+  end if;
+  if tg_op='UPDATE' and new.result_scope is null and (
+    (new.published and not old.published) or
+    (coalesce(btrim(new.result_text),'')<>'' and new.result_text is distinct from old.result_text) or
+    (coalesce(btrim(new.other_participants),'')<>'' and new.other_participants is distinct from old.other_participants)
+  ) then
+    raise exception 'Укажите тип соревнования до публикации или добавления текста в архивный протокол' using errcode='23514';
   end if;
   if new.result_scope = 'away' and (btrim(coalesce(new.result_text,'')) <> '' or
                                     btrim(coalesce(new.other_participants,'')) <> '') then
     raise exception 'На выезде используйте структурированные строки с городом вместо свободного текста'
       using errcode='23514';
+  end if;
+  if tg_op='UPDATE' and old.result_scope is null and
+     (coalesce(btrim(old.result_text),'')<>'' or coalesce(btrim(old.other_participants),'')<>'') and
+     (old.result_text is distinct from new.result_text or old.other_participants is distinct from new.other_participants) then
+    insert into public.competition_result_text_history(competition_result_id,result_text,other_participants)
+      values(old.id,old.result_text,old.other_participants);
   end if;
   return new;
 end;
@@ -35,12 +74,32 @@ drop trigger if exists require_result_scope on public.competition_results;
 create trigger require_result_scope before insert or update on public.competition_results
   for each row execute function public.check_result_scope();
 
+-- One event can have several protocols (personal/team or different categories).
+-- Classify unclassified siblings in the same transaction. Their own text checks still apply.
+create or replace function public.classify_event_protocols() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  update public.competition_results set result_scope=new.result_scope
+    where event_id=new.event_id and id<>new.id and result_scope is null;
+  return null;
+end;
+$$;
+drop trigger if exists classify_event_protocols on public.competition_results;
+create trigger classify_event_protocols after insert or update of event_id, result_scope on public.competition_results
+  for each row when (new.event_id is not null and new.result_scope is not null and pg_trigger_depth()=0)
+  execute function public.classify_event_protocols();
+
 create or replace function public.check_result_city() returns trigger
 language plpgsql set search_path = '' as $$
 begin
   new.participant_city := nullif(btrim(new.participant_city), '');
   if new.participant_city is null and (tg_op = 'INSERT' or old.participant_city is not null) then
     raise exception 'Укажите город спортсмена или команды' using errcode='23514';
+  end if;
+  if (tg_op='INSERT' or new.participant_name is distinct from old.participant_name
+      or new.participant_city is distinct from old.participant_city or new.team_members is distinct from old.team_members)
+    and exists (select 1 from public.competition_results r where r.id=new.competition_result_id and r.result_scope is null) then
+    raise exception 'Укажите тип соревнования до изменения участников архивного протокола' using errcode='23514';
   end if;
   return new;
 end;

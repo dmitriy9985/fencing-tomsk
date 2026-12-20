@@ -31,7 +31,11 @@ test("Архив остаётся на месте, выездной проток
     insert into public.competition_events(id,title,start_date,published) values (101,'Событие','2026-10-01',true);
     insert into public.competition_results(id,competition_date,title,published) values (101,'2026-10-01','Прежний результат',true);
     insert into public.competition_result_entries(id,competition_result_id,place,participant_name) values (101,101,1,'Прежний участник');
+    update public.competition_results set result_text='Исходная сводка' where id=101;
     select setval('public.competition_result_entries_id_seq',101);
+    insert into public.competition_results(id,competition_date,title,published,event_id) values
+      (102,'2026-10-01','Архивная категория',true,101);
+    insert into public.competition_result_entries(competition_result_id,place,participant_name) values (102,7,'Архив без города');
   `);
   const snapshot = () => db.query(`
     select (select jsonb_agg(to_jsonb(r) order by id) from competition_results r) as results,
@@ -73,11 +77,24 @@ test("Архив остаётся на месте, выездной проток
   await invalid(()=>save({...parent,other_participants:"Неклассифицированный список"},[]),"23514");
   await invalid(()=>save(parent,[entry(1,"Томск"),entry(2," ")]),"23514");
   await invalid(()=>save(parent,[entry(1,"Томск"),{...entry(1,"г.Томск"),place:11}]),"23505");
+  const legacyStamp=await db.query("select updated_at::text from competition_results where id=101").then(r=>r.rows[0].updated_at);
+  await invalid(()=>save({...parent,result_scope:null},[entry(1,"Томск")],101,legacyStamp),"23514");
+  await invalid(()=>save({...parent,result_scope:null,result_text:"Новое описание"},[],101,legacyStamp),"23514");
   const stamp=await db.query("select updated_at::text from competition_results where id=$1",[id]).then(r=>r.rows[0].updated_at);
   await invalid(()=>save(parent,[{...entry(1,"Томск"),place:9}],id,stamp),"23505");
   await invalid(()=>save({...parent,result_scope:null},[],id,stamp),"23514");
   await invalid(()=>save(parent,Array(1001).fill(entry(1,"Томск"))),"22023");
   await assert.rejects(as("authenticated",other,()=>save(parent,[])),{code:"42501"});
+  const classified=await editor(()=>save({...parent,event_id:101},[entry(1,"Томск")]));
+  assert.deepEqual(await list(102),[]); // old city is unknown, not deleted
+  assert.deepEqual(await list(102,"authenticated",admin),[7]);
+  assert.equal((await db.query("select result_scope from competition_results where id=102")).rows[0].result_scope,"away");
+  await assert.rejects(editor(()=>save({...parent,event_id:101,result_scope:"ffto"},[])),{code:"23514"});
+  assert.deepEqual(await list(classified),[3]);
+  await editor(()=>save(parent,[],101,legacyStamp));
+  assert.equal((await editor(()=>db.query("select result_text from competition_result_text_history where competition_result_id=101"))).rows[0].result_text,"Исходная сводка");
+  assert.equal((await as("authenticated",other,()=>db.query("select * from competition_result_text_history"))).rows.length,0);
+  await assert.rejects(as("anon",null,()=>db.query("select * from competition_result_text_history")),{code:"42501"});
   const hidden=await editor(()=>save({...parent,published:false},[entry(1,"Томск")]));
   assert.deepEqual(await list(hidden),[]);
 });

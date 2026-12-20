@@ -543,7 +543,6 @@
     }
 
     newsPhotosReady = true;
-    setCoverFit(null);
     blockEditor?.set(editingItem.content_blocks, elements.content.value, newsBlockSchema);
     elements.additionalImages.disabled = false;
     additionalPhotos = (Array.isArray(data) ? data : []).map((photo) => ({

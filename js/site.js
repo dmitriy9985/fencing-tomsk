@@ -60,7 +60,7 @@
   });
 
   window.addEventListener("resize", () => {
-    if (window.innerWidth > 920 && navigation.classList.contains("open")) {
+    if (getComputedStyle(menuButton).display === "none" && navigation.classList.contains("open")) {
       closeMenu();
     }
   });

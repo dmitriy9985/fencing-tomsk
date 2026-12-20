@@ -54,10 +54,11 @@
   <link rel="apple-touch-icon" href="/images/logo/ffto-apple-touch-icon.png?v=3cd7a2013566">
   <link rel="stylesheet" href="/styles.css?v=editor-format">
   <link rel="stylesheet" href="/js/news-cover.css?v=2">
-  <script defer src="/js/editor-markdown.js"></script><script defer src="/js/site.js"></script><script defer src="/js/publication-routes.js"></script>
+  <script defer src="/js/editor-markdown.js"></script><script defer src="/js/site.js?v=ux-p1p2"></script><script defer src="/js/publication-routes.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4"></script>
   <script defer src="/js/supabase-config.js"></script>
   <script defer src="/js/cover-position.js?v=news-fit-1"></script><script defer src="/js/site-content.js?v=news-fit-1"></script>
+  <link rel="stylesheet" href="/js/ux-navigation.css?v=1">
 </head>
 <body data-page="home">
   <a class="skip-link" href="#main-content">Перейти к содержанию</a>
@@ -66,14 +67,14 @@
       <a class="brand" href="/" aria-label="На главную"><img src="/images/logo/ffto-emblem-tgpu-144.webp?v=3cd7a2013566" width="144" height="144" alt=""><span><b>Фехтование в Томске</b><small>Федерация фехтования Томской области</small></span></a>
       <button class="mobile-menu" id="mobile-menu" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Открыть меню"><span></span><span></span><span></span></button>
       <nav class="desktop-nav site-nav" id="site-nav" aria-label="Основная навигация">
-        <a href="/" data-nav="home">Главная</a><a href="/news/" data-nav="news">Новости</a><a href="/training/" data-nav="training">Тренировки</a><a href="/calendar/" data-nav="calendar">Календарь</a><a href="/results/" data-nav="results">Результаты</a>
-        <details class="nav-more"><summary>Ещё</summary><div class="nav-more-links"><a href="/coaches/" data-nav="coaches">Тренеры</a><a href="/organizations/" data-nav="organizations">Организации</a><a href="/equipment/" data-nav="equipment">Экипировка</a><a href="/gallery/" data-nav="gallery">Галерея</a><a href="/contacts/" data-nav="contacts">Контакты</a><a href="/support/" data-nav="support">Поддержать федерацию</a></div></details>
+        <a href="/" data-nav="home">Главная</a><a href="/news/" data-nav="news">Новости</a><a href="/training/" data-nav="training">Расписание занятий</a><a href="/calendar/" data-nav="calendar">Календарь турниров</a><a href="/results/" data-nav="results">Результаты</a>
+        <details class="nav-more"><summary>Другие разделы</summary><div class="nav-more-links"><a href="/coaches/" data-nav="coaches">Тренеры</a><a href="/organizations/" data-nav="organizations">Где заниматься</a><a href="/equipment/" data-nav="equipment">Экипировка</a><a href="/gallery/" data-nav="gallery">Галерея</a><a href="/contacts/" data-nav="contacts">Контакты</a><a href="/support/" data-nav="support">Поддержать федерацию</a></div></details>
         <a href="/start/" data-nav="start" class="button button-red nav-start">Начать заниматься</a>
       </nav>
     </div>
   </header>
 
-  <main id="main-content">
+  <main id="main-content" tabindex="-1">
     <section class="home-hero">
       <div class="hero-copy wrap">
         <div class="hero-text">
@@ -81,11 +82,11 @@
           <h1><span id="hero-title-primary">Фехтование</span><span id="hero-title-secondary">в Томске</span></h1>
           <p class="hero-lead" id="hero-subtitle">Новости, календарь соревнований, результаты, тренеры и развитие фехтования в Томской области.</p>
           <div class="hero-actions">
-            <a class="button button-red hero-schedule" href="/training/">
-              <span>Расписание тренировок<small>«Акватика», Ленина, 207</small></span>
+            <a class="button button-red hero-start" href="/start/">Начать заниматься</a>
+            <a class="button button-ghost hero-schedule" href="/training/">
+              <span>Расписание занятий<small>«Акватика», Ленина, 207</small></span>
               <img src="/images/icons/arrow-right.svg" alt="">
             </a>
-            <a class="button button-ghost" href="/start/">Начать заниматься</a>
           </div>
         </div>
         <figure class="hero-photo"><img id="hero-image" src="/images/awards/shutova2026/shutova2026.webp" srcset="/images/awards/shutova2026/shutova2026-640.webp 640w, /images/awards/shutova2026/shutova2026-960.webp 960w, /images/awards/shutova2026/shutova2026.webp 1280w" sizes="(max-width: 600px) calc(100vw - 26px), (max-width: 920px) calc(100vw - 32px), (max-width: 1100px) calc(52.5vw - 43px), (max-width: 1268px) 48vw, 610px" width="1280" height="1707" fetchpriority="high" alt="Томские фехтовальщики на турнире"><figcaption class="photo-caption"><span>Томская область</span><strong>Фехтование в Томской области</strong></figcaption></figure>
@@ -95,7 +96,7 @@
 
     <nav class="quick-nav wrap" aria-label="Основные разделы">
       <a href="/news/"><img class="quick-icon" src="/images/icons/news.svg" alt=""><span><b>Новости</b><small>События федерации</small></span><img class="quick-arrow" src="/images/icons/arrow-right.svg" alt=""></a>
-      <a href="/calendar/"><img class="quick-icon" src="/images/icons/calendar.svg" alt=""><span><b>Календарь</b><small>Ближайшие соревнования</small></span><img class="quick-arrow" src="/images/icons/arrow-right.svg" alt=""></a>
+      <a href="/calendar/"><img class="quick-icon" src="/images/icons/calendar.svg" alt=""><span><b>Календарь турниров</b><small>Ближайшие соревнования</small></span><img class="quick-arrow" src="/images/icons/arrow-right.svg" alt=""></a>
       <a href="/results/"><img class="quick-icon" src="/images/icons/medal.svg" alt=""><span><b>Результаты</b><small>Выступления спортсменов</small></span><img class="quick-arrow" src="/images/icons/arrow-right.svg" alt=""></a>
     </nav>
 
@@ -143,7 +144,7 @@
   </main>
 
   <footer class="site-footer">
-    <div class="wrap footer-main"><div class="footer-brand"><img src="/images/logo/ffto-emblem-tgpu-144.webp?v=3cd7a2013566" width="144" height="144" alt=""><div><b>Федерация фехтования<br>Томской области</b><p>Официальный информационный ресурс региональной спортивной общественной организации.</p></div></div><div><h3>Разделы</h3><div class="footer-links"><a href="/news/">Новости</a><a href="/calendar/">Календарь</a><a href="/results/">Результаты</a><a href="/coaches/">Тренеры</a><a href="/organizations/">Организации</a><a href="/gallery/">Галерея</a><a href="/support/">Поддержать федерацию</a></div></div><div><h3>Контакты</h3><div class="footer-contacts"><a class="footer-contact-item" href="tel:+79833410327"><img src="/images/icons/phone.svg" alt="" aria-hidden="true"><span>8 (983) 341-03-27</span></a><a class="footer-contact-item" href="mailto:fencingtomsk@mail.ru"><img src="/images/icons/mail.svg" alt="" aria-hidden="true"><span>fencingtomsk@mail.ru</span></a><span class="footer-contact-item"><img src="/images/icons/location.svg" alt="" aria-hidden="true"><span>Томск, пр. Ленина, 207</span></span></div></div></div>
+    <div class="wrap footer-main"><div class="footer-brand"><img src="/images/logo/ffto-emblem-tgpu-144.webp?v=3cd7a2013566" width="144" height="144" alt=""><div><b>Федерация фехтования<br>Томской области</b><p>Официальный информационный ресурс региональной спортивной общественной организации.</p></div></div><div><h3>Разделы</h3><div class="footer-links"><a href="/news/">Новости</a><a href="/calendar/">Календарь турниров</a><a href="/results/">Результаты</a><a href="/coaches/">Тренеры</a><a href="/organizations/">Где заниматься</a><a href="/gallery/">Галерея</a><a href="/support/">Поддержать федерацию</a></div></div><div><h3>Контакты</h3><div class="footer-contacts"><a class="footer-contact-item" href="tel:+79833410327"><img src="/images/icons/phone.svg" alt="" aria-hidden="true"><span>8 (983) 341-03-27</span></a><a class="footer-contact-item" href="mailto:fencingtomsk@mail.ru"><img src="/images/icons/mail.svg" alt="" aria-hidden="true"><span>fencingtomsk@mail.ru</span></a><span class="footer-contact-item"><img src="/images/icons/location.svg" alt="" aria-hidden="true"><span>Томск, пр. Ленина, 207</span></span></div></div></div>
     <div class="wrap footer-bottom"><span>© 2026 Федерация фехтования Томской области</span><span>Официальный сайт</span><a class="footer-privacy" href="/privacy/">Конфиденциальность</a></div>
   </footer>
 </body>

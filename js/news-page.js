@@ -184,12 +184,13 @@
       return;
     }
 
-    const newsResult = await window.FFTOCover.read(fields => client
-      .from("news")
-      .select(fields)
-      .eq("published", true)
-      .eq("id", rawId)
-      .maybeSingle(), "id,title,date,date_label,summary,content,image_url,created_at");
+    const query = fields => client.from("news").select(fields).eq("published", true).eq("id", rawId).maybeSingle();
+    const baseFields = "id,title,date,date_label,summary,content,image_url,created_at";
+    let newsResult = await window.FFTOCover.read(query, baseFields + ",content_blocks");
+    const error = newsResult.error;
+    if (["42703", "PGRST204"].includes(error?.code) && /\bcontent_blocks\b/.test(error.message || "")) {
+      newsResult = await window.FFTOCover.read(query, baseFields);
+    }
 
     if (newsResult.error) {
       throw newsResult.error;
@@ -357,10 +358,14 @@
 
     const content = document.createElement("div");
     content.className = "news-detail-content";
-    content.innerHTML = window.FFTOMarkdown.render(item.content || item.summary) || "<p>Полный текст новости пока не добавлен.</p>";
+    const blocks = window.FFTONewsBlocks;
+    const structured = blocks?.validate(item.content_blocks).ok;
+    content.innerHTML = (structured && blocks.render(item.content_blocks, photos, {
+      storageOrigin: config.url, title: item.title
+    })) || window.FFTOMarkdown.render(item.content || item.summary) || "<p>Полный текст новости пока не добавлен.</p>";
 
     article.append(back, header, cover, content);
-    if (photos.length > 0) {
+    if (!structured && photos.length > 0) {
       article.append(createAdditionalGallery(item, photos));
     }
 

@@ -8,14 +8,15 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://niyxpscxjqundylwzycv.supabase.co wss://niyxpscxjqundylwzycv.supabase.co; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>Управление сайтом — Федерация фехтования Томской области</title>
   <link rel="icon" type="image/png" sizes="16x16" href="../images/logo/logoffto-16.png"><link rel="icon" type="image/png" sizes="32x32" href="../images/logo/logoffto.png?v=3.1">
-  <link rel="stylesheet" href="admin.css?v=results-import-1">
+  <link rel="stylesheet" href="admin.css?v=news-blocks-1">
+  <link rel="stylesheet" href="../js/news-blocks.css?v=1">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js" integrity="sha384-sLWJsCmP+Z4Qn+HgF7Hi64Djta4fZMu0fcgi3uUL3GFV/ubx2G86LPOuMf7+ZIyX" crossorigin="anonymous"></script>
   <script defer src="../js/supabase-config.js"></script>
   <link rel="stylesheet" href="../training/training.css">
   <script defer src="shared.js"></script>
   <script defer src="../js/editor-markdown.js"></script>
   <script defer src="../js/competition-schedule.js"></script>
-  <script defer src="text-format.js"></script>
+  <script defer src="text-format.js?v=news-blocks-1"></script>
   <script defer src="../js/competition-partners.js"></script>
   <script defer src="partners.js"></script>
   <script defer src="../js/cover-position.js?v=1"></script><script defer src="cover-crop.js?v=1"></script>
@@ -26,7 +27,8 @@
   <script defer src="../js/results-import.js?v=regions-1"></script><script defer src="results-batch.js"></script><script defer src="results.js?v=regions-1"></script>
   <script defer src="gallery.js?v=cover-position"></script>
   <script defer src="home.js"></script>
-  <script defer src="admin.js?v=competition-partners"></script>
+  <script defer src="../js/news-blocks.js?v=1"></script><script defer src="news-block-editor.js?v=1"></script>
+  <script defer src="admin.js?v=news-blocks-1"></script>
 </head>
 <body>
   <header class="admin-header">
@@ -119,10 +121,29 @@
                     <textarea id="news-summary" data-text-format="Краткое описание" maxlength="700" rows="4" required></textarea>
                     <small>Показывается в карточке новости на основном сайте.</small>
                   </label>
-                  <label>
-                    Полный текст
-                    <textarea id="news-content" data-text-format="Полный текст" maxlength="20000" rows="8" required></textarea>
-                  </label>
+                  <section id="news-block-editor" aria-label="Конструктор новости" hidden>
+                    <label class="checkbox-label">
+                      <input type="checkbox" id="news-block-mode" aria-controls="news-block-fields">
+                      <span><b>Составить новость из блоков</b><small>Расставьте текст, фотографии и таблицы в нужном порядке. Переключатель можно выключить, чтобы вернуться к обычному тексту.</small></span>
+                    </label>
+                    <div id="news-block-fields" hidden>
+                      <p id="news-block-unavailable" class="additional-photo-state additional-photo-state-error" hidden>Этот формат блоков не поддерживается редактором.</p>
+                      <ol id="news-block-list" aria-label="Блоки новости"></ol>
+                      <p id="news-block-empty" class="additional-photo-state">Добавьте первый блок.</p>
+                      <div id="news-block-actions" class="news-block-actions" role="group" aria-label="Добавить блок">
+                        <button class="button button-secondary button-small" type="button" data-add-block="text">+ Текст</button>
+                        <button class="button button-secondary button-small" type="button" data-add-block="photos">+ Фото</button>
+                        <button class="button button-secondary button-small" type="button" data-add-block="table">+ Таблица</button>
+                      </div>
+                      <p id="news-block-status" class="news-block-status" role="status"></p>
+                    </div>
+                  </section>
+                  <div id="news-legacy-content">
+                    <label>
+                      Полный текст
+                      <textarea id="news-content" data-text-format="Полный текст" maxlength="20000" rows="8" required></textarea>
+                    </label>
+                  </div>
                   <p class="form-section-title">Главное фото</p>
                   <label>
                     Обложка новости
@@ -137,7 +158,7 @@
                     <label>По вертикали<input type="range" min="0" max="100" step="1"></label>
                     <button class="button button-secondary button-small" type="button">Сбросить положение</button>
                   </fieldset>
-                  <div class="additional-photos-field">
+                  <div class="additional-photos-field" id="news-photo-manager">
                     <p class="form-section-title">Дополнительные фотографии</p>
                     <label>
                       Добавить фотографии

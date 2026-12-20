@@ -1431,3 +1431,104 @@ input[type="file"] {
 .results-import input { max-width: 100%; }
 .results-editor-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-block: .6rem; }
 .results-editor-nav[hidden], .results-import [hidden] { display: none; }
+
+/* Structured news editor; scoped so calendar, gallery and results stay unchanged. */
+@media (max-width: 860px) {
+  /* Wide table columns must not become the minimum width of the whole editor. */
+  #editor-panel .editor-layout,
+  #news-form,
+  #news-block-editor,
+  #news-block-fields,
+  #news-block-list,
+  #news-block-editor .news-block-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #editor-panel .editor-layout > * {
+    min-width: 0;
+  }
+}
+#news-block-editor,
+#news-legacy-content,
+#news-block-fields {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+#news-block-list {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#news-block-editor .news-block-card {
+  display: grid;
+  min-width: 0;
+  gap: 9px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+#news-block-editor .news-block-heading,
+#news-block-editor .news-block-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+#news-block-editor .news-block-heading b {
+  margin-right: auto;
+}
+#news-block-editor .news-block-actions .button {
+  min-height: 36px;
+}
+#news-block-editor .news-block-photo-picker {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+#news-block-editor .news-block-photo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+#news-block-editor .news-block-photo input {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--blue);
+}
+#news-block-editor .news-block-photo img {
+  width: 42px;
+  height: 32px;
+  object-fit: cover;
+  flex: 0 0 auto;
+}
+#news-block-editor .news-block-table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+  min-width: 0;
+}
+#news-block-editor .news-block-table-grid {
+  min-width: 100%;
+  border-spacing: 5px;
+}
+#news-block-editor .news-block-table-grid input {
+  min-width: 108px;
+  width: 100%;
+}
+#news-block-editor .news-block-table-grid th {
+  text-align: left;
+}
+#news-block-editor .news-block-table-grid th[scope="row"] {
+  white-space: nowrap;
+}
+#news-block-editor .news-block-status {
+  min-height: 1em;
+  margin: 0;
+  font-size: .85rem;
+}

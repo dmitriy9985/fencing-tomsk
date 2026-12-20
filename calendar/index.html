@@ -5,7 +5,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Календарь соревнований Федерации фехтования Томской области."><meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://*.supabase.co; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>Календарь · Федерация фехтования Томской области</title><link rel="icon" type="image/png" sizes="16x16" href="/images/logo/logoffto-16.png"><link rel="icon" type="image/png" sizes="32x32" href="/images/logo/logoffto.png?v=3.1"><link rel="stylesheet" href="/styles.css?v=competition-partners">
-  <script defer src="/js/editor-markdown.js"></script><script defer src="/js/competition-schedule.js"></script><script defer src="/js/competition-partners.js"></script><script defer src="/js/site.js"></script><script defer src="/js/publication-routes.js"></script><script defer src="/js/supabase-config.js"></script><script defer src="/js/site-content.js?v=competition-partners"></script>
+  <script defer src="/js/editor-markdown.js"></script><script defer src="/js/competition-schedule.js"></script><script defer src="/js/competition-partners.js"></script><script defer src="/js/site.js"></script><script defer src="/js/publication-routes.js"></script><script defer src="/js/supabase-config.js"></script><script defer src="/js/sports-season.js"></script><script defer src="/js/site-content.js?v=sports-seasons"></script>
 </head>
 <body data-page="calendar">
   <a class="skip-link" href="#main-content">Перейти к содержанию</a>
@@ -16,7 +16,15 @@
       </nav></div></header>
   <main id="main-content">
     <section class="page-hero"><div class="wrap page-hero-inner"><div><p class="kicker kicker-light">Соревнования</p><h1>Календарь</h1><p>Опубликованные турниры и соревнования с участием спортсменов Томской области.</p></div><img class="page-hero-icon" src="/images/icons/calendar.svg" alt=""></div></section>
-    <section class="section calendar-section page-section"><div class="wrap"><div class="section-heading"><div><h2>Ближайшие соревнования</h2></div><p class="section-note">События расположены по дате проведения</p></div><div class="event-list" id="calendar-list" aria-live="polite"><p class="empty-state"><noscript><span>Для просмотра соревнований включите JavaScript.</span></noscript><span class="calendar-loading">Загружаем календарь…</span></p></div><details id="calendar-past" hidden><summary>Прошедшие соревнования</summary><div class="event-list"></div></details></div></section>
+    <section class="section calendar-section page-section"><div class="wrap">
+      <div class="results-filters" id="calendar-filters" hidden><label class="results-search">Спортивный сезон
+        <select id="calendar-season" aria-controls="calendar-list calendar-past calendar-undated"></select>
+      </label></div>
+      <div class="section-heading"><div><h2>Ближайшие соревнования</h2></div><p class="section-note">Предстоящие и проходящие турниры по дате проведения</p></div>
+      <div class="event-list" id="calendar-list" aria-live="polite"><p class="empty-state"><noscript><span>Для просмотра соревнований включите JavaScript.</span></noscript><span class="calendar-loading">Загружаем календарь…</span></p></div>
+      <details id="calendar-past" hidden><summary>Прошедшие соревнования</summary><div class="event-list"></div></details>
+      <section id="calendar-undated" hidden><h2>Сроки уточняются</h2><div class="event-list"></div></section>
+    </div></section>
     <dialog id="calendar-dialog" aria-label="Карточка соревнования">
       <div class="calendar-dialog-panel">
         <div class="calendar-dialog-actions">

@@ -252,15 +252,32 @@
       published: "eq.true",
       order: "sort_date.asc,created_at.desc"
     });
-    const response = await fetch(endpoint, { headers: { apikey: config.anonKey } });
-    if (!response.ok) {
-      throw new Error(`Календарь: HTTP ${response.status}`);
+    const select = document.getElementById("calendar-season");
+    const headers = { apikey: config.anonKey };
+    async function readPage() {
+      const response = await fetch(endpoint, { headers });
+      if (!response.ok) throw new Error(`Календарь: HTTP ${response.status}`);
+      const rows = await response.json();
+      if (!Array.isArray(rows)) throw new Error("Получен некорректный ответ для календаря.");
+      return rows;
     }
-    const events = await response.json();
-    if (!Array.isArray(events)) {
-      throw new Error("Получен некорректный ответ для календаря.");
+    if (select) {
+      // Read the archive in deterministic pages, not only PostgREST's first 1000 rows.
+      const events = [];
+      const pageSize = 250;
+      endpoint.searchParams.set("limit", String(pageSize));
+      endpoint.searchParams.set("order", "sort_date.asc,created_at.desc,id.asc");
+      let page;
+      do {
+        endpoint.searchParams.set("offset", String(events.length));
+        page = await readPage();
+        events.push(...page);
+      } while (page.length === pageSize);
+      setupCalendarSeasons(select, events.filter(item => item.published === true));
+      return;
     }
-
+    // The compact home preview has no season filter.
+    const events = await readPage();
     function isUpcoming(item) {
       if (item.published !== true) return false;
       return item.date_precision === "month"
@@ -268,15 +285,47 @@
         : (item.end_date || item.start_date) >= today;
     }
     const upcoming = events.filter(isUpcoming);
-    const past = document.getElementById("calendar-past");
-    if (past) {
-      const finished = events.filter(item => item.published && !isUpcoming(item)).reverse();
-      if (finished.length) {
-        renderEvents(past.querySelector(".event-list"), finished);
-        past.hidden = false;
-      }
-    }
     renderEvents(calendar, limit ? upcoming.slice(0, limit) : upcoming, "Ближайших соревнований пока нет.");
+  }
+
+  function setupCalendarSeasons(select, events) {
+    const seasons = window.FFTOSportsSeason;
+    const past = document.getElementById("calendar-past");
+    const undated = document.getElementById("calendar-undated");
+    const rows = events.map(item => ({ item, season: seasons.forEvent(item), bounds: seasons.bounds(item) }));
+    const current = seasons.current();
+    const available = rows.map(row => row.season);
+    available.push(current);
+    let rendered;
+    function sync() {
+      const requested = seasons.toSelection(location.search, current);
+      if (requested === rendered) return;
+      const selection = seasons.options(select, available, requested);
+      const groups = {past: [], upcoming: [], unknown: []};
+      const today = seasons.today();
+      for (const {item, season, bounds} of rows) {
+        if (!seasons.matches(selection, season, bounds)) continue;
+        const status = seasons.eventStatus(item, today);
+        groups[status === "current" ? "upcoming" : status].push(item);
+      }
+      renderEvents(calendar, groups.upcoming, "Ближайших соревнований в выбранном периоде нет.");
+      past.hidden = groups.past.length === 0;
+      past.open = !groups.upcoming.length && !past.hidden;
+      past.querySelector("summary").textContent = "Прошедшие соревнования: " + groups.past.length;
+      past.querySelector(".event-list").replaceChildren(...groups.past.reverse().map(createEvent));
+      undated.hidden = !groups.unknown.length;
+      undated.querySelector(".event-list").replaceChildren(...groups.unknown.map(createEvent));
+      rendered = requested;
+    }
+    sync();
+    document.getElementById("calendar-filters").hidden = false;
+    select.addEventListener("change", () => {
+      const url = new URL(location.href);
+      url.search = seasons.updatedSearch(location.search, select.value);
+      history.pushState(history.state, "", url);
+      sync();
+    });
+    window.addEventListener("popstate", sync);
   }
 
   function cardMessage(target, message) {

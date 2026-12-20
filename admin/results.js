@@ -23,6 +23,7 @@
 
   let items = [];
   let calendarEvents = [];
+  let eventById = new Map();
   let newsItems = [];
   let formEntries = [];
   let removedEntryIds = new Set();
@@ -31,6 +32,9 @@
   let loaded = false;
   let working = false;
 
+  const sports = window.FFTOSportsSeason;
+  const season = document.getElementById("results-season");
+  const seasonPreview = document.getElementById("results-preview-season");
   const scope = document.getElementById("results-scope");
   const entryNav = document.getElementById("results-entry-nav");
   const entrySearch = document.getElementById("results-entry-search");
@@ -59,6 +63,7 @@
     elements.form.addEventListener("submit", saveItem);
     elements.refresh.addEventListener("click", loadAll);
     elements.sort.addEventListener("change", renderList);
+    season.addEventListener("change", renderList);
     elements.form.addEventListener("input", handleFormInput);
     elements.form.addEventListener("change", handleFormInput);
   }
@@ -85,7 +90,7 @@
           )
         `).order("competition_date", { ascending: false }).order("created_at", { ascending: false }),
         client.from("competition_events")
-          .select("id,title,start_date,date_precision,date_month,date_year,sort_date,location,published")
+          .select("id,title,start_date,end_date,date_precision,date_month,date_year,sort_date,location,published")
           .order("sort_date", { ascending: false }),
         client.from("news").select("id,title,date,published").order("date", { ascending: false }).order("created_at", { ascending: false })
       ]);
@@ -94,6 +99,8 @@
       if (newsResponse.error) throw newsResponse.error;
       items = (Array.isArray(resultsResponse.data) ? resultsResponse.data : []).map(normalizeItem);
       calendarEvents = Array.isArray(eventsResponse.data) ? eventsResponse.data : [];
+      eventById = new Map(calendarEvents.map(item => [String(item.id), item]));
+      sports.options(season, items.map(item => sports.forResult(withEvent(item))), season.value || sports.current());
       newsItems = Array.isArray(newsResponse.data) ? newsResponse.data : [];
       populateReferenceOptions();
       loaded = true;
@@ -146,7 +153,14 @@
       return;
     }
     const direction = elements.sort.value === "asc" ? 1 : -1;
-    const sorted = [...items].sort((left, right) => String(left.competition_date || "").localeCompare(String(right.competition_date || "")) * direction);
+    const sorted = items.filter(item => {
+      const joined = withEvent(item);
+      return sports.matches(season.value, sports.forResult(joined), sports.boundsForResult(joined), item.competition_date);
+    }).sort((left, right) => String(left.competition_date || "").localeCompare(String(right.competition_date || "")) * direction);
+    if (!sorted.length) {
+      elements.list.replaceChildren(api.createStateBlock("За выбранный сезон результатов нет."));
+      return;
+    }
     const fragment = document.createDocumentFragment();
     sorted.forEach((item) => fragment.append(createRow(item)));
     elements.list.replaceChildren(fragment);
@@ -165,6 +179,7 @@
     const meta = api.createElement("div", { className: "record-status-line" });
     meta.append(api.createElement("span", { className: "tag", text:
       item.result_scope === "away" ? "Выездное · только Томск" : item.result_scope === "ffto" ? "ФФТО · все города" : "Архив" }));
+    meta.append(api.createElement("span", { className: "tag", text: seasonText(sports.forResult(withEvent(item))) }));
     if (item.category) meta.append(api.createElement("span", { className: "tag", text: item.category }));
     if (item.protocol_url) meta.append(api.createElement("span", { className: "tag", text: "Есть протокол" }));
     meta.append(createStatus(item.published));
@@ -397,7 +412,13 @@
     }
   }
 
+  function withEvent(item) { return { ...item, event: eventById.get(String(item.event_id)) }; }
+  function seasonText(value) { return value ? "Сезон " + value : "Сезон уточняется"; }
+
   function updatePreview() {
+    seasonPreview.textContent = seasonText(sports.forResult(withEvent({
+      event_id: elements.event.value, competition_date: elements.date.value
+    })));
     elements.previewDate.textContent = elements.dateLabel.value.trim() || (elements.date.value ? api.formatDate(elements.date.value) : "Дата соревнования");
     elements.previewTitle.textContent = elements.title.value.trim() || "Название соревнования";
     elements.previewText.textContent = formEntries.length > 0
@@ -547,7 +568,8 @@
   function numberValue(value) { const parsed = Number(value); return Number.isFinite(parsed) ? parsed : 0; }
   function optionalNumber(value) { return value ? Number(value) : null; }
   function reset() {
-    items = []; calendarEvents = []; newsItems = []; loaded = false; working = false;
+    items = []; calendarEvents = []; eventById.clear(); newsItems = []; loaded = false; working = false;
+    season.value = "";
     discardChanges();
     elements.list.replaceChildren();
   }

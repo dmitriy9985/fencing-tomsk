@@ -4,7 +4,9 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const path = require("node:path");
 
-const scope = { window: {} };
+const scope = { window: {}, URLSearchParams };
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../js/sports-season.js"), "utf8"), scope);
+scope.window.FFTOSportsSeason = scope.FFTOSportsSeason;
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../admin/calendar-filter.js"), "utf8"), scope);
 const { today, select } = scope.window.CalendarFilter;
 

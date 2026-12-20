@@ -7,6 +7,7 @@ import { competitionLinks, groupRelatedResults, newsCompetitionLinks } from "../
 import { build as calendarFile, googleCalendarUrl } from "../js/event-calendar.mjs";
 
 import markdown from "../js/editor-markdown.js";
+import newsBlocks from "../js/news-blocks.js";
 import competitionSchedule from "../js/competition-schedule.js";
 import competitionPartners from "../js/competition-partners.js";
 
@@ -20,7 +21,7 @@ const sourceFolders = new Set(["admin", "images", "js"]);
 // Resources outside the public asset directories are reviewed individually.
 const requiredAssets = new Set(["support/payment-qr.png", "training/training.css", "admin/results-import-template.csv"]);
 const rootFiles = new Set(["CNAME", "styles.css", "robots.txt", "sitemap.xml", "index.html"]);
-const newsFields = "id,published,title,date,date_label,summary,content,image_url,cover_position,photos:news_photos(id,image_url,caption,alt_text,sort_order)";
+const newsFields = "id,published,title,date,date_label,summary,content,image_url,cover_position,content_blocks,photos:news_photos(id,image_url,image_path,caption,alt_text,sort_order)";
 const eventFields = "id,published,title,start_date,end_date,date_precision,date_month,date_year,location,category_label,description,start_time,meeting_time,time_zone,organizer_contact,regulation_url,document_title,document_url,participant_groups,weapon_label,schedule,updated_at,results:competition_results(id,news_id,published,competition_date)" + competitionPartners.relation;
 const escaped = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => escaped[char]);
@@ -131,11 +132,15 @@ function newsContent(item, sourceFiles, links = []) {
     .map(photo => ({ ...photo, url: publicImage(photo.image_url, sourceFiles) })).filter(({ url }) => url);
   const cover = publicImage(item.image_url, sourceFiles);
   const time = item.date_label || formattedDate(item.date);
-  const gallery = photos.length ? `<section class="news-detail-gallery"><h2>Фотографии</h2><div class="news-detail-photo-grid photo-count-${Math.min(photos.length, 10)}">${photos.map(photo =>
+  const structured = newsBlocks.validate(item.content_blocks).ok;
+  const gallery = !structured && photos.length ? `<section class="news-detail-gallery"><h2>Фотографии</h2><div class="news-detail-photo-grid photo-count-${Math.min(photos.length, 10)}">${photos.map(photo =>
     `<figure class="news-detail-photo"><a href="${escape(photo.url)}" data-photo-view><img src="${escape(photo.url)}" loading="lazy" alt="${escape(photo.alt_text || markdown.plainText(photo.caption) || item.title)}"></a>${photo.caption ? `<figcaption>${markdown.inline(photo.caption)}</figcaption>` : ""}</figure>`).join("")}</div></section>` : "";
   const subtitle = summary ? `<div class="news-detail-summary">${markdown.render(summary)}</div>` : "";
   const hero = cover ? `<figure class="news-detail-cover"><a href="${escape(cover)}" data-photo-view><img src="${escape(cover)}" alt="${escape(item.title)}"></a></figure>` : "";
-  const body = markdown.render(item.content || item.summary) || "<p>Полный текст новости пока не добавлен.</p>";
+  const body = (structured && newsBlocks.render(item.content_blocks, item.photos || [], {
+    storageOrigin: projectOrigin, siteOrigin: origin, title: item.title,
+    resolveImage: url => publicImage(url, sourceFiles)
+  })) || markdown.render(item.content || item.summary) || "<p>Полный текст новости пока не добавлен.</p>";
   return {
     description: compact(markdown.plainText(summary) || item.title),
     image: cover || photos[0]?.url,
@@ -218,15 +223,16 @@ async function publishedRows(table, fields, publicKey, request) {
       headers: { apikey: publicKey, "Cache-Control": "no-cache" }, signal: AbortSignal.timeout(20_000)
     });
     if (!response.ok) {
-      const optional = table === "news" ? "cover_position" : table === "competition_events" ? "schedule" : "";
-      if (optional && response.status === 400) {
+      const optionalFields = table === "news" ? ["cover_position", "content_blocks"] : table === "competition_events" ? ["schedule"] : [];
+      if (optionalFields.length && response.status === 400) {
         const error = await response.json().catch(() => null);
         if (table === "competition_events" && fields.includes(competitionPartners.relation)
             && competitionPartners.missingRelation(error)) {
           fields = fields.replace(competitionPartners.relation, "");
           continue;
         }
-        if (fields.includes("," + optional)
+        const optional = optionalFields.find(column => error?.message?.includes(column));
+        if (optional && fields.includes("," + optional)
             && ["42703", "PGRST204"].includes(error?.code) && error.message?.includes(optional)) {
           fields = fields.replace("," + optional, "");
           continue;

@@ -304,3 +304,54 @@ test("partner cards render for published archived events and the build tolerates
   assert.notEqual(updated.hash, old.hash);
   assert.doesNotMatch(await readFile(join(before, "calendar/event/8/index.html"), "utf8"), /class="event-partners"/);
 });
+
+test("build keeps photo placement and semantic table in block articles, but preserves legacy galleries", async t => {
+  const validPath = "fixture-user/additional/in-text.webp";
+  const orphanPath = "fixture-user/additional/other.webp";
+  const storage = "https://niyxpscxjqundylwzycv.supabase.co/storage/v1/object/public/news-images/";
+  const photos = [
+    { id: 21, image_path: validPath, image_url: storage + validPath, caption: "Подпись **жирным**", alt_text: "Описание кадра", sort_order: 0 },
+    { id: 22, image_path: orphanPath, image_url: storage + orphanPath, caption: "ORPHAN_CAPTION", sort_order: 1 }
+  ];
+  const draft = news(2, { published: false, summary: "DRAFT_NOT_VISIBLE" });
+  const doc = { version: 1, blocks: [
+    { type: "text", text: "## Начало протокола" },
+    { type: "photos", paths: [validPath] },
+    { type: "table", caption: "Фактические места", headers: ["Ранг","ФИО"], rows: [["3","Один"],["3","Другой"]] },
+    { type: "text", text: "Итоговый абзац" }
+  ] };
+  const dir = join(await tempDirectory(t), "site");
+  await buildPublicPages(dir, fixture({ newsRows: [
+    news(1, { image_url:photo, content_blocks:doc, photos, content:"Совместимый текст" }),
+    news(3, { content_blocks:null, photos, content:"Обычная **новость**" }), draft
+  ] }));
+  const blockMarkup = await readFile(join(dir, "news/1/index.html"), "utf8");
+  const legacyMarkup = await readFile(join(dir, "news/3/index.html"), "utf8");
+  assert.match(blockMarkup, /Начало протокола[\s\S]*news-block-photos[\s\S]*Подпись <strong>жирным<\/strong>[\s\S]*<caption>Фактические места<\/caption>[\s\S]*Итоговый абзац/);
+  assert.match(blockMarkup, /<th scope="col">Ранг<\/th>/);
+  assert.equal((blockMarkup.match(/<td>3<\/td>/g)||[]).length,2);
+  assert.equal((blockMarkup.match(/data-photo-view>/g)||[]).length,2);
+  assert.doesNotMatch(blockMarkup, /news-detail-gallery|ORPHAN_CAPTION|Совместимый текст|DRAFT_NOT_VISIBLE/);
+  assert.match(legacyMarkup, /Обычная <strong>новость<\/strong>/);
+  assert.match(legacyMarkup, /news-detail-gallery[\s\S]*ORPHAN_CAPTION/);
+});
+
+test("build retries both optional news columns on older APIs", async t => {
+  const base = fixture({ newsRows: [news(1)] });
+  const warnings = [];
+  const dir = join(await tempDirectory(t), "site");
+  await buildPublicPages(dir, async (url, opts) => {
+    if (url.pathname.endsWith("/news")) {
+      for (const column of ["cover_position","content_blocks"]) {
+        if (url.searchParams.get("select").split(",").includes(column)) {
+          warnings.push(column);
+          return Response.json({code:"42703",message:"column "+column+" not found"},{status:400});
+        }
+      }
+    }
+    return base(url, opts);
+  });
+  assert.deepEqual(warnings,["cover_position","content_blocks"]);
+  const html = await readFile(join(dir,"news/1/index.html"),"utf8");
+  assert.match(html,/Полный текст новости 1/);
+});

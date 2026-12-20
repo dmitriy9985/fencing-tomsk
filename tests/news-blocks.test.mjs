@@ -1,0 +1,116 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import renderer from "../js/news-blocks.js";
+
+const { validate, render, limits } = renderer;
+const siteOrigin = "https://fencing-tomsk.ru";
+const storageOrigin = "https://fencing-fixture.supabase.co";
+const config = { siteOrigin, storageOrigin };
+const body = (...blocks) => ({ version: 1, blocks });
+const text = value => ({ type: "text", text: value });
+const group = (...paths) => ({ type: "photos", paths });
+const table = (caption, headers, rows) => ({ type: "table", caption, headers, rows });
+function photo(name, fields = {}) {
+  const image_path = `fixture-author/additional/${name}.webp`;
+  return { image_path, image_url: `${storageOrigin}/storage/v1/object/public/news-images/${image_path}`, ...fields };
+}
+const one = photo("one", { caption: "**Первая**", alt_text: 'Изображение "один"' });
+const two = photo("two", { caption: "Вторая <фотография>" });
+
+test("shared renderer keeps the ordered blocks, captions, alt and lightbox wiring", () => {
+  const doc = body(text("## Итоги"), group(two.image_path, one.image_path),
+    table("Места", ["Место", "Команда"], [["3", "Пример"], ["3", "Другой пример"]]), text("Далее — **текст**."));
+  const html = render(doc, [one, two], config);
+  assert.match(html, /<h2>Итоги<\/h2>/);
+  assert.match(html, /Места<\/caption><thead><tr><th scope="col">Место<\/th><th scope="col">Команда<\/th>/);
+  assert.match(html, /<tr><td>3<\/td><td>Пример<\/td><\/tr><tr><td>3<\/td><td>Другой пример<\/td><\/tr>/);
+  assert.match(html, /role="region" aria-label="Места" tabindex="0"/);
+  assert.match(html, /data-columns="2"/);
+  assert.equal((html.match(/data-photo-view/g) || []).length, 2);
+  assert.match(html, /alt="Изображение &quot;один&quot;"/);
+  assert.match(html, /alt="Вторая &lt;фотография&gt;"/);
+  assert.match(html, /<figcaption><strong>Первая<\/strong><\/figcaption>/);
+  const position = ["Итоги", two.image_path, one.image_path, "<caption>Места", "Далее"].map(fragment => html.indexOf(fragment));
+  assert(position.every((index, i) => index >= 0 && (i === 0 || index > position[i-1])));
+  assert.deepEqual(doc.blocks[1].paths, [two.image_path, one.image_path]);
+});
+
+test("rejects unsupported, invalid, oversized and sparse documents without partial output", () => {
+  const invalid = [
+    null, undefined, {}, { version: 2, blocks: [text("Текст")] }, body(), body(undefined),
+    body({ type: "html", html: "<b>Сырой HTML</b>" }), body(text(" ")), body(text("x".repeat(limits.text + 1))),
+    body(...Array.from({ length: limits.blocks + 1 }, () => text("ok"))),
+    body(group()), body(group("/images/example.webp")), body(group("a/../b.webp")), body(group("a//b.webp")),
+    body(group("https://example.test/x.webp")), body(group("a/%2eb.webp")),
+    body(group(...Array.from({ length: limits.photos + 1 }, (_, index) => photo(index).image_path))),
+    body(table("", ["Колонка"], [["Ячейка"]])), body(table("Оглавление", [""], [["Ячейка"]])),
+    body(table("Оглавление", ["Один", "Два"], [["Только одна"]])),
+    body(table("Сводка", ["Всего"], Array(2))), body(table("Сводка", ["Всего"], [[null]])),
+    body(table("Сводка", ["Всего"], [["x".repeat(limits.cell + 1)]])), body(text("Текст\u0000"))
+  ];
+  for (const doc of invalid) {
+    assert.equal(validate(doc).ok, false);
+    assert.equal(render(doc, [], config), "");
+  }
+  assert.equal(validate(body(table("Оглавление", ["Колонка"], [[""]]))).ok, true);
+  assert.equal(validate(body(text("🌲".repeat(limits.text)))).ok, true);
+});
+
+test("matches stored image_path, rejects reused paths and skips missing or duplicate photo records", () => {
+  assert.equal(validate(body(group(one.image_path), group(one.image_path))).ok, false);
+  assert.equal(validate(body(group(one.image_path, one.image_path))).ok, false);
+  assert.equal(validate(body(group(one.image_path)), { paths: new Set([one.image_path]) }).ok, true);
+  assert.match(validate(body(group(one.image_path)), { paths: [two.image_path] }).errors.join(), /не относится/);
+  const html = render(body(text("Первый"), group(one.image_path, two.image_path, photo("missing").image_path),
+    text("Последний")), [one, one, two], config);
+  assert.doesNotMatch(html, /one\.webp|missing\.webp/);
+  assert.match(html, /Первый.*<div class="news-block-photos" data-columns="1">.*two\.webp.*Последний/);
+});
+
+test("does not interpret raw HTML in text, alt, captions, headers or cells", () => {
+  const bad = '"><script>alert(1)</script><img src=x onerror=alert(1)>';
+  const insecure = "[небезопасно](javascript:alert)";
+  const p = { ...one, alt_text: bad, caption: bad + insecure };
+  const doc = body(text(bad + "\n" + insecure + "\n[Публичная ссылка](/results/)"), group(p.image_path),
+    table(bad, [bad], [[bad]]));
+  const html = render(doc, [p], config);
+  assert.doesNotMatch(html, /<script|<img src=x|href="javascript:|<th[^>]*><img|<td><script/);
+  assert.match(html, /&lt;script&gt;/);
+  assert.match(html, /<a href="\/results\/">Публичная ссылка<\/a>/);
+  assert.equal((html.match(/<img /g) || []).length, 1);
+});
+
+test("allows only own raster assets or the matched public object, never signed paths or arbitrary URLs", () => {
+  const doc = body(group(one.image_path));
+  const bad = [
+    "https://outside.test/images/one.webp",
+    "https://unrelated.supabase.co/storage/v1/object/public/news-images/" + one.image_path,
+    storageOrigin + "/storage/v1/object/public/news-images/" + two.image_path,
+    storageOrigin + "/storage/v1/object/sign/news-images/" + one.image_path,
+    one.image_url + "?token=hidden", one.image_url + "#other",
+    "/images/x.svg", "/images/x.html", "/images/%2Fsecret.webp",
+    "//outside.test/images/one.webp", "javascript:alert(1)", "data:image/png;base64,abc",
+    "blob:https://fencing-tomsk.ru/temporary"
+  ];
+  for (const image_url of bad) assert.equal(render(doc, [{ ...one, image_url }], config), "", image_url);
+  assert.equal(render(doc, [one], { ...config, resolveImage: () => bad[0] }), "");
+  assert.equal(render(doc, [one], { ...config, resolveImage: () => "" }), "");
+  assert.match(render(doc, [one], { ...config, resolveImage: () => "/images/synthetic.webp" }),
+    /href="https:\/\/fencing-tomsk\.ru\/images\/synthetic\.webp"/);
+  const blob = { ...one, image_url: bad.at(-1) };
+  assert.match(render(doc, [blob], { ...config, preview: true }), /src="blob:https:\/\/fencing-tomsk\.ru\/temporary"/);
+  assert.doesNotMatch(render(doc, [blob], { ...config, preview: true }), /data-photo-view|<a /);
+  assert.equal(render(doc, [{ ...one, image_url: "blob:https://outside.test/temp" }], { ...config, preview: true }), "");
+});
+
+
+test("table cells allow only paired strong emphasis and show a small-screen scroll hint for 4+ columns", () => {
+  const block = table("Пьедестал", ["Категория","1-е","2-е","3-е"], [
+    ["Пример","**Томский призёр**","<span>Имя</span>","[не ссылка](/results/)"]
+  ]);
+  const html = render(body(block), [], config);
+  assert.match(html, /news-block-scroll-hint[\s\S]*data-columns="4"/);
+  assert.match(html, /<td><strong>Томский призёр<\/strong><\/td>/);
+  assert.doesNotMatch(html, /\*\*Томский|<span>Имя|href=/);
+  assert.match(html, /&lt;span&gt;Имя&lt;\/span&gt;/);
+});

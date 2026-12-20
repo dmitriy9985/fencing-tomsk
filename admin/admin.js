@@ -61,6 +61,33 @@
   let busy = false;
   let activeSection = "";
 
+  let newsBlockSchema = false;
+  let newsPhotosReady = false;
+  let retiredPhotoIds = [];
+  let verifyBeforeRetry = false;
+  const blockRoot = document.getElementById("news-block-editor");
+  const blockEditor = blockRoot && window.FFTONewsBlockEditor?.mount({
+    root: blockRoot,
+    onChange() {
+      if (!elements.editorPanel.hidden) window.SiteAdmin.setDirty("news", true);
+      updatePreview();
+    }
+  });
+
+  function previewPhotos() {
+    return additionalPhotos.map(photo => ({
+      image_path: photo.imagePath,
+      image_url: photo.kind === "new" ? photo.previewUrl : photo.imageUrl,
+      caption: photo.caption,
+      alt_text: photo.altText
+    }));
+  }
+
+  function syncNewsBlockPhotos() {
+    blockEditor?.setPhotos(previewPhotos());
+    if (!elements.editorPanel.hidden) updatePreview();
+  }
+
   window.SiteAdmin.registerSection("news", { discardChanges: () => closeEditor(true) });
   bindEvents();
   start();
@@ -207,11 +234,15 @@
     elements.refreshButton.disabled = true;
 
     try {
-      const { data, error } = await window.FFTOCover.read(fields => client
-        .from("news")
-        .select(fields)
-        .order("date", { ascending: false })
-        .order("created_at", { ascending: false }), "id,title,date,date_label,summary,content,image_url,image_path,published,created_at,updated_at");
+      const query = fields => client.from("news").select(fields)
+        .order("date", { ascending: false }).order("created_at", { ascending: false });
+      const base = "id,title,date,date_label,summary,content,image_url,image_path,published,created_at,updated_at";
+      let response = await window.FFTOCover.read(query, base + ",content_blocks");
+      const missing = ["42703", "PGRST204"].includes(response.error?.code)
+        && /\bcontent_blocks\b/.test(response.error.message || "");
+      if (missing) response = await window.FFTOCover.read(query, base);
+      const { data, error } = response;
+      if (!error) newsBlockSchema = !missing;
 
       if (error) {
         throw error;
@@ -304,6 +335,8 @@
     editingItem = null;
     resetAdditionalPhotos();
     elements.newsForm.reset();
+    newsPhotosReady = true;
+    blockEditor?.set(null, "", newsBlockSchema);
     elements.date.value = todayAsInputValue();
     elements.editorTitle.textContent = "Новая новость";
     elements.imageHelp.textContent = "JPG, JPEG, PNG или WEBP. Для новой новости фотография обязательна. До 10 МБ.";
@@ -333,6 +366,7 @@
     elements.date.value = item.date || "";
     elements.summary.value = item.summary || "";
     elements.content.value = item.content || "";
+    blockEditor?.set(item.content_blocks, elements.content.value, false);
     elements.published.checked = Boolean(item.published);
     elements.editorTitle.textContent = "Изменение новости";
     elements.imageHelp.textContent = "Оставьте поле пустым, чтобы сохранить текущую фотографию. Новый файл: JPG, JPEG, PNG или WEBP, до 10 МБ.";
@@ -354,6 +388,7 @@
     resetAdditionalPhotos();
     elements.editorPanel.hidden = true;
     elements.newsForm.reset();
+    blockEditor?.set(null, "", false);
     clearPreviewObjectUrl();
     setPreviewImage("");
     window.SiteAdmin.setDirty("news", false);
@@ -363,7 +398,16 @@
     elements.previewTitle.textContent = elements.title.value.trim() || "Заголовок новости";
     elements.previewDate.textContent = elements.date.value ? formatDate(elements.date.value) : "Дата новости";
     window.FFTOTextPreview(elements.previewSummary, elements.summary.value, "Краткое описание появится здесь.", 3);
-    window.FFTOTextPreview(elements.previewFullText, elements.content.value, "Полный текст появится здесь.", 3);
+    const preview = blockEditor?.getPreview();
+    if (preview) {
+      elements.previewFullText.innerHTML = window.FFTONewsBlocks.render(preview, previewPhotos(), {
+        preview: true, storageOrigin: window.SUPABASE_CONFIG?.url, title: elements.title.value
+      }) || "<p>Заполните первый блок новости.</p>";
+    } else if (blockEditor?.get()) {
+      elements.previewFullText.textContent = "Предпросмотр появится после заполнения блоков.";
+    } else {
+      window.FFTOTextPreview(elements.previewFullText, elements.content.value, "Полный текст появится здесь.", 3);
+    }
     elements.previewStatus.textContent = elements.published.checked ? "Опубликовано" : "Черновик";
     elements.previewStatus.className = elements.published.checked
       ? "status status-published"
@@ -423,6 +467,9 @@
 
   function resetAdditionalPhotos() {
     additionalLoadToken += 1;
+    newsPhotosReady = false;
+    retiredPhotoIds = [];
+    verifyBeforeRetry = false;
     additionalPhotos.forEach((photo) => {
       if (photo.kind === "new" && photo.previewUrl) {
         URL.revokeObjectURL(photo.previewUrl);
@@ -466,6 +513,8 @@
       return;
     }
 
+    newsPhotosReady = true;
+    blockEditor?.set(editingItem.content_blocks, elements.content.value, newsBlockSchema);
     elements.additionalImages.disabled = false;
     additionalPhotos = (Array.isArray(data) ? data : []).map((photo) => ({
       kind: "existing",
@@ -506,6 +555,7 @@
         key: `new-${++additionalPhotoKey}`,
         file,
         previewUrl: URL.createObjectURL(file),
+        imagePath: createStoragePath(file.type, "additional"),
         caption: "",
         altText: ""
       });
@@ -519,6 +569,7 @@
       return;
     }
 
+    syncNewsBlockPhotos();
     const remaining = MAX_ADDITIONAL_PHOTOS - additionalPhotos.length;
     elements.additionalImages.disabled = remaining === 0;
     elements.additionalImagesHelp.textContent = remaining > 0
@@ -564,6 +615,7 @@
     caption.value = photo.caption;
     caption.addEventListener("input", () => {
       photo.caption = caption.value;
+      syncNewsBlockPhotos();
       window.SiteAdmin.setDirty("news", true);
     });
     captionLabel.append(caption);
@@ -576,6 +628,7 @@
     altText.value = photo.altText;
     altText.addEventListener("input", () => {
       photo.altText = altText.value;
+      syncNewsBlockPhotos();
       window.SiteAdmin.setDirty("news", true);
     });
     altLabel.append(altText);
@@ -619,6 +672,21 @@
   }
 
   async function removeAdditionalPhoto(photo) {
+    if (busy) return;
+    const usedBlocks = blockEditor?.get()?.blocks;
+    if (Array.isArray(usedBlocks) && usedBlocks.some(block =>
+      block?.type === "photos" && Array.isArray(block.paths) && block.paths.includes(photo.imagePath))) {
+      showMessage("Сначала уберите фотографию из блочной статьи. Затем её можно удалить из списка.", "error");
+      return;
+    }
+    if (newsBlockSchema && photo.kind === "existing") {
+      if (!window.confirm("Удалить фотографию при сохранении новости?")) return;
+      retiredPhotoIds.push(photo.id);
+      additionalPhotos = additionalPhotos.filter(item => item !== photo);
+      window.SiteAdmin.setDirty("news", true);
+      renderAdditionalPhotos();
+      return;
+    }
     if (photo.kind === "new") {
       URL.revokeObjectURL(photo.previewUrl);
       additionalPhotos = additionalPhotos.filter((item) => item !== photo);
@@ -681,6 +749,11 @@
         showMessage(validationError, "error");
         return;
       }
+    }
+
+    if (newsBlockSchema) {
+      await saveStructuredNews(selectedFile);
+      return;
     }
 
     setBusy(true, elements.saveButton, "Сохраняем…");
@@ -846,6 +919,116 @@
         showMessage(readableError(error, "Не удалось сохранить новость."), "error");
       }
     } finally {
+      setBusy(false, elements.saveButton, "Сохранить");
+    }
+  }
+
+  async function saveStructuredNews(selectedFile) {
+    if (verifyBeforeRetry) {
+      showMessage("Перед повтором откройте новость заново и проверьте, сохранилась ли предыдущая попытка.", "error");
+      return;
+    }
+    if (editingItem && !newsPhotosReady) {
+      showMessage("Не удалось получить список дополнительных фотографий. Откройте новость заново перед сохранением.", "error");
+      return;
+    }
+    const doc = blockEditor?.get() ?? null;
+    if (doc !== null) {
+      const validation = window.FFTONewsBlocks.validate(doc, { paths: additionalPhotos.map(photo => photo.imagePath) });
+      if (!validation.ok) {
+        showMessage(validation.errors[0] || "Проверьте блоки новости и фотографии.", "error");
+        return;
+      }
+    }
+    const date = elements.date.value;
+    const fallback = doc?.blocks.filter(block => block.type === "text").map(block => block.text).join("\n\n").trim();
+    const payload = {
+      title: elements.title.value.trim(), date,
+      date_label: editingItem?.date === date ? editingItem.date_label : null,
+      summary: elements.summary.value.trim(),
+      content: doc ? Array.from(fallback || elements.summary.value.trim()).slice(0, 20000).join("") : elements.content.value.trim(),
+      image_url: editingItem?.image_url || "", image_path: editingItem?.image_path || null,
+      published: elements.published.checked
+    };
+    if (!payload.title || !payload.summary || !payload.content) {
+      showMessage("Проверьте заголовок, краткое описание и текст.", "error");
+      return;
+    }
+    if (newsCrop.changed() || (selectedFile && editingItem?.cover_position)) payload.cover_position = newsCrop.value();
+    const requestedPhotos = additionalPhotos.map(photo => ({ ...photo }));
+    const removedIds = [...retiredPhotoIds];
+    const newlyUploaded = [];
+    let rpcSent = false;
+    let knownRejected = false;
+    let saved = false;
+    elements.newsForm.inert = true;
+    setBusy(true, elements.saveButton, "Сохраняем…");
+    hideMessage();
+    async function upload(file, path) {
+      const prepared = await prepareImage(file);
+      const bucket = client.storage.from(STORAGE_BUCKET);
+      const { error } = await bucket.upload(path, prepared, {
+        cacheControl: "31536000", contentType: prepared.type, upsert: false
+      });
+      if (error) throw error;
+      newlyUploaded.push(path);
+      return bucket.getPublicUrl(path).data.publicUrl;
+    }
+    try {
+      if (selectedFile) {
+        payload.image_path = createStoragePath(selectedFile.type);
+        payload.image_url = await upload(selectedFile, payload.image_path);
+      }
+      const photos = [];
+      for (const photo of requestedPhotos) {
+        const record = { id: photo.id ?? null, image_path: photo.imagePath,
+          caption: photo.caption.trim() || null, alt_text: photo.altText.trim() || null };
+        if (photo.kind === "new") record.image_url = await upload(photo.file, photo.imagePath);
+        photos.push(record);
+      }
+      rpcSent = true;
+      const response = await client.rpc("save_news_article", {
+        p_id: editingItem?.id ?? null,
+        p_expected_updated_at: editingItem?.updated_at ?? null,
+        p_news: payload, p_blocks: doc, p_photos: photos, p_removed_ids: removedIds
+      });
+      if (response.error) {
+        knownRejected = /^[A-Z0-9]{5}$|^PGRST[0-9]+$/.test(response.error.code || "");
+        throw response.error;
+      }
+      if (!Number.isSafeInteger(response.data?.id) || !Array.isArray(response.data.retired_paths)) {
+        throw new Error("Сервер не подтвердил сохранение.");
+      }
+      saved = true;
+      let cleanupWarning = false;
+      if (response.data.retired_paths.length) {
+        try {
+          const cleanup = await client.storage.from(STORAGE_BUCKET).remove(response.data.retired_paths);
+          cleanupWarning = Boolean(cleanup.error);
+        } catch { cleanupWarning = true; }
+      }
+      window.SiteAdmin.setDirty("news", false);
+      closeEditor(true);
+      await loadNews();
+      showMessage(cleanupWarning
+        ? "Новость сохранена, но прежние файлы не удалось убрать из хранилища."
+        : "Новость сохранена.", cleanupWarning ? "error" : "success");
+    } catch (error) {
+      // A lost response can follow a successful commit. Never remove potentially referenced assets.
+      if (!saved && (!rpcSent || knownRejected) && newlyUploaded.length) {
+        try {
+          const cleanup = await client.storage.from(STORAGE_BUCKET).remove(newlyUploaded);
+          if (cleanup.error) verifyBeforeRetry = true;
+        } catch { verifyBeforeRetry = true; }
+      }
+      if (rpcSent && !knownRejected && !saved) verifyBeforeRetry = true;
+      showMessage(error.code === "PT409"
+        ? "Новость или её фотографии уже изменились. Скопируйте свои правки и откройте свежую версию."
+        : verifyBeforeRetry
+          ? "Состояние файлов или сохранения не подтверждено. Не повторяйте сохранение до проверки свежей версии."
+          : readableError(error, "Не удалось сохранить новость. Правки остались в форме."), "error");
+    } finally {
+      elements.newsForm.inert = false;
       setBusy(false, elements.saveButton, "Сохранить");
     }
   }

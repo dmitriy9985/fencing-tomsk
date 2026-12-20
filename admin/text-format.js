@@ -46,7 +46,9 @@
     field.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
-  document.querySelectorAll("textarea[data-text-format]").forEach(field => {
+  function attach(field) {
+    if (field.dataset.formatAttached) return;
+    field.dataset.formatAttached = "true";
     const toolbar = document.createElement("div");
     toolbar.className = "text-format-actions";
     toolbar.setAttribute("role", "group");
@@ -63,7 +65,10 @@
     }
     // Keep the textarea inside its existing label, with controls outside the label.
     field.closest("label").before(toolbar);
-  });
+  }
+
+  window.FFTOTextFormat = { attach };
+  document.querySelectorAll("textarea[data-text-format]").forEach(attach);
 
   window.FFTOTextPreview = (element, value, placeholder, firstHeading) => {
     if (value.trim()) element.innerHTML = render(value, { firstHeading });

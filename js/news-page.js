@@ -161,7 +161,7 @@
   }
 
   async function fetchNewsRange(from, to) {
-    const result = await window.FFTOCover.read(fields => client
+    const result = await window.FFTOCover.readNews(fields => client
       .from("news")
       .select(fields)
       .eq("published", true)
@@ -186,11 +186,7 @@
 
     const query = fields => client.from("news").select(fields).eq("published", true).eq("id", rawId).maybeSingle();
     const baseFields = "id,title,date,date_label,summary,content,image_url,created_at";
-    let newsResult = await window.FFTOCover.read(query, baseFields + ",content_blocks");
-    const error = newsResult.error;
-    if (["42703", "PGRST204"].includes(error?.code) && /\bcontent_blocks\b/.test(error.message || "")) {
-      newsResult = await window.FFTOCover.read(query, baseFields);
-    }
+    const newsResult = await window.FFTOCover.readNews(query, baseFields, { blocks: true });
 
     if (newsResult.error) {
       throw newsResult.error;
@@ -297,7 +293,8 @@
     image.alt = item.title || "Фотография к новости";
     image.loading = lazy ? "lazy" : "eager";
     const media = containerElement.classList.contains("news-detail-cover") ? photoLink(image) : image;
-    if (media === image) window.FFTOCover.apply(image, item.cover_position);
+    window.FFTOCover.applyNews(image, item.cover_fit, item.cover_position);
+    if (media !== image) containerElement.dataset.newsCoverFit = image.dataset.newsCoverFit;
     image.addEventListener("error", () => {
       media.replaceWith(createImagePlaceholder("news-cover-placeholder"));
     }, { once: true });

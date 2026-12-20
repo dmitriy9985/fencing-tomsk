@@ -101,7 +101,7 @@
     const container = document.querySelector("#news-list");
     const limit = parseLimit(container.dataset.limit);
     const preview = container.dataset.mode === "preview";
-    const result = await window.FFTOCover.read(fields => {
+    const result = await window.FFTOCover.readNews(fields => {
       const query = client.from("news").select(fields).eq("published", true)
         .order("date", { ascending: false }).order("created_at", { ascending: false });
       return limit ? query.limit(limit) : query;
@@ -148,7 +148,7 @@
       image.addEventListener("error", () => {
         image.replaceWith(createImagePlaceholder("news-feature-placeholder"));
       }, { once: true });
-      window.FFTOCover.apply(image, item.cover_position);
+      window.FFTOCover.applyNews(image, item.cover_fit, item.cover_position);
       article.append(image);
     } else {
       article.append(createImagePlaceholder("news-feature-placeholder"));
@@ -194,6 +194,7 @@
           article.classList.remove("has-thumbnail");
         }, { once: true });
 
+        window.FFTOCover.applyNews(image, item.cover_fit, item.cover_position);
         thumbnail.append(image);
         article.classList.add("has-thumbnail");
         article.append(thumbnail);

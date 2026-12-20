@@ -1,18 +1,36 @@
-/* Universal news blocks: keep the legacy article, gallery and global tables unchanged. */
+/* Universal news blocks: scoped to articles and the editor's renderer. */
 .news-block-text,
 .news-block-photos,
 .news-block-table-wrap {
   min-inline-size: 0;
   max-inline-size: 100%;
-  margin-block: 1.15rem;
+  margin-block: 1.3rem;
   overflow-wrap: anywhere;
 }
+
+.news-block-text h2 {
+  margin-block: 1.45em .52em;
+  font-size: clamp(1.38rem, 3.2vw, 2rem);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.news-block-text h3 {
+  margin-block: 1.25em .45em;
+  font-size: clamp(1.15rem, 2.5vw, 1.45rem);
+  line-height: 1.28;
+}
+
+.news-block-text > :first-child { margin-block-start: 0; }
+.news-block-text > :last-child { margin-block-end: 0; }
+.news-block-text p { line-height: 1.65; }
+.news-block-text :is(ul, ol) { padding-inline-start: 1.2em; }
 
 .news-block-photos {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  gap: clamp(.55rem, 2vw, 1rem);
+  gap: clamp(.85rem, 2vw, 1.35rem);
 }
 
 .news-block-photos[data-columns="2"],
@@ -28,40 +46,41 @@
 
 .news-block-photos figure {
   min-inline-size: 0;
+  max-inline-size: 100%;
+  inline-size: fit-content;
+  justify-self: center;
   margin: 0;
 }
 
 .news-block-photos a {
-  display: block;
-  border-radius: .5rem;
+  display: grid;
+  justify-items: center;
+  border-radius: .6rem;
 }
 
 .news-block-photos img {
   display: block;
-  inline-size: 100%;
-  block-size: auto;
-  max-block-size: 34rem;
-  object-fit: contain;
-  border-radius: .5rem;
-  background: #f3f5f8;
-}
-
-.news-block-photos[data-columns="2"] img,
-.news-block-photos[data-columns="3"] img {
-  aspect-ratio: 4 / 3;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: min(74dvh, 34rem);
+  margin-inline: auto;
+  border-radius: .6rem;
 }
 
 .news-block-photos figcaption {
-  margin-block-start: .4rem;
-  color: var(--muted);
+  margin-block-start: .45rem;
+  color: var(--muted, #52657e);
   font-size: .88rem;
-  line-height: 1.42;
+  line-height: 1.45;
 }
+
+.news-detail-content .news-block-photos figcaption { color: #b6c4df; }
 
 .news-block-table-wrap {
   overflow-x: auto;
   border: 1px solid var(--line, var(--border, #dce3ed));
-  border-radius: .5rem;
+  border-radius: .65rem;
   background: var(--white, var(--surface, #fff));
 }
 
@@ -75,12 +94,13 @@
   inline-size: 100%;
   border-collapse: collapse;
   color: var(--navy);
-  font-size: .94rem;
-  line-height: 1.42;
+  font-size: .95rem;
+  line-height: 1.45;
 }
 
 .news-block-table caption {
-  padding: .8rem;
+  padding: .8rem 1rem;
+  font-size: 1rem;
   text-align: start;
   font-weight: 800;
 }
@@ -88,7 +108,7 @@
 .news-block-table :is(th, td) {
   min-inline-size: 6rem;
   max-inline-size: 32rem;
-  padding: .55rem .75rem;
+  padding: .65rem .75rem;
   border-block-start: 1px solid var(--line, var(--border, #dce3ed));
   text-align: start;
   vertical-align: top;
@@ -96,30 +116,99 @@
   overflow-wrap: anywhere;
 }
 
-.news-block-table th {
-  background: #ecf1f8;
-}
+.news-block-table thead th { background: #e9eff9; }
+.news-block-table tbody tr:nth-child(even) { background: #f7f9fc; }
 
-.news-block-table tbody tr:nth-child(even) {
-  background: #f7f9fc;
+.news-block-table--podium thead th { color: #192b52; }
+.news-block-table--podium tbody th {
+  max-width: 10rem;
+  font-size: .9rem;
+  font-weight: 700;
+}
+.news-podium-medal {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 1.55rem;
+  min-block-size: 1.55rem;
+  margin-inline-end: .38rem;
+  border-radius: 50%;
+  font-size: .8rem;
+  font-weight: 850;
+  vertical-align: baseline;
+}
+.news-podium-medal[data-medal="1"] { background: #f6e5ad; color: #6a4700; }
+.news-podium-medal[data-medal="2"] { background: #e1e8f4; color: #344967; }
+.news-podium-medal[data-medal="3"] { background: #f1dbcc; color: #63391f; }
+/* Compact cards for explicitly headed medal rosters in the article text. */
+.news-roster-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr));
+  gap: .75rem;
+  margin-block: .9rem 1.35rem;
+}
+.news-roster-medal-card {
+  min-inline-size: 0;
+  padding: .8rem .85rem;
+  color: #172a50;
+  background: #edf2fb;
+  border: 1px solid #d5dfef;
+  border-inline-start: .22rem solid var(--roster-medal, #c2cce0);
+  border-radius: .65rem;
+}
+.news-roster-medal-card[data-medal="1"] { --roster-medal: #c38a14; }
+.news-roster-medal-card[data-medal="2"] { --roster-medal: #7186a4; }
+.news-roster-medal-card[data-medal="3"] { --roster-medal: #a36543; }
+.news-block-text .news-roster-medal-card h3 {
+  display: grid;
+  align-items: start;
+  gap: .35rem;
+  margin: 0 0 .45rem;
+  font-size: 1.08rem;
+  line-height: 1.18;
+}
+.news-roster-medal-label {
+  display: inline-flex;
+  align-items: center;
+  font-size: .79rem;
+  font-weight: 780;
+  color: #3a526e;
+}
+.news-block-text .news-roster-category {
+  margin: 0 0 .38rem;
+  font-size: .82rem;
+  line-height: 1.37;
+  color: #405671;
+}
+.news-block-text .news-roster-members {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .06rem .42rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: #1c3659;
+  font-size: .86rem;
+  line-height: 1.4;
+}
+.news-roster-members li:not(:last-child)::after {
+  content: "·";
+  margin-inline-start: .42rem;
+  color: #647d9d;
 }
 
 @media (max-width: 360px) {
-  .news-block-photos[data-columns] {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  .news-block-photos[data-columns] { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* On narrow screens retain readable names and move the scrolling inside the table. */
-.news-block-scroll-hint {
-  display: none;
-  color: var(--muted, #52657e);
-  font-size: .82rem;
-}
+.news-block-scroll-hint { display: none; color: var(--muted, #52657e); font-size: .85rem; }
+.news-detail-content .news-block-scroll-hint { color: #b6c4df; }
+
 @media (max-width: 700px) {
   .news-block-scroll-hint { display: block; margin: .85rem 0 .35rem; }
   .news-block-table-wrap:not([data-columns="1"], [data-columns="2"], [data-columns="3"]) :is(th, td) {
     min-inline-size: 9.5rem;
     overflow-wrap: break-word;
   }
+  .news-block-table--podium tbody th:first-child { min-inline-size: 8rem; }
 }

@@ -114,3 +114,37 @@ test("table cells allow only paired strong emphasis and show a small-screen scro
   assert.doesNotMatch(html, /\*\*Томский|<span>Имя|href=/);
   assert.match(html, /&lt;span&gt;Имя&lt;\/span&gt;/);
 });
+
+test("recognizes podium columns without changing their text or data", () => {
+  const block = table("Пьедестал", ["Категория","1-е место","2-е место","3-е места"], [
+    ["Команды",  "**Победители** (Томск)", "Омск", "Красноярск; Новосибирск"]
+  ]);
+  const html = render(body(block), [], config);
+  assert.match(html, /news-block-table--podium/);
+  assert.equal((html.match(/data-medal="[123]"/g)||[]).length,3);
+  assert.match(html, /<th scope="row">Команды<\/th>/);
+  assert.match(html, /<td><strong>Победители<\/strong> \(Томск\)<\/td>/);
+  assert.match(html, /Красноярск; Новосибирск/);
+  assert.doesNotMatch(render(body(table("Обычная",["Параметр","2-е место"],[["А","Строка одна\nСтрока две"]])),[],config),/news-podium/);
+});
+
+test("styles existing medal rosters only for a complete recognized Markdown pattern", () => {
+  const markdown = [
+    "## Составы команд-призёров",
+    "### 1-е место — «Команда А»", "Первая категория.", "Тест Первый, Тест Второй.",
+    "### 2-е место — «Команда Б»", "Вторая категория.", "Тест Третий, **Тест Четвёртый**.",
+    "### 3-е место — «Команда В»", "Третья категория.", "Тест Пятый, <span>Тест Шестой</span>."
+  ].join("\n\n");
+  const source = body(text(markdown));
+  const html = render(source, [], config);
+  assert.equal((html.match(/class="news-roster-medal-card"/g)||[]).length,3);
+  assert.equal((html.match(/<li>/g)||[]).length,6);
+  assert.match(html, /<h2>Составы команд-призёров<\/h2>/);
+  assert.match(html, /Тест Третий<\/li><li><strong>Тест Четвёртый<\/strong>/);
+  assert.match(html, /&lt;span&gt;Тест Шестой&lt;\/span&gt;/);
+  assert.doesNotMatch(html,/<span>Тест Шестой/);
+  assert.equal(source.blocks[0].text,markdown);
+  const ordinary = render(body(text(markdown + "\n\nНепредусмотренный абзац.")), [], config);
+  assert.doesNotMatch(ordinary,/news-roster-grid/);
+  assert.match(ordinary,/Непредусмотренный абзац/);
+});

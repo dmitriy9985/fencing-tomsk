@@ -1,0 +1,51 @@
+/* Match the editor, landing/news cards and article; avoid styling gallery images. */
+img[data-news-cover-fit="contain"] {
+  object-fit: contain;
+  object-position: center;
+}
+
+.news-featured > img[data-news-cover-fit="contain"] {
+  background: #101e48;
+}
+
+.news-detail-cover[data-news-cover-fit="contain"] {
+  background: transparent;
+}
+
+.news-detail-cover[data-news-cover-fit="contain"] > a {
+  display: grid;
+  justify-items: center;
+}
+
+.news-detail-cover img[data-news-cover-fit="contain"] {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: min(76dvh, 760px);
+  border-radius: .65rem;
+}
+
+.news-detail-cover img[data-news-cover-fit="cover"] {
+  width: 100%;
+  height: auto;
+  max-height: min(76dvh, 760px);
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  object-position: center 27%;
+}
+
+.news-row-thumbnail img[data-news-cover-fit="cover"] {
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  object-position: center 27%;
+}
+
+#news-cover-fit-field[hidden] {
+  display: none;
+}
+
+.preview-image-wrap > img[data-news-cover-fit="contain"] {
+  object-fit: contain;
+  object-position: center;
+  background: #e7edf7;
+}

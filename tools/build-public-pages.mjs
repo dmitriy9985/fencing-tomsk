@@ -21,7 +21,7 @@ const sourceFolders = new Set(["admin", "images", "js"]);
 // Resources outside the public asset directories are reviewed individually.
 const requiredAssets = new Set(["support/payment-qr.png", "training/training.css", "admin/results-import-template.csv"]);
 const rootFiles = new Set(["CNAME", "styles.css", "robots.txt", "sitemap.xml", "index.html"]);
-const newsFields = "id,published,title,date,date_label,summary,content,image_url,cover_position,content_blocks,photos:news_photos(id,image_url,image_path,caption,alt_text,sort_order)";
+const newsFields = "id,published,title,date,date_label,summary,content,image_url,cover_position,cover_fit,content_blocks,photos:news_photos(id,image_url,image_path,caption,alt_text,sort_order)";
 const eventFields = "id,published,title,start_date,end_date,date_precision,date_month,date_year,location,category_label,description,start_time,meeting_time,time_zone,organizer_contact,regulation_url,document_title,document_url,participant_groups,weapon_label,schedule,updated_at,results:competition_results(id,news_id,published,competition_date)" + competitionPartners.relation;
 const escaped = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => escaped[char]);
@@ -126,6 +126,15 @@ function relatedMarkup(links, heading = false) {
     `<a class="result-action" href="${escape(href)}">${escape(label)}</a>`).join("") + "</nav>";
 }
 
+function newsCoverMeta(item) {
+  const pos = item.cover_position;
+  const valid = Array.isArray(pos) && pos.length === 2
+    && pos.every(value => Number.isInteger(value) && value >= 0 && value <= 100);
+  const fit = item.cover_fit === "contain" || item.cover_fit === "cover" ? item.cover_fit : valid ? "cover" : "contain";
+  const position = fit === "cover" && valid ? ` data-cover-position="${pos.join(",")}"` : "";
+  return { fit, attrs: ` data-news-cover-fit="${fit}"${position}` };
+}
+
 function newsContent(item, sourceFiles, links = []) {
   const summary = item.summary || item.content || "";
   const photos = [...(item.photos || [])].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.id - b.id)
@@ -136,7 +145,8 @@ function newsContent(item, sourceFiles, links = []) {
   const gallery = !structured && photos.length ? `<section class="news-detail-gallery"><h2>Фотографии</h2><div class="news-detail-photo-grid photo-count-${Math.min(photos.length, 10)}">${photos.map(photo =>
     `<figure class="news-detail-photo"><a href="${escape(photo.url)}" data-photo-view><img src="${escape(photo.url)}" loading="lazy" alt="${escape(photo.alt_text || markdown.plainText(photo.caption) || item.title)}"></a>${photo.caption ? `<figcaption>${markdown.inline(photo.caption)}</figcaption>` : ""}</figure>`).join("")}</div></section>` : "";
   const subtitle = summary ? `<div class="news-detail-summary">${markdown.render(summary)}</div>` : "";
-  const hero = cover ? `<figure class="news-detail-cover"><a href="${escape(cover)}" data-photo-view><img src="${escape(cover)}" alt="${escape(item.title)}"></a></figure>` : "";
+  const coverMeta = newsCoverMeta(item);
+  const hero = cover ? `<figure class="news-detail-cover" data-news-cover-fit="${coverMeta.fit}"><a href="${escape(cover)}" data-photo-view><img src="${escape(cover)}" alt="${escape(item.title)}"${coverMeta.attrs}></a></figure>` : "";
   const body = (structured && newsBlocks.render(item.content_blocks, item.photos || [], {
     storageOrigin: projectOrigin, siteOrigin: origin, title: item.title,
     resolveImage: url => publicImage(url, sourceFiles)
@@ -186,11 +196,7 @@ function newsList(items, sourceFiles, home) {
   if (!first) return '<p class="empty-state">Пока нет опубликованных новостей.</p>';
   const media = (item) => {
     const image = publicImage(item.image_url, sourceFiles);
-    const position = item.cover_position;
-    const crop = Array.isArray(position) && position.length === 2
-      && position.every(value => Number.isInteger(value) && value >= 0 && value <= 100)
-      ? ` data-cover-position="${position.join(",")}"` : "";
-    return image ? `<img src="${escape(image)}" alt="${escape(item.title)}" loading="lazy"${crop}>` : "";
+    return image ? `<img src="${escape(image)}" alt="${escape(item.title)}" loading="lazy"${newsCoverMeta(item).attrs}>` : "";
   };
   const date = item => `<time datetime="${escape(item.date)}">${escape(item.date_label || formattedDate(item.date))}</time>`;
   const summary = item => `<p>${escape(compact(markdown.plainText(item.summary || item.content)))}</p>`;
@@ -223,7 +229,7 @@ async function publishedRows(table, fields, publicKey, request) {
       headers: { apikey: publicKey, "Cache-Control": "no-cache" }, signal: AbortSignal.timeout(20_000)
     });
     if (!response.ok) {
-      const optionalFields = table === "news" ? ["cover_position", "content_blocks"] : table === "competition_events" ? ["schedule"] : [];
+      const optionalFields = table === "news" ? ["cover_position", "cover_fit", "content_blocks"] : table === "competition_events" ? ["schedule"] : [];
       if (optionalFields.length && response.status === 400) {
         const error = await response.json().catch(() => null);
         if (table === "competition_events" && fields.includes(competitionPartners.relation)

@@ -200,15 +200,111 @@
   .news-block-photos[data-columns] { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* On narrow screens retain readable names and move the scrolling inside the table. */
+/* Ambiguous/wide tables keep their original, keyboard-scrollable layout. */
 .news-block-scroll-hint { display: none; color: var(--muted, #52657e); font-size: .85rem; }
 .news-detail-content .news-block-scroll-hint { color: #b6c4df; }
 
 @media (max-width: 700px) {
   .news-block-scroll-hint { display: block; margin: .85rem 0 .35rem; }
-  .news-block-table-wrap:not([data-columns="1"], [data-columns="2"], [data-columns="3"]) :is(th, td) {
+  .news-block-table-wrap:not([data-compact], [data-columns="1"], [data-columns="2"], [data-columns="3"]) :is(th, td) {
     min-inline-size: 9.5rem;
     overflow-wrap: break-word;
   }
-  .news-block-table--podium tbody th:first-child { min-inline-size: 8rem; }
+  .news-block-table-wrap:not([data-compact]) .news-block-table--podium tbody th:first-child { min-inline-size: 8rem; }
+}
+
+/* The same native table nodes supply desktop columns and mobile cards.
+   The real header remains available to assistive technology at both sizes. */
+.news-block-card-label { display: none; }
+.news-block-table-wrap[data-compact="cards"] :is(th, td) { min-inline-size: 0; }
+
+@media (min-width: 641px) {
+  .news-block-table-wrap[data-compact="cards"] th:first-child {
+    inline-size: 20%;
+    overflow-wrap: break-word;
+  }
+}
+
+@media (max-width: 640px) {
+  .news-block-table-wrap[data-compact="cards"] {
+    overflow: visible;
+    border: 0;
+    background: transparent;
+  }
+
+  .news-block-table-wrap[data-compact="cards"] .news-block-table { display: block; }
+
+  .news-block-table-wrap[data-compact="cards"] caption {
+    display: block;
+    padding: 0 0 .65rem;
+    color: var(--navy);
+    text-wrap: balance;
+  }
+
+  .news-detail-content .news-block-table-wrap[data-compact="cards"] caption { color: #e4edff; }
+
+  .news-block-table-wrap[data-compact="cards"] thead {
+    position: absolute;
+    block-size: 1px;
+    inline-size: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .news-block-table-wrap[data-compact="cards"] tbody {
+    display: grid;
+    gap: .55rem;
+  }
+
+  .news-block-table-wrap[data-compact="cards"] tbody tr {
+    display: grid;
+    overflow: hidden;
+    border: 1px solid #d5dfef;
+    border-radius: .65rem;
+    background: #f7f9fc;
+  }
+
+  .news-block-table-wrap[data-compact="cards"] tbody th {
+    max-inline-size: none;
+    padding: .56rem .72rem;
+    border: 0;
+    background: #e9eff9;
+    font-size: .99rem;
+    line-height: 1.28;
+  }
+
+  .news-block-table-wrap[data-compact="cards"] td {
+    display: grid;
+    grid-template-columns: minmax(0, min(32%, 6.2rem)) minmax(0, 1fr);
+    gap: .65rem;
+    align-items: baseline;
+    max-inline-size: none;
+    padding: .48rem .7rem;
+    font-size: .91rem;
+    line-height: 1.38;
+  }
+
+  .news-block-card-label {
+    display: block;
+    min-inline-size: 0;
+    align-self: start;
+    color: #425570;
+    font-size: .84rem;
+    font-weight: 720;
+  }
+
+  .news-block-card-label[data-medal] {
+    padding-inline-start: .4rem;
+    border-inline-start: .16rem solid var(--card-medal);
+  }
+  .news-block-card-label[data-medal="1"] { --card-medal: #c38a14; }
+  .news-block-card-label[data-medal="2"] { --card-medal: #7186a4; }
+  .news-block-card-label[data-medal="3"] { --card-medal: #a36543; }
+
+  .news-block-card-value {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
 }

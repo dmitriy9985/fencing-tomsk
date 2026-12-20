@@ -8,6 +8,11 @@ on:
       - 'admin/**'
       - 'styles.css'
       - 'js/site-content.js'
+      - 'js/sports-season.js'
+      - 'js/results-page.js'
+      - 'results/**'
+      - 'tests/sports-season.test.mjs'
+      - 'tests/calendar-filter.test.cjs'
       - 'js/event-calendar.*'
       - 'supabase/functions/calendar-event-ics/**'
       - 'tests/event-calendar.test.*'
@@ -56,12 +61,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Check calendar export formats and HTTP handler
-        run: node --test tests/event-calendar.test.mjs
+      - name: Check calendar formats, date filters and sports-season boundaries
+        run: node --test tests/event-calendar.test.mjs tests/calendar-filter.test.cjs tests/sports-season.test.mjs
       - name: Install browser and test client
         run: |
           npm install --no-save --no-package-lock playwright@1.57.0 @supabase/supabase-js@2.57.4
           npx playwright install --with-deps chromium --only-shell
+      - name: Check sports seasons in calendar, results and admin
+        if: env.QA_TARGET == 'fixture'
+        run: |
+          node tests/browser/calendar-seasons.mjs
+          node tests/browser/results-archive.mjs
+          node tests/browser/results-editor.mjs
       - name: Start isolated database, API and static site
         if: env.QA_TARGET == 'fixture'
         run: |

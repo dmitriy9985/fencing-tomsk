@@ -3,7 +3,8 @@
 
   const container = document.getElementById("results-list");
   const filters = document.getElementById("results-filters");
-  const yearSelect = document.getElementById("results-year");
+  const seasonSelect = document.getElementById("results-season");
+  const seasonsApi = window.FFTOSportsSeason;
   const weaponSelect = document.getElementById("results-weapon");
   const citySelect = document.getElementById("results-city");
   const ageSelect = document.getElementById("results-age");
@@ -15,24 +16,36 @@
   const textOrder = new Intl.Collator("ru", { numeric: true });
   let results = [];
   let tournaments = [];
+  let availableSeasons = [];
+  const currentSeason = seasonsApi?.current() || "all";
 
-  if (!container || !filters || !yearSelect || !weaponSelect || !citySelect || !ageSelect || !formatSelect || !search || !resetButton || !count) {
+  if (!container || !filters || !seasonSelect || !weaponSelect || !citySelect || !ageSelect || !formatSelect || !search || !resetButton || !count) {
     return;
   }
 
   filters.addEventListener("submit", (event) => event.preventDefault());
-  filters.addEventListener("change", (event) => { if (event.target !== search) renderResults(); });
+  filters.addEventListener("change", (event) => {
+    if (event.target === seasonSelect) updateSeasonUrl(seasonSelect.value, true);
+    if (event.target !== search) renderResults();
+  });
   search.addEventListener("input", renderResults);
   resetButton.addEventListener("click", () => {
-    filters.reset();
+    resetFilters(currentSeason);
+    updateSeasonUrl(currentSeason, true);
     renderResults();
   });
   window.addEventListener("hashchange", revealLinkedResult);
+  window.addEventListener("popstate", () => {
+    if (filters.hidden) return;
+    applySeason(selectionFromUrl());
+    renderResults();
+    revealLinkedResult();
+  });
 
   loadResults().catch(showFallbackNotice);
 
   async function loadResults() {
-    if (!window.supabase || !window.SUPABASE_CONFIG) {
+    if (!window.supabase || !window.SUPABASE_CONFIG || !seasonsApi) {
       showFallbackNotice();
       return;
     }
@@ -58,7 +71,7 @@
         protocol_url,
         created_at,
         event_id,
-        event:competition_events(id,title,location,category_label,start_date,end_date,date_precision,albums:gallery_albums(id,title)),
+        event:competition_events(id,title,location,category_label,start_date,end_date,date_precision,date_year,date_month,albums:gallery_albums(id,title)),
         news:news(id,title),
         entries:competition_result_entries(
           place,
@@ -85,6 +98,8 @@
     results = data.map(normalizeResult).filter((item) => item.result_scope !== "away" || item.entries.length);
     tournaments = groupTournaments(results);
     populateFilters();
+    applySeason(selectionFromUrl());
+    filters.hidden = false;
     renderResults();
     revealLinkedResult();
   }
@@ -99,21 +114,58 @@
     return [...groups.values()];
   }
 
+  function selectionFromUrl() {
+    return seasonsApi.toSelection(location.search, currentSeason);
+  }
+
+  function applySeason(choice) {
+    seasonsApi.options(seasonSelect, availableSeasons, choice);
+  }
+
+  function resetFilters(choice) {
+    filters.reset();
+    applySeason(choice);
+  }
+
+  function updateSeasonUrl(choice, removeUnmatchedHash = false) {
+    const url = new URL(location.href);
+    url.search = seasonsApi.updatedSearch(url.search, choice);
+    if (removeUnmatchedHash && /^#result-\d+$/.test(url.hash)) {
+      const match = results.find((item) => `#result-${item.id}` === url.hash);
+      if (match && !matchesSeason(match, choice)) url.hash = "";
+    }
+    history.replaceState(history.state, "", url);
+  }
+
   function revealLinkedResult() {
     if (!/^#result-\d+$/.test(location.hash)) return;
     const id = location.hash.slice(1);
     let target = document.getElementById(id);
-    if (!target && results.some((item) => `result-${item.id}` === id)) {
-      filters.reset();
-      renderResults();
-      target = document.getElementById(id);
+    if (!target) {
+      const match = results.find((item) => `result-${item.id}` === id);
+      if (match) {
+        const choice = matchesSeason(match, seasonSelect.value) ? seasonSelect.value : match.season || "unknown";
+        if (seasonSelect.value !== choice) {
+          applySeason(choice);
+          updateSeasonUrl(choice);
+          renderResults();
+          target = document.getElementById(id);
+        }
+        if (!target) {
+          resetFilters(choice);
+          renderResults();
+          target = document.getElementById(id);
+        }
+      }
     }
     if (!target) return;
-    if (target.matches("details")) {
-      const linkedSections = target.closest("article").querySelectorAll(`[data-result-section="${id}"]`);
-      linkedSections.forEach((section) => { section.open = true; });
-    }
+    const linkedSections = target.closest("article").querySelectorAll(`[data-result-section="${id}"]`);
+    linkedSections.forEach((section) => { section.open = true; });
     target.scrollIntoView();
+  }
+
+  function matchesSeason(item, choice) {
+    return seasonsApi.matches(choice, item.season, item.seasonBounds, item.competition_date);
   }
 
   function normalizeResult(item) {
@@ -122,7 +174,8 @@
       .filter((entry) => !away || isTomsk(entry.participant_city))
       .map((entry) => ({ ...entry, participant_city: displayCity(entry.participant_city) }));
     entries.sort(comparePlaces);
-    return away ? { ...item, result_text: "", other_participants: "", entries } : { ...item, entries };
+    const normalized = { ...item, entries, season: seasonsApi.forResult(item), seasonBounds: seasonsApi.boundsForResult(item) };
+    return away ? { ...normalized, result_text: "", other_participants: "" } : normalized;
   }
 
   function isTomsk(value) {
@@ -138,14 +191,13 @@
   }
 
   function populateFilters() {
-    const years = uniqueSorted(results.map((item) => String(item.competition_date || "").slice(0, 4)).filter(Boolean), true);
+    availableSeasons = [...new Set(results.map((item) => item.season))];
     const weapons = uniqueSorted(results.flatMap((item) => item.entries.map((entry) => entry.weapon).filter(Boolean)), false);
     const entries = results.flatMap((item) => item.entries);
     const cities = new Map(entries.filter((entry) => entry.participant_city)
       .map((entry) => [searchKey(entry.participant_city), entry.participant_city]));
     replaceOptions(citySelect, "Все города", uniqueSorted([...cities.values()], false));
     replaceOptions(ageSelect, "Все категории", uniqueSorted(entries.map((entry) => entry.age_category).filter(Boolean), false));
-    replaceOptions(yearSelect, "Все годы", years);
     replaceOptions(weaponSelect, "Все дисциплины", weapons);
   }
 
@@ -167,7 +219,7 @@
   }
 
   function renderResults() {
-    const selectedYear = yearSelect.value;
+    const selectedSeason = seasonSelect.value;
     const selectedWeapon = weaponSelect.value;
     const city = searchKey(citySelect.value);
     const age = ageSelect.value;
@@ -185,7 +237,7 @@
     const filtered = tournaments.map((items) => {
       const visible = [];
       for (const item of items) {
-        if (selectedYear && !String(item.competition_date || "").startsWith(selectedYear)) continue;
+        if (!matchesSeason(item, selectedSeason)) continue;
         if (!filterRows) { visible.push(item); continue; }
         const entries = item.entries.filter(matchesEntry);
         // Старые списки без места не содержат подтверждённых города, возраста и формата.
@@ -198,7 +250,7 @@
       return { items, visible };
     }).filter(({ visible }) => visible.length > 0);
 
-    resetButton.hidden = !selectedYear && !filterRows;
+    resetButton.hidden = selectedSeason === currentSeason && !filterRows;
     count.textContent = resultCountText(filtered.length);
 
     if (filtered.length === 0) {

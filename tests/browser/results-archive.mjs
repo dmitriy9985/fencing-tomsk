@@ -15,22 +15,32 @@ const result = (id, result_scope, entries, extra = {}) => ({
 const all = Array.from({ length: 300 }, (_, i) => entry(i + 1, "Спортсмен " + (i + 1), i % 2 ? "Омск" : "Томск"));
 all[3].place = 3; // shared bronze; no place 4
 all[289].participant_name = "Фёдоров";
+const currentEvent = {id: 1, title: "Кубок ФФТО", date_precision: "exact", start_date: "2026-10-10"};
 const data = [
-  result(11, "ffto", all, {event_id: 1, event: {id: 1, title: "Кубок ФФТО"}}),
+  result(11, "ffto", all, {event_id: 1, event: currentEvent}),
   result(12, "ffto", [entry(18, "Команда Сокол", "Омск", {
     weapon: "Сабля", age_category: "Юниоры", competition_format: "team", team_members: ["Тестов Д."]
-  })], {event_id: 1}),
+  })], {event_id: 1, event: currentEvent}),
   result(13, "away", [entry(21, "Выездной Томич", "  г.ТОМСК  "), entry(22, "Выездной тест", "г Томск"),
     entry(23, "Выездной пример", "город Томск"), entry(1, "Чужой победитель", "Уфа"),
     entry(2, "Без города", null), entry(3, "Не тот город", "Томск-7")],
     {result_text: "Скрытый текст", other_participants: "Скрытое имя"}),
   result(14, null, [], {competition_date: "2016-10-10", result_text: "Архивный протокол", other_participants: "Архивов"}),
   result(15, "away", [entry(4, "Непубличный участник", "Самара")]),
+  result(16, "ffto", [entry(34, "Граница июля", "Омск")], {competition_date: "2026-07-30"}),
+  result(17, "ffto", [entry(35, "Межсезонье", "Томск")], {competition_date: "2026-07-31"}),
+  result(18, "ffto", [entry(36, "По дате события", "Омск")], {
+    event_id: 8, event: {id: 8, title: "Турнир из календаря", date_precision: "exact",
+      start_date: "2026-07-29", end_date: "2026-07-30"}
+  }),
+  result(19, "ffto", [entry(37, "Старт сезона", "Томск")], {competition_date: "2026-08-01"}),
 ];
 const browser = await chromium.launch({executablePath: process.env.CHROMIUM_EXECUTABLE});
 try {
   for (const width of [1440,390,320]) {
     const page = await browser.newPage({viewport: {width, height: 900}, reducedMotion: "reduce", hasTouch: width < 500, isMobile: width < 500});
+    page.setDefaultTimeout(5000);
+    await page.clock.setFixedTime(new Date("2026-12-20T15:00:00Z"));
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
     await page.addInitScript(rows => {
@@ -53,13 +63,18 @@ try {
     const list = page.locator("#results-list");
     const count = page.locator("#results-count");
     await page.waitForFunction(() => document.getElementById("results-count").textContent.includes("Найдено: 3"));
+    const season = page.locator("#results-season");
+    assert.equal(await season.inputValue(), "2026/2027");
+    assert.match(await page.evaluate(() => window.fixtureQuery), /date_year,date_month/);
+    assert.deepEqual(await list.locator("article h3").allTextContents(), ["Кубок ФФТО", "Турнир 13", "Турнир 19"]);
     assert.match(await page.evaluate(() => window.fixtureQuery), /participant_city/);
     assert.match(await page.evaluate(() => window.fixtureQuery), /result_scope/);
     assert(!/Чужой победитель|Без города|Скрытый текст|Скрытое имя|Не тот город|Непубличный участник/.test(await list.textContent()));
     assert.equal(await list.locator("#result-13 .result-section .result-city-tomsk").count(), 3);
     assert.deepEqual(await page.locator("#results-city option").allTextContents(), ["Все города", "Омск", "Томск"]);
     const section = page.locator('[data-result-section="result-11"]');
-    await section.locator(":scope > summary").click();
+    assert.equal(await section.count(), 1);
+    await page.locator('[data-result-section="result-11"] > summary').click();
     assert.equal(await section.locator(".result-places > li").count(), 25);
     assert.equal(await section.locator(".place-3").count(), 2);
     assert.equal(await section.locator(".result-city-tomsk").count(), 13);
@@ -76,7 +91,7 @@ try {
     await page.locator("#results-city").selectOption("Омск");
     await page.locator("#results-age").selectOption("До 15 лет");
     await page.locator("#results-format").selectOption("individual");
-    await page.locator("#results-year").selectOption("2026");
+    await season.selectOption("2026/2027");
     await page.locator("#results-weapon").selectOption("Шпага");
     assert.equal(await list.locator(".result-section b").innerText(), "Фёдоров");
     await page.locator("#results-city").selectOption("Томск");
@@ -85,21 +100,46 @@ try {
     await search.fill("команда сок");
     assert.equal(await list.locator(".result-section .result-place").innerText(), "18-е место");
     assert.equal(await list.getByText("Состав команды").isVisible(), true);
+    await season.selectOption("2016/2017");
+    assert.match(page.url(), /season=2016%2F2017/);
     await search.fill("Архивов");
     assert.match(await list.innerText(), /Архивов/);
     assert.doesNotMatch(await list.innerText(), /-е место/);
     await page.evaluate(() => { location.hash = "result-12"; });
     await page.waitForFunction(() => document.querySelector('#result-12')?.open);
     assert.equal(await search.inputValue(), "");
+    assert.equal(await season.inputValue(), "2026/2027");
     assert(!await page.evaluate(() => document.documentElement.scrollWidth > innerWidth));
     assert.deepEqual(errors, []);
     assert.match(await count.innerText(), /Найдено: 3/);
+    await season.selectOption("2025/2026");
+    assert.deepEqual(await list.locator("article h3").allTextContents(), ["Турнир 16", "Турнир 18"]);
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById("results-season").value === "2025/2026");
+    assert.equal(await list.locator("article").count(), 2);
+    await season.selectOption("unknown");
+    assert.deepEqual(await list.locator("article h3").allTextContents(), ["Турнир 17"]);
+    await season.selectOption("all");
+    assert.equal(await list.locator("article").count(), 7);
+    await page.goto(origin + "/results/?year=2016");
+    await page.waitForFunction(() => document.getElementById("results-season").value === "year:2016");
+    assert.deepEqual(await list.locator("article h3").allTextContents(), ["Турнир 14"]);
+    await page.goto(origin + "/results/#result-18");
+    await page.waitForFunction(() => document.getElementById("results-season").value === "2025/2026");
+    assert.equal(await list.locator("#result-18 .result-place").innerText(), "36-е место");
+    await page.locator("#results-city").selectOption("Омск");
+    await page.evaluate(() => { location.hash = "result-11"; });
+    await page.waitForFunction(() => document.querySelector('#result-11')?.open);
+    assert.equal(await season.inputValue(), "2026/2027");
+    assert.equal(await page.locator("#results-city").inputValue(), "Омск");
+    assert(!await page.evaluate(() => document.documentElement.scrollWidth > innerWidth));
+    assert.deepEqual(errors, []);
     await page.goto(origin + "/results/?offline");
     await page.waitForFunction(()=>document.querySelector("#results-count").textContent.includes("Не удалось загрузить"));
     assert.equal(await page.locator("#results-list article, #results-list li").count(),0);
     assert.equal(await page.locator("#results-filters").isVisible(),false);
     assert(!/result-tournament-grouped|class="result-places"/.test(await readFile(new URL("results/index.html",root),"utf8")));
     await page.close();
-    console.log("OK: public results, " + width + "px, 300 participants");
+    console.log("OK: public results, " + width + "px, 300 participants, sports seasons and legacy links");
   }
 } finally { await browser.close(); }

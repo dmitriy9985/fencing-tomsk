@@ -124,12 +124,20 @@ async function run() {
         assert.equal(viewport, width);
         assert.ok(scroll <= content, "no horizontal overflow");
       };
-      await visit("/calendar/");
       const row = (id) =>
         p
           .locator(".event-row")
           .filter({ has: p.locator('a[data-event-id="' + id + '"]') });
-      await row(8).waitFor();
+      const visitArchive = async () => {
+        await visit("/calendar/?season=all");
+        await row(8).waitFor({ state: "attached" });
+        const past = row(8).locator("xpath=ancestor::details[@id='calendar-past']");
+        if (await past.count() && !await past.evaluate(details => details.open)) {
+          await activate(past.locator("summary"));
+        }
+        await row(8).waitFor();
+      };
+      await visitArchive();
       const badges = (id) =>
         row(id).locator(".event-participants li").allTextContents();
       assert.deepEqual(await badges(8), [
@@ -258,7 +266,7 @@ async function run() {
 
       if (live) {
         const calendarScript = p.waitForResponse((response) =>
-          response.url().includes("/admin/calendar.js?v=calendar-participants") &&
+          new URL(response.url()).pathname === "/admin/calendar.js" &&
           response.ok(),
         );
         await visit("/admin/#calendar");
@@ -274,7 +282,13 @@ async function run() {
       await visit("/admin/#calendar");
       await p.locator("#login-email").fill(user.email);
       await p.locator("#login-password").fill("fixture-only");
+      const selectArchiveInAdmin = async () => {
+        const season = p.locator("#calendar-season");
+        await season.locator('option[value="all"]').waitFor({state:"attached"});
+        await season.selectOption("all");
+      };
       await activate(p.locator("#login-button"));
+      await selectArchiveInAdmin();
       const admin8 = p
         .locator("#calendar-list .record-row")
         .filter({ has: p.locator('a[href="/calendar/event/?id=8"]') });
@@ -309,8 +323,7 @@ async function run() {
       assert.equal(updated.status(), 200, await updated.text());
       await p.locator("#calendar-editor").waitFor({ state: "hidden" });
       await p.getByText("Событие сохранено.", { exact: true }).waitFor();
-      await visit("/calendar/");
-      await row(8).waitFor();
+      await visitArchive();
       assert.deepEqual(await badges(8), [
         "Юниоры и юниорки · 2007–2013 г.р.",
         "Кадеты · 2009–2011 г.р.",
@@ -331,6 +344,7 @@ async function run() {
       const multiHeight = Math.ceil((await row(8).boundingBox()).height);
       await assertWidth();
       await visit("/admin/#calendar");
+      await selectArchiveInAdmin();
       await activate(
         admin8.getByRole("button", { name: "Изменить", exact: true }),
       );

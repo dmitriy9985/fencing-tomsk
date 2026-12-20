@@ -96,7 +96,25 @@ try {
     assert.equal(await legacy.inputValue(),"Прежний **текст**");
     await mode.check();
     assert.equal((await value()).blocks.length,4);
-    assert(!await page.evaluate(() => document.documentElement.scrollWidth > innerWidth));
+    await page.evaluate(() => {
+      fixturesEditor.set({version:1,blocks:[{type:"table",caption:"Широкая таблица",
+        headers:["Категория","1-е место","2-е место","3-е место"],
+        rows:[["Учебный зачёт","Синтетическая команда","Синтетическая команда","Синтетическая команда"]]
+      }]},"");
+      document.querySelector("#preview-full-text").innerHTML =
+        FFTONewsBlocks.render(fixturesEditor.getPreview(), [], {preview:true});
+    });
+    const sizes = await page.evaluate(() => {
+      const {clientWidth,scrollWidth} = document.documentElement;
+      const form = document.getElementById("news-form").getBoundingClientRect();
+      const editor = document.querySelector(".news-block-table-scroll");
+      const preview = document.querySelector(".news-block-table-wrap");
+      return {clientWidth,scrollWidth,formRight:form.right,
+        editorScroll:editor.scrollWidth > editor.clientWidth,previewScroll:preview.scrollWidth > preview.clientWidth};
+    });
+    assert(sizes.scrollWidth <= sizes.clientWidth + 1, JSON.stringify(sizes));
+    assert(sizes.formRight <= width, JSON.stringify(sizes));
+    if (width < 500) assert(sizes.editorScroll && sizes.previewScroll, JSON.stringify(sizes));
     assert.deepEqual(errors,[]);
     await page.close();
     console.log("OK: structured news admin, " + width + "px");

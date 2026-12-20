@@ -1433,6 +1433,20 @@ input[type="file"] {
 .results-editor-nav[hidden], .results-import [hidden] { display: none; }
 
 /* Structured news editor; scoped so calendar, gallery and results stay unchanged. */
+@media (max-width: 860px) {
+  /* Wide table columns must not become the minimum width of the whole editor. */
+  #editor-panel .editor-layout,
+  #news-form,
+  #news-block-editor,
+  #news-block-fields,
+  #news-block-list,
+  #news-block-editor .news-block-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #editor-panel .editor-layout > * {
+    min-width: 0;
+  }
+}
 #news-block-editor,
 #news-legacy-content,
 #news-block-fields {

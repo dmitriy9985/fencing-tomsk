@@ -462,13 +462,11 @@
   });
 
   function applyCoverPreview() {
-    // When the new field is unavailable keep the familiar existing crop editor usable.
-    const mode = newsCoverFitSchema ? elements.coverFit.value : "cover";
-    const position = newsCrop.changed() ? (newsCrop.value() || [50, 27]) : coverPreviewPosition;
+    const mode = newsCoverFitSchema ? elements.coverFit.value : "";
+    const position = newsCrop.changed() ? newsCrop.value() : coverPreviewPosition;
     window.FFTOCover.applyNews(elements.previewImage, mode, position);
-    elements.coverCrop.hidden = elements.previewImage.hidden
-      || elements.previewImage.dataset.newsCoverFit !== "cover"
-      && Boolean(elements.coverFit.value);
+    // Keep legacy manual crop available when the new selector has no explicit choice.
+    elements.coverCrop.hidden = elements.previewImage.hidden || mode === "contain";
   }
 
   let coverPreviewPosition = null;

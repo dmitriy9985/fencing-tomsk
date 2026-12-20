@@ -147,12 +147,12 @@
       if (!match || !description || /\r|\n|^#|^[-*]\s/u.test(description) ||
           names.length < 2 || names.length > 12 || names.some(name => !name || /\r|\n|^#|^[-*]\s/u.test(name))) return "";
       const [, label, rank, title] = match;
-      cards.push('<article class="news-roster-medal-card" data-medal="' + rank + '"><h3>'
+      cards.push('<div class="news-roster-medal-card" data-medal="' + rank + '"><h3>'
         + '<span class="news-roster-medal-label"><span class="news-podium-medal" data-medal="' + rank + '" aria-hidden="true">'
         + rank + '</span>' + markdown.escape(label) + '</span>'
         + '<span class="news-roster-team">' + markdown.inline(title) + '</span></h3>'
         + '<p class="news-roster-category">' + markdown.inline(description) + '</p>'
-        + '<ul class="news-roster-members" role="list">' + names.map(name => '<li>' + markdown.inline(name) + '</li>').join("") + '</ul></article>');
+        + '<ul class="news-roster-members" role="list">' + names.map(name => '<li>' + markdown.inline(name) + '</li>').join("") + '</ul></div>');
     }
     return '<section class="news-roster-section"><h2>' + markdown.inline(heading[1])
       + '</h2><div class="news-roster-grid">' + cards.join("") + '</div></section>';

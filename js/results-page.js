@@ -8,7 +8,8 @@
   const weaponSelect = document.getElementById("results-weapon");
   const extraFilters = document.getElementById("results-extra-filters");
   const tomskButton = document.getElementById("results-tomsk");
-  const tomskRegion = "scope:tomsk-region";
+  const regionsApi = window.FFTOResultRegions;
+  const tomskRegion = regionsApi?.tomsk;
   const citySelect = document.getElementById("results-city");
   const ageSelect = document.getElementById("results-age");
   const formatSelect = document.getElementById("results-format");
@@ -55,7 +56,7 @@
   loadResults().catch(showFallbackNotice);
 
   async function loadResults() {
-    if (!window.supabase || !window.SUPABASE_CONFIG || !seasonsApi) {
+    if (!window.supabase || !window.SUPABASE_CONFIG || !seasonsApi || !regionsApi) {
       showFallbackNotice();
       return;
     }
@@ -109,7 +110,6 @@
     tournaments = groupTournaments(results);
     populateFilters();
     applySeason(selectionFromUrl());
-    extraFilters.open = window.matchMedia("(min-width: 701px)").matches;
     filters.hidden = false;
     renderResults();
     revealLinkedResult();
@@ -189,7 +189,7 @@
     const away = item.result_scope === "away";
     const entries = (Array.isArray(item.entries) ? item.entries : [])
       .filter((entry) => !away || isTomskCity(entry.participant_city))
-      .map((entry) => ({ ...entry, participant_city: displayCity(entry.participant_city) }));
+      .map((entry) => ({ ...entry, originGroups: regionsApi.groups(entry.participant_city) }));
     entries.sort(comparePlaces);
     const normalized = { ...item, entries, season: seasonsApi.forResult(item), seasonBounds: seasonsApi.boundsForResult(item) };
     return away ? { ...normalized, result_text: "", other_participants: "" } : normalized;
@@ -197,10 +197,6 @@
 
   function isTomskCity(value) {
     return /^(?:г\.\s*|г\s+|город\s+)?томск$/iu.test(String(value || "").trim());
-  }
-
-  function displayCity(value) {
-    return isTomskCity(value) ? "Томск" : String(value || "").trim();
   }
 
   function searchKey(value) {
@@ -234,36 +230,31 @@
     return isTomskCity(value) || searchKey(value) === "томская область";
   }
 
-  function participantOrigins(value) {
-    return String(value || "").split("/").map(displayCity).filter(Boolean);
-  }
-
   function populateFilters() {
     availableSeasons = [...new Set(results.map((item) => item.season))];
     const weapons = uniqueSorted(results.flatMap((item) => item.entries.map((entry) => entry.weapon).filter(Boolean)), false);
     const entries = results.flatMap((item) => item.entries);
-    const cities = new Map(entries.flatMap((entry) => participantOrigins(entry.participant_city))
-      .map((origin) => [searchKey(origin), origin]));
-    replaceOptions(citySelect, "Все города и регионы", uniqueSorted([...cities.values()], false), {
-      value: tomskRegion, label: "Томск и Томская область"
-    });
+    const origins = new Map(entries.flatMap(entry => entry.originGroups.map(group => [group.value, group])));
+    // Keep the always-visible shortcut and select in sync even for an empty archive.
+    origins.set(tomskRegion, {value: tomskRegion, label: tomskRegion, known: true});
+    const sorted = [...origins.values()].sort((a, b) => textOrder.compare(a.label, b.label));
+    const unknown = document.createElement("optgroup");
+    unknown.label = "Без привязки к субъекту РФ";
+    for (const {value, label, known} of sorted) {
+      (known ? citySelect : unknown).append(new Option(label, value));
+    }
+    if (unknown.children.length) citySelect.append(unknown);
     replaceOptions(ageSelect, "Все категории", uniqueSorted(entries.map((entry) => entry.age_category).filter(Boolean), false));
     replaceOptions(weaponSelect, "Все дисциплины", weapons);
   }
 
-  function replaceOptions(select, defaultLabel, values, shortcut) {
+  function replaceOptions(select, defaultLabel, values) {
     const currentValue = select.value;
     const fragment = document.createDocumentFragment();
     const defaultOption = document.createElement("option");
     defaultOption.value = "";
     defaultOption.textContent = defaultLabel;
     fragment.append(defaultOption);
-    if (shortcut) {
-      const option = document.createElement("option");
-      option.value = shortcut.value;
-      option.textContent = shortcut.label;
-      fragment.append(option);
-    }
     values.forEach((value) => {
       const option = document.createElement("option");
       option.value = value;
@@ -271,7 +262,7 @@
       fragment.append(option);
     });
     select.replaceChildren(fragment);
-    select.value = values.includes(currentValue) || currentValue === shortcut?.value ? currentValue : "";
+    select.value = values.includes(currentValue) ? currentValue : "";
   }
 
   function renderActiveFilters() {
@@ -284,7 +275,7 @@
       }]);
     }
     for (const [label, select] of [
-      ["Город / регион", citySelect], ["Дисциплина", weaponSelect],
+      ["Регион", citySelect], ["Дисциплина", weaponSelect],
       ["Возраст", ageSelect], ["Формат", formatSelect]
     ]) {
       if (select.value) chips.push([label, select.selectedOptions[0].textContent, () => { select.value = ""; }]);
@@ -320,17 +311,16 @@
     const selectedWeapon = weaponSelect.value;
     const useTomskRegion = citySelect.value === tomskRegion;
     tomskButton.setAttribute("aria-pressed", String(useTomskRegion));
-    const city = searchKey(citySelect.value);
+    const region = citySelect.value;
     const age = ageSelect.value;
     const format = formatSelect.value;
     const query = searchKey(search.value);
-    const structured = Boolean(selectedWeapon || city || age || format);
+    const structured = Boolean(selectedWeapon || region || age || format);
     const filterRows = structured || Boolean(query);
     const matchesName = nameMatcher(query);
     const matchesEntry = (entry) =>
       (!selectedWeapon || entry.weapon === selectedWeapon) &&
-      (!city || participantOrigins(entry.participant_city).some((origin) =>
-        useTomskRegion ? isTomskOrigin(origin) : searchKey(origin) === city)) &&
+      (!region || entry.originGroups.some(group => group.value === region)) &&
       (!age || entry.age_category === age) &&
       (!format || entry.competition_format === format) &&
       (!query || (entry.competition_format === "team"

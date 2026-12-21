@@ -961,7 +961,7 @@
     }
     const doc = blockEditor?.get() ?? null;
     if (doc !== null) {
-      const validation = window.FFTONewsBlocks.validate(doc, { paths: additionalPhotos.map(photo => photo.imagePath) });
+      const validation = window.FFTONewsBlocks.validate(doc, { paths: additionalPhotos.map(photo => photo.imagePath), authoringRosters: true });
       if (!validation.ok) {
         showMessage(validation.errors[0] || "Проверьте блоки новости и фотографии.", "error");
         return;

@@ -308,3 +308,10 @@
     overflow-wrap: anywhere;
   }
 }
+
+/* Only explicitly attached rosters; the existing desktop table and mobile cards stay intact. */
+.news-cell-roster { margin-block: .1rem 0; white-space: normal; font-weight: 400; }
+.news-cell-roster > summary { display: list-item; inline-size: fit-content; color: #233f71; cursor: pointer; min-block-size: 44px; padding-block: .7rem; font-size: .86rem; font-weight: 650; line-height: 1.4; }
+.news-cell-roster > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; border-radius: .2rem; }
+.news-cell-roster > ul { margin: 0 0 .4rem; padding-inline-start: 1.2rem; color: #233751; font-size: .88rem; }
+.news-cell-roster li + li { margin-block-start: .2rem; }

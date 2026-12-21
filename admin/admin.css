@@ -1517,7 +1517,7 @@ input[type="file"] {
   min-width: 100%;
   border-spacing: 5px;
 }
-#news-block-editor .news-block-table-grid input {
+#news-block-editor .news-block-table-grid :is(input, textarea) {
   min-width: 108px;
   width: 100%;
 }

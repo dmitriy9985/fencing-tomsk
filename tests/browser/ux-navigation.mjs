@@ -8,8 +8,8 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || "playwright")
 const origin = "http://127.0.0.1:41732";
 const views = [1440, 1100, 1081, 1080, 920, 390, 320];
 const expected = new Map([
-  ["Расписание занятий", "/training/"],
-  ["Календарь турниров", "/calendar/"],
+  ["Расписание", "/training/"],
+  ["Календарь", "/calendar/"],
   ["Где заниматься", "/organizations/"]
 ]);
 const mime = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml",
@@ -63,13 +63,35 @@ try {
       await page.keyboard.press("Escape");
       assert.equal(await menu.getAttribute("aria-expanded"),"false");
     }
-    await page.goto(origin+"/");
+    for (const [label, target] of [
+      ["Расписание", "/training/"],
+      ["Календарь", "/calendar/"],
+    ]) {
+      if (mobile) await menu.tap();
+      const link = nav.getByRole("link", { name: label, exact: true });
+      await Promise.all([page.waitForURL(origin + target), mobile ? link.tap() : link.click()]);
+      const active = nav.locator('a[aria-current="page"]');
+      await active.waitFor({state: "attached"});
+      assert.equal(await active.getAttribute("href"), target);
+      assert.equal(await active.textContent(), label);
+      await page.goto(origin + "/");
+    }
     await page.keyboard.press("Tab");
     assert.equal(await page.evaluate(()=>document.activeElement?.className),"skip-link");
     await page.keyboard.press("Enter");
     assert.equal(await page.evaluate(()=>document.activeElement?.id),"main-content");
     if (width <= 390) {
       await page.evaluate(()=>scrollTo(0,0));
+      const hero = await page.locator("#hero-image").evaluate(img => ({
+        frameHeight: img.parentElement.getBoundingClientRect().height,
+        imageHeight: img.getBoundingClientRect().height,
+        fit: getComputedStyle(img).objectFit,
+        position: getComputedStyle(img).objectPosition,
+      }));
+      assert(Math.abs(hero.frameHeight - Math.min(300, Math.max(190, width * .52))) < 1);
+      assert(Math.abs(hero.frameHeight - hero.imageHeight) < 1);
+      assert.equal(hero.fit, "cover");
+      assert.equal(hero.position, "50% 37%");
       const cta = await page.locator(".hero-start").boundingBox();
       const height = await page.evaluate(()=>innerHeight);
       assert(cta && cta.y >= 0 && cta.y + cta.height <= height, JSON.stringify({width,cta,height}));

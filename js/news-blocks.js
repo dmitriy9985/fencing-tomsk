@@ -23,7 +23,7 @@
     return Array.isArray(array) && Array.from(array).every(value => value !== undefined);
   }
 
-  function validate(doc, { paths } = {}) {
+  function validate(doc, { paths, authoringRosters = false } = {}) {
     const errors = [];
     if (!plainObject(doc) || doc.version !== 1 || !dense(doc.blocks) ||
         doc.blocks.length < 1 || doc.blocks.length > limits.blocks) {
@@ -66,6 +66,8 @@
               !block.rows.every(row => dense(row) && row.length === block.headers.length &&
                 row.every(cell => textOK(cell, limits.cell, false)))) {
             error("нужны 1–50 строк той же ширины, что заголовки, с ячейками до 300 символов");
+          } else if (authoringRosters && block.rows.some(row => row.some(cell => cell.includes(rosterMarker) && !splitRoster(cell)))) {
+            error("привяжите состав к названию одной команды в одну строку");
           }
           break;
         default: error("неизвестный тип блока");
@@ -124,6 +126,23 @@
       names.every(Boolean) && new Set(names).size === names.length;
   }
 
+  // Explicit, readable syntax inside a v1 string cell. Older clients display both lines.
+  // Do not infer a roster from punctuation, ordinary multiline text, or adjacent prose.
+  const rosterMarker = "\n**Состав команды:** ";
+  function splitRoster(value) {
+    if (typeof value !== "string") return null;
+    const at = value.indexOf(rosterMarker);
+    if (at < 1) return null;
+    const team = value.slice(0, at), names = value.slice(at + rosterMarker.length);
+    if (!team.trim() || /[\r\n]/u.test(team + names)) return null;
+    const members = names.split(",").map(name => name.trim());
+    return members.every(Boolean) ? {team, members} : null;
+  }
+
+  function rosterCell(team, members) {
+    return members.length ? team + rosterMarker + members.join(", ") : team;
+  }
+
   function tableMarkup(block) {
     const caption = markdown.escape(block.caption);
     const ranks = block.headers.map(medalRank);
@@ -137,15 +156,25 @@
       return `<th scope="col"${role("columnheader")}>${badge}${markdown.escape(header)}</th>`;
     }).join("");
     const inline = value => markdown.escape(value).replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+    const valueMarkup = (cell, rowTitle, header) => {
+      const roster = splitRoster(cell);
+      if (!roster) return inline(cell);
+      const context = [roster.team.replace(/\*\*/g, ""), header, rowTitle].filter(Boolean).join(" · ");
+      return inline(roster.team) + '<details class="news-cell-roster"><summary aria-label="' +
+        markdown.escape("Состав команды: " + context) + '">Состав команды</summary><ul role="list">' +
+        roster.members.map(name => "<li>" + markdown.escape(name) + "</li>").join("") + "</ul></details>";
+    };
     const rows = block.rows.map(row => {
       const cells = row.map((cell, i) => {
-        if ((isPodium || stacked) && i === 0) return `<th scope="row"${role("rowheader")}>${inline(cell)}</th>`;
-        if (!stacked) return `<td>${inline(cell)}</td>`;
+        const contents = valueMarkup(cell, i > 0 ? row[0] : "", block.headers[i]);
+        if ((isPodium || stacked) && i === 0) return `<th scope="row"${role("rowheader")}>${contents}</th>`;
+        if (!stacked) return `<td>${contents}</td>`;
         const rank = isPodium ? ranks[i] : 0;
         const medal = rank ? ` data-medal="${rank}"` : "";
         // The label is for sighted readers only. Assistive tech uses the native column header.
         const label = `<span class="news-block-card-label" aria-hidden="true"${medal}>${markdown.escape(block.headers[i])}</span>`;
-        return `<td role="cell">${label}<span class="news-block-card-value">${inline(cell)}</span></td>`;
+        const tag = splitRoster(cell) ? "div" : "span";
+        return `<td role="cell">${label}<${tag} class="news-block-card-value">${contents}</${tag}></td>`;
       }).join("");
       return `<tr${role("row")}>${cells}</tr>`;
     }).join("");
@@ -206,7 +235,7 @@
     }).join("");
   }
 
-  const api = Object.freeze({ validate, render, limits });
+  const api = Object.freeze({ validate, render, limits, splitRoster, rosterCell });
   if (commonJS) module.exports = api;
   else window.FFTONewsBlocks = api;
 })();

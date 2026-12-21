@@ -224,6 +224,12 @@
   }
 }
 
+@media (max-width: 480px) {
+  .results-section .results-filter-wide {
+    grid-column: 1 / -1;
+  }
+}
+
 .results-section .results-active-filters {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

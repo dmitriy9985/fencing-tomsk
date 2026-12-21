@@ -104,6 +104,27 @@ try {
       document.querySelector("#preview-full-text").innerHTML =
         FFTONewsBlocks.render(fixturesEditor.getPreview(), [], {preview:true});
     });
+    const editorTable = blocks.first(), target = editorTable.getByLabel("Строка 1, столбец 3",{exact:true});
+    await editorTable.getByRole("button",{name:"Поля составов команд в таблице"}).click();
+    await editorTable.getByLabel("Состав команды: Строка 1, столбец 3",{exact:true}).fill("Первый Участник, Второй Участник");
+    const joined = (await value()).blocks[0].rows[0][2];
+    assert.match(joined,/Состав команды/);
+    const disclosure = page.locator("#preview-full-text details.news-cell-roster");
+    assert.equal(await disclosure.count(),1);
+    assert.equal(await disclosure.evaluate(el=>el.open),false);
+    await disclosure.locator("summary").focus();
+    await disclosure.locator("summary").press("Enter");
+    assert.deepEqual(await disclosure.locator("li").allTextContents(),["Первый Участник","Второй Участник"]);
+    await disclosure.locator("summary").press("Space");
+    assert.equal(await disclosure.evaluate(el=>el.open),false);
+    await page.evaluate(doc=>fixturesEditor.set(doc,""),await value());
+    assert.equal(await target.inputValue(),"Синтетическая команда");
+    await editorTable.getByRole("button",{name:"Поля составов команд в таблице"}).click();
+    assert.equal(await editorTable.getByLabel("Состав команды: Строка 1, столбец 3",{exact:true}).inputValue(),"Первый Участник, Второй Участник");
+    await editorTable.getByLabel("Состав команды: Строка 1, столбец 3",{exact:true}).fill("");
+    assert.equal((await value()).blocks[0].rows[0][2],"Синтетическая команда");
+    assert.equal(await disclosure.count(),0);
+    await editorTable.getByRole("button",{name:"Поля составов команд в таблице"}).click();
     const sizes = await page.evaluate(() => {
       const {clientWidth,scrollWidth} = document.documentElement;
       const form = document.getElementById("news-form").getBoundingClientRect();

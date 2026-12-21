@@ -69,6 +69,7 @@
     const legacyWrap = root.ownerDocument.getElementById("news-legacy-content");
     const addButtons = [...actions.querySelectorAll("[data-add-block]")];
     let blocks = [];
+    const openRosterEditors = new WeakSet();
     let unsupported = null;
     let photos = [];
     let initialized = false;
@@ -88,7 +89,7 @@
           if (block.type === "photos") return { type: "photos", paths: [...block.paths] };
           return {
             type: "table", caption: block.caption.trim(), headers: block.headers.map(value => value.trim()),
-            rows: block.rows.map(row => row.map(value => value.trim()))
+            rows: block.rows.map(row => [...row])
           };
         })
       };
@@ -301,15 +302,34 @@
         }, block.rows.length <= 1));
         tr.append(head);
         for (const [col, value] of cells.entries()) {
-          tr.insertCell().append(field("input", value, 300, next => { block.rows[row][col] = next; changed(); },
-            "Строка " + (row + 1) + ", столбец " + (col + 1)));
+          const slot = tr.insertCell(), name = "Строка " + (row + 1) + ", столбец " + (col + 1);
+          const {splitRoster, rosterCell} = window.FFTONewsBlocks;
+          const original = splitRoster(value);
+          let members = original?.members || [];
+          const result = field("textarea", original?.team || value, 300, save, name);
+          result.rows = 2;
+          const roster = field("textarea", members.join(", "), 300, next => {
+            members = next.split(",").map(s => s.trim()).filter(Boolean);
+            save();
+          }, "Состав команды: " + name);
+          roster.rows = 2;
+          roster.placeholder = "Имена через запятую";
+          function save() {
+            const combined = rosterCell(result.value, members);
+            block.rows[row][col] = combined;
+            result.setCustomValidity(!members.length || (splitRoster(combined) && Array.from(combined).length <= 300)
+              ? "" : "Для состава нужны название команды в одну строку и не более 300 символов вместе с именами.");
+            changed();
+          }
+          slot.append(result);
+          if (openRosterEditors.has(block)) slot.append(labelled("Состав команды (необязательно)", roster));
         }
       }
       scroll.append(grid);
       helpers.append(
         button("+ Строка", "Добавить строку", () => {
           block.rows.push(block.headers.map(() => ""));
-          redraw("Добавлена строка.", "tbody tr:last-child input");
+          redraw("Добавлена строка.", "tbody tr:last-child textarea");
         }, block.rows.length >= maxRows),
         button("+ Столбец", "Добавить столбец", () => {
           block.headers.push("");
@@ -317,7 +337,16 @@
           redraw("Добавлен столбец.", "thead th:last-child input");
         }, block.headers.length >= maxCols)
       );
-      part.append(labelled("Название таблицы", field("input", block.caption, 180, value => { block.caption = value; changed(); })), scroll, helpers);
+      const toggle = button(openRosterEditors.has(block) ? "Скрыть поля составов" : "Редактировать составы команд",
+        "Поля составов команд в таблице", () => {
+          if (openRosterEditors.has(block)) openRosterEditors.delete(block); else openRosterEditors.add(block);
+          render(index, "[data-roster-toggle]");
+        });
+      toggle.dataset.rosterToggle = "";
+      toggle.setAttribute("aria-expanded", String(openRosterEditors.has(block)));
+      const hint = element("small", "В ячейке с названием одной команды укажите имена через запятую. Пустое поле оставляет обычный результат.");
+      hint.hidden = !openRosterEditors.has(block);
+      part.append(labelled("Название таблицы", field("input", block.caption, 180, value => { block.caption = value; changed(); })), toggle, hint, scroll, helpers);
       return part;
     }
 

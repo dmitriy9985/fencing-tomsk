@@ -83,6 +83,12 @@ test("separate public HTML, metadata, sitemap, and fingerprint on successive bui
   checkMarkup(tenth, "/calendar/event/10/", "Соревнование 10", "10:00 по Томску");
   assert.match(eighth, /https:\/\/example\.org\/rules\?id=8/);
   assert.doesNotMatch(tenth, /PRIVATE_LINK_SENTINEL/);
+  for (const html of [home, first, ninth, eighth, tenth]) {
+    assert.match(html, /<a href="\/training\/" data-nav="training">Расписание<\/a>/);
+    assert.match(html, /<a href="\/calendar\/" data-nav="calendar">Календарь<\/a>/);
+    assert.match(html, /<details class="nav-more"><summary>Другие разделы<\/summary>/);
+    assert.match(html, /<a href="\/organizations\/" data-nav="organizations">Где заниматься<\/a>/);
+  }
   for (const html of [first, eighth]) assert.ok(html.includes(`property="og:image" content="${origin + photo}"`));
   for (const html of [ninth, tenth]) assert.doesNotMatch(html, /property="og:image"/);
   assert.doesNotMatch(first, /<script> &/);
@@ -276,11 +282,13 @@ test("renders existing Markdown and optional multi-day schedules without executa
   assert.doesNotMatch(await readFile(join(output, "calendar/event/10/index.html"), "utf8"), /class="competition-schedule"/);
 });
 
-test("static event phases, completed priority, escaped admission, and pre-migration reads", async t => {
+test("static event phases and completed priority; only confirmed admission even in a static snapshot", async t => {
   const dir = await tempDirectory(t);
   const completed = event(11, {start_date:"2001-02-01",results:[{id:13,published:true,news_id:17}]});
   const base = fixture({eventRows:[completed,event(12,{start_date:"2099-12-01",eligibility_note:"Из положения <условия>"}),
-      event(14,{start_date:"2099-12-02",status_override:"postponed"}),event(15,{start_date:"2099-12-03",status_override:"cancelled"})],
+      event(14,{start_date:"2099-12-02",status_override:"postponed"}),event(15,{start_date:"2099-12-03",status_override:"cancelled"}),
+      event(16,{start_date:"2099-12-04",category_label:"Чемпионат",eligibility_note:"   "}),
+      event(18,{start_date:null, date_precision:"exact"})],
     newsRows:[news(17)],albumRows:[{id:7,published:true,event_id:11,title:"Альбом"}]});
   await buildPublicPages(join(dir,"site"),base);
   const html = async (id,folder="site")=>readFile(join(dir,folder,"calendar/event",String(id),"index.html"),"utf8");
@@ -288,7 +296,10 @@ test("static event phases, completed priority, escaped admission, and pre-migrat
   assert.match(done,/Завершено[\s\S]*Результаты<\/a>[\s\S]*Новость ·[\s\S]*Фотоальбом ·[\s\S]*<details class="event-program"><summary>Архивная программа/);
   assert.doesNotMatch(done,/Добавить в календарь/);
   assert.match(await html(12),/Предстоит[\s\S]*Кто допускается<\/dt><dd>Из положения &lt;условия&gt;[\s\S]*Добавить в календарь/);
-  for (const [id,label] of [[14,"Перенесено"],[15,"Отменено"]]) {
+  const unconfirmed = await html(16);
+  assert.match(unconfirmed,/Предстоит[\s\S]*Категория соревнования<\/dt><dd>Чемпионат[\s\S]*Группы участников/);
+  assert.doesNotMatch(unconfirmed,/Кто допускается|Уточните допуск у организатора/);
+  for (const [id,label] of [[14,"Перенесено"],[15,"Отменено"],[18,"Дата уточняется"]]) {
     const page=await html(id);assert(page.includes(label));assert(!page.includes("Добавить в календарь"));
   }
   await buildPublicPages(join(dir,"legacy"),async (u,r)=>{
@@ -296,9 +307,13 @@ test("static event phases, completed priority, escaped admission, and pre-migrat
       const field=["status_override","eligibility_note"].find(f=>u.searchParams.get("select").includes(f));
       if(field) return Response.json({code:"42703",message:"column competition_events."+field+" does not exist"},{status:400});
     }
-    return base(u,r);
+    const response = await base(u,r);
+    if (!u.pathname.endsWith("/competition_events")) return response;
+    return Response.json((await response.json()).map(({ status_override, eligibility_note, ...item }) => item));
   });
   assert.match(await html(11,"legacy"),/Архивная программа/);
+  assert.match(await html(12,"legacy"),/Предстоит/);
+  assert.doesNotMatch(await html(12,"legacy"),/Кто допускается|Уточните допуск у организатора/);
 });
 test("partner cards render for published archived events and the build tolerates an unapplied migration", async t => {
   const dir = await tempDirectory(t);

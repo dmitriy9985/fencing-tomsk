@@ -78,6 +78,8 @@
 @media (max-width: 600px) {
   .home-hero .hero-copy { gap: 26px; padding-block: 35px 36px; }
   .home-hero .hero-photo { order: 0; height: clamp(190px, 52vw, 300px); }
+  /* Fill the existing phone frame with the group, not the top of the portrait. */
+  .home-hero .hero-photo img { height: 100%; object-fit: cover; object-position: center 37%; }
   .home-hero .hero-text h1 { line-height: .96; letter-spacing: -.05em; }
   .home-hero .hero-lead { order: 0; margin-top: 16px; }
   .home-hero .hero-actions { margin-top: 18px; }

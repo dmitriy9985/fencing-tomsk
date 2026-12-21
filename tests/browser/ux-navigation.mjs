@@ -70,6 +70,16 @@ try {
     assert.equal(await page.evaluate(()=>document.activeElement?.id),"main-content");
     if (width <= 390) {
       await page.evaluate(()=>scrollTo(0,0));
+      const hero = await page.locator("#hero-image").evaluate(img => ({
+        frameHeight: img.parentElement.getBoundingClientRect().height,
+        imageHeight: img.getBoundingClientRect().height,
+        fit: getComputedStyle(img).objectFit,
+        position: getComputedStyle(img).objectPosition,
+      }));
+      assert(Math.abs(hero.frameHeight - Math.min(300, Math.max(190, width * .52))) < 1);
+      assert(Math.abs(hero.frameHeight - hero.imageHeight) < 1);
+      assert.equal(hero.fit, "cover");
+      assert.equal(hero.position, "50% 37%");
       const cta = await page.locator(".hero-start").boundingBox();
       const height = await page.evaluate(()=>innerHeight);
       assert(cta && cta.y >= 0 && cta.y + cta.height <= height, JSON.stringify({width,cta,height}));

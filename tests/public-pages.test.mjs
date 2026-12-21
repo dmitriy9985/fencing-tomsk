@@ -83,6 +83,12 @@ test("separate public HTML, metadata, sitemap, and fingerprint on successive bui
   checkMarkup(tenth, "/calendar/event/10/", "Соревнование 10", "10:00 по Томску");
   assert.match(eighth, /https:\/\/example\.org\/rules\?id=8/);
   assert.doesNotMatch(tenth, /PRIVATE_LINK_SENTINEL/);
+  for (const html of [home, first, ninth, eighth, tenth]) {
+    assert.match(html, /<a href="\/training\/" data-nav="training">Расписание<\/a>/);
+    assert.match(html, /<a href="\/calendar\/" data-nav="calendar">Календарь<\/a>/);
+    assert.match(html, /<details class="nav-more"><summary>Другие разделы<\/summary>/);
+    assert.match(html, /<a href="\/organizations\/" data-nav="organizations">Где заниматься<\/a>/);
+  }
   for (const html of [first, eighth]) assert.ok(html.includes(`property="og:image" content="${origin + photo}"`));
   for (const html of [ninth, tenth]) assert.doesNotMatch(html, /property="og:image"/);
   assert.doesNotMatch(first, /<script> &/);

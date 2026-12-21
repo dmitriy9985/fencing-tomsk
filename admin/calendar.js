@@ -30,6 +30,10 @@
     location: document.getElementById("calendar-location"),
     description: document.getElementById("calendar-description"),
     category: document.getElementById("calendar-category"),
+    override: document.getElementById("calendar-status-override"),
+    eligibility: document.getElementById("calendar-eligibility"),
+    eventStatusPreview: document.getElementById("calendar-preview-event-status"),
+    eligibilityPreview: document.getElementById("calendar-preview-eligibility"),
     shortLabel: document.getElementById("calendar-short-label"),
     participantGroups: document.getElementById("calendar-participant-groups"),
     addGroup: document.getElementById("calendar-add-participant-group"),
@@ -63,6 +67,7 @@
   const season = document.getElementById("calendar-season");
   const seasonPreview = document.getElementById("calendar-preview-season");
   let items = [];
+  let supportsPublicMeta = false;
   let editingItem = null;
   let loaded = false;
   let working = false;
@@ -123,11 +128,18 @@
     elements.list.replaceChildren(api.createStateBlock("Загружаем события…", "loading-state"));
     elements.refresh.disabled = true;
     try {
-      const { data, error } = await client
-        .from("competition_events")
-        .select("id,title,start_date,end_date,date_precision,date_month,date_year,sort_date,location,description,category_label,short_label,participant_groups,weapon_label,schedule,start_time,meeting_time,time_zone,organizer_contact,regulation_url,document_title,document_url,published,created_at,updated_at")
-        .order("sort_date", { ascending: true })
-        .order("created_at", { ascending: false });
+      const base = "id,title,start_date,end_date,date_precision,date_month,date_year,sort_date,location,description,category_label,short_label,participant_groups,weapon_label,schedule,start_time,meeting_time,time_zone,organizer_contact,regulation_url,document_title,document_url,published,created_at,updated_at";
+      const query = fields => client.from("competition_events").select(fields)
+        .order("sort_date", { ascending: true }).order("created_at", { ascending: false });
+      let { data, error } = await query(base + ",status_override,eligibility_note");
+      if (sports.missingMeta(error)) {
+        ({ data, error } = await query(base));
+        supportsPublicMeta = false;
+      } else {
+        supportsPublicMeta = !error;
+      }
+      elements.eligibility.disabled = elements.override.disabled = !supportsPublicMeta;
+      document.getElementById("calendar-meta-unavailable").hidden = supportsPublicMeta;
       if (error) {
         throw error;
       }
@@ -158,7 +170,7 @@
     let previous = "";
     sorted.forEach((item) => {
       const status = sports.eventStatus(item, date);
-      const label = status === "past" ? "Завершённые" : status === "unknown" ? "Дата уточняется" : "Текущие и предстоящие";
+      const label = item.status_override ? "Перенесённые и отменённые" : status === "past" ? "Завершённые" : status === "unknown" ? "Дата уточняется" : "Текущие и предстоящие";
       if (elements.period.value === "all" && label !== previous) {
         fragment.append(api.createElement("h3", { className: "record-meta", text: label }));
       }
@@ -178,7 +190,7 @@
       text: [item.location, item.category_label].filter(Boolean).join(" · ") || "Место и категория не указаны"
     });
     const status = createStatus(item.published);
-    content.append(date, title, details, status, api.createElement("span", { className: "tag", text: sports.forEvent(item) || "Сезон уточняется" }));
+    content.append(date, title, details, api.createElement("span", { className: "tag", text: sports.statusLabel(sports.publicStatus(item)) }), status, api.createElement("span", { className: "tag", text: sports.forEvent(item) || "Сезон уточняется" }));
 
     const actions = api.createElement("div", { className: "record-actions" });
     if (item.published) {
@@ -232,6 +244,8 @@
     elements.location.value = item.location || "";
     elements.description.value = item.description || "";
     elements.category.value = item.category_label || "";
+    elements.override.value = item.status_override || "";
+    elements.eligibility.value = item.eligibility_note || "";
     elements.shortLabel.value = item.short_label || "";
     elements.weapon.value = item.weapon_label || "";
     showParticipantGroups(item.participant_groups);
@@ -357,6 +371,10 @@
     const formDate = readFormDateState();
     const dateLabel = formatEventDate(formDate);
     seasonPreview.textContent = seasonText(sports.forEvent(formDate));
+    elements.eventStatusPreview.textContent = sports.statusLabel(sports.publicStatus({ ...formDate, status_override: elements.override.value }));
+    const admission = elements.eligibility.value.trim();
+    elements.eligibilityPreview.hidden = !admission;
+    elements.eligibilityPreview.textContent = admission ? "Кто допускается: " + admission : "";
     elements.previewDate.textContent = dateLabel || "Дата события";
     elements.previewTitle.textContent = elements.title.value.trim() || "Название события";
     elements.previewLocation.textContent = elements.location.value.trim() || "Место проведения";
@@ -441,6 +459,7 @@
       location: elements.location.value.trim(),
       description: elements.description.value.trim(),
       category_label: elements.category.value.trim(),
+      ...(supportsPublicMeta && { status_override: elements.override.value || null, eligibility_note: elements.eligibility.value.trim() || null }),
       short_label: elements.shortLabel.value.trim(),
       participant_groups: participantGroups,
       schedule: scheduleRows,

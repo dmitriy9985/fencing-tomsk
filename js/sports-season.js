@@ -49,6 +49,23 @@
     const range = bounds(item);
     return !range ? UNKNOWN : range.end < date ? "past" : range.start > date ? "upcoming" : "current";
   }
+  const labels = Object.freeze({ upcoming: "Предстоит", current: "Идёт", past: "Завершено",
+    postponed: "Перенесено", cancelled: "Отменено", unknown: "Дата уточняется" });
+  function publicStatus(item, date = today()) {
+    if (["postponed", "cancelled"].includes(item?.status_override)) return item.status_override;
+    const period = eventStatus(item, date);
+    // A provisional range/month is not evidence that fencing is taking place today.
+    return period === "current" && item?.date_precision && item.date_precision !== "exact" ? UNKNOWN : period;
+  }
+  const missingMeta = error => ["42703", "PGRST204"].includes(error?.code)
+    && /\b(status_override|eligibility_note)\b/u.test(error.message || "");
+  const statusLabel = key => labels[key] || labels.unknown;
+  function admissionText(item, phase = publicStatus(item)) {
+    const confirmed = typeof item?.eligibility_note === "string" && item.eligibility_note.trim();
+    return confirmed || (["upcoming", "current", UNKNOWN].includes(phase) ? "Уточните допуск у организатора." : "");
+  }
+  const mayExport = (item, status = publicStatus(item)) =>
+    item?.date_precision === "exact" && ["upcoming", "current"].includes(status);
   function valid(value) {
     const m = SEASON.exec(value || "");
     return m && Number(m[1]) + 1 === Number(m[2]) ? m[0] : "";
@@ -92,6 +109,6 @@
     return select.value;
   }
   globalThis.FFTOSportsSeason = Object.freeze({
-    today, bounds, boundsForResult, forEvent, forResult, current, options, toSelection, updatedSearch, matches, eventStatus
+    today, bounds, boundsForResult, forEvent, forResult, current, options, toSelection, updatedSearch, matches, eventStatus, publicStatus, statusLabel, mayExport, missingMeta, admissionText
   });
 }());

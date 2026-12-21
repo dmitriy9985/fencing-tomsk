@@ -114,25 +114,44 @@
     return matches ? Number(matches[1]) : 0;
   }
 
+  // A row title has to name the whole row. Leave uncertain tables as scrollable tables.
+  function cardRows({ headers, rows }) {
+    const key = value => value.trim().toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/\s+/gu, " ");
+    const columns = headers.map(key);
+    const names = rows.map(([first]) => key(first.replace(/\*\*([^*\n]+)\*\*/g, "$1")));
+    return columns.length >= 2 && columns.length <= 5 && new Set(columns).size === columns.length &&
+      /^(?:возрастная категория|категория|зачет|группа|этап|дисциплина|турнир|показатель|дата)$/u.test(columns[0]) &&
+      names.every(Boolean) && new Set(names).size === names.length;
+  }
+
   function tableMarkup(block) {
     const caption = markdown.escape(block.caption);
     const ranks = block.headers.map(medalRank);
     const isPodium = ranks[0] === 0 && [1, 2, 3].every(rank => ranks.filter(value => value === rank).length === 1);
+    const stacked = cardRows(block);
+    // Keep an explicit table structure when CSS changes display roles (notably in Safari).
+    const role = name => stacked ? ` role="${name}"` : "";
     const headers = block.headers.map((header, i) => {
       const rank = isPodium ? ranks[i] : 0;
       const badge = rank ? `<span class="news-podium-medal" data-medal="${rank}" aria-hidden="true">${rank}</span>` : "";
-      return `<th scope="col">${badge}${markdown.escape(header)}</th>`;
+      return `<th scope="col"${role("columnheader")}>${badge}${markdown.escape(header)}</th>`;
     }).join("");
     const inline = value => markdown.escape(value).replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
     const rows = block.rows.map(row => {
       const cells = row.map((cell, i) => {
-        if (isPodium && i === 0) return `<th scope="row">${inline(cell)}</th>`;
-        return `<td>${inline(cell)}</td>`;
+        if ((isPodium || stacked) && i === 0) return `<th scope="row"${role("rowheader")}>${inline(cell)}</th>`;
+        if (!stacked) return `<td>${inline(cell)}</td>`;
+        const rank = isPodium ? ranks[i] : 0;
+        const medal = rank ? ` data-medal="${rank}"` : "";
+        // The label is for sighted readers only. Assistive tech uses the native column header.
+        const label = `<span class="news-block-card-label" aria-hidden="true"${medal}>${markdown.escape(block.headers[i])}</span>`;
+        return `<td role="cell">${label}<span class="news-block-card-value">${inline(cell)}</span></td>`;
       }).join("");
-      return `<tr>${cells}</tr>`;
+      return `<tr${role("row")}>${cells}</tr>`;
     }).join("");
-    const hint = block.headers.length >= 4 ? '<p class="news-block-scroll-hint" aria-hidden="true">\u0422\u0430\u0431\u043b\u0438\u0446\u0443 \u043c\u043e\u0436\u043d\u043e \u043f\u0440\u043e\u043a\u0440\u0443\u0442\u0438\u0442\u044c \u0432\u043f\u0440\u0430\u0432\u043e \u2192</p>' : "";
-    return `${hint}<div class="news-block-table-wrap" role="region" aria-label="${caption}" tabindex="0" data-columns="${block.headers.length}"><table class="news-block-table${isPodium ? " news-block-table--podium" : ""}"><caption>${caption}</caption><thead><tr>${headers}</tr></thead><tbody>${rows}</tbody></table></div>`;
+    const hint = !stacked && block.headers.length >= 4 ? '<p class="news-block-scroll-hint" aria-hidden="true">\u0422\u0430\u0431\u043b\u0438\u0446\u0443 \u043c\u043e\u0436\u043d\u043e \u043f\u0440\u043e\u043a\u0440\u0443\u0442\u0438\u0442\u044c \u0432\u043f\u0440\u0430\u0432\u043e \u2192</p>' : "";
+    const scroller = stacked ? ' data-compact="cards"' : ` role="region" aria-label="${caption}" tabindex="0"`;
+    return `${hint}<div class="news-block-table-wrap"${scroller} data-columns="${block.headers.length}"><table class="news-block-table${isPodium ? " news-block-table--podium" : ""}"${role("table")}><caption>${caption}</caption><thead${role("rowgroup")}><tr${role("row")}>${headers}</tr></thead><tbody${role("rowgroup")}>${rows}</tbody></table></div>`;
   }
 
   function medalCards(text) {

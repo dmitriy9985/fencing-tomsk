@@ -1,0 +1,92 @@
+/* Shared public navigation and oversized controls, independent of the admin UI. */
+#main-content:focus { outline: none; }
+
+.site-nav .nav-start,
+.site-nav .nav-more-links a,
+.site-nav .nav-more summary { min-height: 44px; }
+
+.venue-links .start-link,
+.resource-faq summary,
+.equipment-credits > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  max-width: 100%;
+}
+
+.resource-faq summary,
+.equipment-credits > summary {
+  display: list-item;
+  align-content: center;
+}
+
+.home-hero .hero-actions .hero-start { min-height: 54px; }
+.home-hero .hero-actions .hero-schedule small { color: #d3ddff; }
+
+@media (min-width: 1081px) and (max-width: 1200px) {
+  .site-header .header-inner { gap: 16px; }
+  .site-nav { gap: clamp(8px, 1.15vw, 15px); }
+  .site-nav > a:not(.nav-start),
+  .site-nav .nav-more summary { font-size: 10px; }
+}
+
+/* Use the compact menu earlier rather than clipping the longer labels. */
+@media (min-width: 921px) and (max-width: 1080px) {
+  :root { --header-height: 70px; }
+  .mobile-menu { display: block; }
+  .site-header .site-nav {
+    position: fixed;
+    z-index: 60;
+    inset: var(--header-height) 0 auto;
+    display: grid;
+    gap: 4px;
+    max-height: calc(100dvh - var(--header-height));
+    margin: 0;
+    padding: 18px 24px 26px;
+    overflow-y: auto;
+    white-space: normal;
+    background: var(--navy);
+    border-top: 1px solid rgb(255 255 255 / 12%);
+    box-shadow: 0 24px 40px rgb(0 0 0 / 25%);
+    visibility: hidden;
+  }
+  .site-header .site-nav.open { visibility: visible; }
+  .site-nav > a:not(.nav-start) {
+    padding: 12px 0;
+    border-bottom: 1px solid rgb(255 255 255 / 10%);
+  }
+  .site-nav .nav-more summary {
+    justify-content: space-between;
+    border-bottom: 1px solid rgb(255 255 255 / 10%);
+  }
+  .site-nav .nav-more-links {
+    position: static;
+    padding-left: 12px;
+    box-shadow: none;
+  }
+  .site-nav .nav-start { margin-top: 10px; }
+}
+
+@media (max-width: 1080px) {
+  .site-nav > a:not(.nav-start), .site-nav .nav-more-links a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 600px) {
+  .home-hero .hero-copy { gap: 26px; padding-block: 35px 36px; }
+  .home-hero .hero-photo { order: 0; height: clamp(190px, 52vw, 300px); }
+  .home-hero .hero-text h1 { line-height: .96; letter-spacing: -.05em; }
+  .home-hero .hero-lead { order: 0; margin-top: 16px; }
+  .home-hero .hero-actions { margin-top: 18px; }
+  .home-hero .hero-actions .hero-start { justify-content: center; }
+  .site-nav > a:not(.nav-start), .site-nav .nav-more-links a,
+  .site-nav .nav-more summary { font-size: 13px; letter-spacing: .025em; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .site-nav, .site-nav a::after, .mobile-menu span { transition: none; }
+}

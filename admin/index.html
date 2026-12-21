@@ -9,7 +9,7 @@
   <title>Управление сайтом — Федерация фехтования Томской области</title>
   <link rel="icon" type="image/png" sizes="16x16" href="../images/logo/logoffto-16.png"><link rel="icon" type="image/png" sizes="32x32" href="../images/logo/logoffto.png?v=3.1">
   <link rel="stylesheet" href="admin.css?v=news-blocks-1">
-  <link rel="stylesheet" href="../js/news-blocks.css?v=layout-2">
+  <link rel="stylesheet" href="../js/news-blocks.css?v=layout-3">
   <link rel="stylesheet" href="../js/news-cover.css?v=2">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js" integrity="sha384-sLWJsCmP+Z4Qn+HgF7Hi64Djta4fZMu0fcgi3uUL3GFV/ubx2G86LPOuMf7+ZIyX" crossorigin="anonymous"></script>
   <script defer src="../js/supabase-config.js"></script>
@@ -23,12 +23,12 @@
   <script defer src="../js/cover-position.js?v=news-fit-1"></script><script defer src="cover-crop.js?v=1"></script>
   <script defer src="../js/training-schedule.js?v=training-max-format"></script>
   <script defer src="training.js?v=training-max-format"></script>
-  <script defer src="../js/sports-season.js"></script><script defer src="calendar-filter.js?v=seasons-1"></script>
-  <script defer src="calendar.js?v=seasons-1"></script>
+  <script defer src="../js/sports-season.js?v=event-status-1"></script><script defer src="calendar-filter.js?v=event-status-1"></script>
+  <script defer src="calendar.js?v=event-status-1"></script>
   <script defer src="../js/results-import.js?v=regions-1"></script><script defer src="results-batch.js"></script><script defer src="results.js?v=regions-1"></script>
   <script defer src="gallery.js?v=cover-position"></script>
   <script defer src="home.js"></script>
-  <script defer src="../js/news-blocks.js?v=layout-2"></script><script defer src="news-block-editor.js?v=1"></script>
+  <script defer src="../js/news-blocks.js?v=layout-3"></script><script defer src="news-block-editor.js?v=1"></script>
   <script defer src="admin.js?v=news-fit-1"></script>
 </head>
 <body>
@@ -333,6 +333,11 @@
                     </label>
                     <label>Год<input id="calendar-date-year" type="number" min="2000" max="2100" step="1" inputmode="numeric"></label>
                   </div>
+                  <p id="calendar-meta-unavailable" class="field-hint" hidden>Редактирование статуса и допуска станет доступно после обновления базы. Остальные поля можно менять как прежде.</p>
+                  <label>Статус соревнования<select id="calendar-status-override">
+                    <option value="">Автоматически по датам</option><option value="postponed">Перенесено</option><option value="cancelled">Отменено</option>
+                  </select></label>
+                  <p class="field-hint">Укажите перенос или отмену только по информации организатора. Когда новая дата утверждена, исправьте даты и верните автоматический статус.</p>
                   <label>Место проведения<input id="calendar-location" type="text" maxlength="200"></label>
                   <label>Подробности соревнования<textarea id="calendar-description" data-text-format="Подробности соревнования" maxlength="2000" rows="5"></textarea></label>
                   <div class="form-grid two-columns">
@@ -341,6 +346,8 @@
                   </div>
                   <fieldset class="calendar-details-fields">
                     <legend>Участники в анонсе</legend>
+                    <label>Кто допускается (необязательно)<textarea id="calendar-eligibility" rows="2" maxlength="500" aria-describedby="calendar-eligibility-hint"></textarea></label>
+                    <p class="field-hint" id="calendar-eligibility-hint">Укажите только подтверждённые условия из положения или от организатора. Название категории само по себе не определяет допуск.</p>
                     <div id="calendar-participant-groups" class="calendar-participant-groups"></div>
                     <button id="calendar-add-participant-group" class="button button-secondary button-small" type="button">Добавить возрастную группу</button>
                     <label>Оружие<input id="calendar-weapon" type="text" maxlength="40" placeholder="Например, Шпага"></label>
@@ -391,6 +398,8 @@
                       <p id="calendar-preview-date" class="preview-date">Дата события</p>
                     <p class="record-meta" id="calendar-preview-season" aria-live="polite"></p>
                       <h3 id="calendar-preview-title">Название события</h3>
+                      <p id="calendar-preview-event-status" class="record-meta"></p>
+                      <p id="calendar-preview-eligibility" hidden></p>
                       <p id="calendar-preview-location" class="muted">Место проведения</p>
                       <div id="calendar-preview-description" class="formatted-preview">Описание события появится здесь.</div>
                       <div id="calendar-preview-schedule"></div>
@@ -410,7 +419,7 @@
                 <div class="heading-actions calendar-filters">
                   <label class="compact-control">Спортивный сезон<select id="calendar-season"><option value="">Текущий сезон</option></select></label>
                   <label class="compact-control">Период
-                    <select id="calendar-period"><option value="all">Все</option><option value="current">Актуальные</option><option value="past">Прошедшие</option><option value="unknown">Дата уточняется</option></select>
+                    <select id="calendar-period"><option value="all">Все</option><option value="current">Актуальные</option><option value="past">Прошедшие</option><option value="unknown">Дата уточняется</option><option value="changed">Перенесённые и отменённые</option></select>
                   </label>
                   <label class="compact-control">Публикация
                     <select id="calendar-publication"><option value="all">Все</option><option value="published">Опубликованные</option><option value="draft">Черновики</option></select>

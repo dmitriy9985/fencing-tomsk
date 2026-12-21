@@ -8,6 +8,8 @@ import { build as calendarFile, googleCalendarUrl } from "../js/event-calendar.m
 
 import markdown from "../js/editor-markdown.js";
 import newsBlocks from "../js/news-blocks.js";
+import "../js/sports-season.js";
+const sports = globalThis.FFTOSportsSeason;
 import competitionSchedule from "../js/competition-schedule.js";
 import competitionPartners from "../js/competition-partners.js";
 
@@ -22,7 +24,7 @@ const sourceFolders = new Set(["admin", "images", "js"]);
 const requiredAssets = new Set(["support/payment-qr.png", "training/training.css", "admin/results-import-template.csv"]);
 const rootFiles = new Set(["CNAME", "styles.css", "robots.txt", "sitemap.xml", "index.html"]);
 const newsFields = "id,published,title,date,date_label,summary,content,image_url,cover_position,cover_fit,content_blocks,photos:news_photos(id,image_url,image_path,caption,alt_text,sort_order)";
-const eventFields = "id,published,title,start_date,end_date,date_precision,date_month,date_year,location,category_label,description,start_time,meeting_time,time_zone,organizer_contact,regulation_url,document_title,document_url,participant_groups,weapon_label,schedule,updated_at,results:competition_results(id,news_id,published,competition_date)" + competitionPartners.relation;
+const eventFields = "id,published,title,start_date,end_date,date_precision,date_month,date_year,location,category_label,status_override,eligibility_note,description,start_time,meeting_time,time_zone,organizer_contact,regulation_url,document_title,document_url,participant_groups,weapon_label,schedule,updated_at,results:competition_results(id,news_id,published,competition_date)" + competitionPartners.relation;
 const escaped = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => escaped[char]);
 const route = (kind, id) => `/${kind === "news" ? "news" : "calendar/event"}/${id}/`;
@@ -161,12 +163,12 @@ ${relatedMarkup(links, true)}${hero}<div class="news-detail-content">${body}</di
 }
 
 function eventContent(item, links = []) {
-  const date = eventDate(item);
+  const date = eventDate(item), phase = sports.publicStatus(item), archived = phase === "past";
   const time = (value) => value ? value.slice(0, 5) + (item.time_zone === "Asia/Tomsk" ? " по Томску" : " по местному времени") : "";
   const participants = (item.participant_groups || []).map(({ label, birth_years }) => [label, birth_years].filter(Boolean).join(" · ")).filter(Boolean).join("; ");
   const facts = [
-    ["Где", item.location], ["Категория соревнования", item.category_label], ["Участники", participants],
-    ["Оружие", item.weapon_label], ["Сбор", time(item.meeting_time)], ["Первый старт", time(item.start_time)],
+    ["Где", item.location], ["Категория соревнования", item.category_label], ["Кто допускается", sports.admissionText(item, phase)], ["Группы участников", participants],
+    ["Оружие", item.weapon_label],
     ["Связь с организатором", item.organizer_contact]
   ].filter(([, value]) => value).map(([label, value]) => `<dt>${label}</dt><dd>${escape(value)}</dd>`).join("");
   const link = (label, url) => `<a class="result-action" href="${escape(url)}">${escape(label)}</a>`;
@@ -174,7 +176,7 @@ function eventContent(item, links = []) {
     .map(([label, url]) => [label, publicDocument(url)]).filter(([label, url]) => label && url).map(([label, url]) => link(label, url.href)).join("");
   let calendars = "";
   try {
-    if (calendarFile(item)) {
+    if (sports.mayExport(item, phase) && calendarFile(item)) {
       const apple = projectOrigin + `/functions/v1/calendar-event-ics/${item.id}.ics`;
       calendars = `<details class="event-calendar-options"><summary class="button button-red">Добавить в календарь</summary><div class="event-calendar-choices">${link("Apple Календарь", apple)} ${link("Google Календарь", googleCalendarUrl(item))}</div></details>`;
     }
@@ -182,11 +184,20 @@ function eventContent(item, links = []) {
     // Missing or invalid time zone does not prevent the public card from rendering.
   }
   const description = item.description ? `<section><h2>О соревновании</h2><div class="formatted-event-description">${markdown.render(item.description, { firstHeading: 3 })}</div></section>` : "";
+  const source = Object.fromEntries(["date_precision", "start_date", "end_date", "date_year", "date_month", "status_override"]
+    .filter(key => item[key] != null).map(key => [key, item[key]]));
+  const badge = `<span class="event-phase" data-phase="${phase}" data-phase-input="${escape(JSON.stringify(source))}">${sports.statusLabel(phase)}</span>`;
+  const timeFacts = [["Сбор", time(item.meeting_time)], ["Первый старт", time(item.start_time)]]
+    .filter(([,v]) => v).map(([label,v]) => `<dt>${label}</dt><dd>${escape(v)}</dd>`).join("");
+  const times = timeFacts ? `<dl class="event-times">${timeFacts}</dl>` : "";
+  const programContent = (archived ? times : "") + competitionSchedule.render(item.schedule, item.time_zone) + description;
+  const program = programContent ? `<details class="event-program"${archived ? "" : " open"}><summary>${archived ? "Архивная программа и подробности" : "Программа и подробности"}</summary>${programContent}</details>` : "";
+  const related = relatedMarkup(links);
   const documentSection = documents ? `<section><h2>Документы</h2>${documents}</section>` : "";
   return {
     description: compact([date, item.location, markdown.plainText(item.description) || item.category_label || item.title].filter(Boolean).join(" · ")),
-    content: `<p class="event-category">${escape(date)}</p><h1>${escape(item.title)}</h1>${facts ? `<dl>${facts}</dl>` : ""}
-${competitionSchedule.render(item.schedule, item.time_zone)}${description}${competitionPartners.render(item.partners, projectOrigin)}${documentSection}${relatedMarkup(links)}${calendars}`
+    content: `${badge}<p class="event-category">${escape(date)}</p><h1>${escape(item.title)}</h1>${archived ? related : ""}${facts ? `<dl>${facts}</dl>` : ""}
+${archived ? "" : times}${program}${competitionPartners.render(item.partners, projectOrigin)}${documentSection}${archived ? "" : related}${calendars}`
   };
 }
 
@@ -229,7 +240,7 @@ async function publishedRows(table, fields, publicKey, request) {
       headers: { apikey: publicKey, "Cache-Control": "no-cache" }, signal: AbortSignal.timeout(20_000)
     });
     if (!response.ok) {
-      const optionalFields = table === "news" ? ["cover_position", "cover_fit", "content_blocks"] : table === "competition_events" ? ["schedule"] : [];
+      const optionalFields = table === "news" ? ["cover_position", "cover_fit", "content_blocks"] : table === "competition_events" ? ["schedule", "status_override", "eligibility_note"] : [];
       if (optionalFields.length && response.status === 400) {
         const error = await response.json().catch(() => null);
         if (table === "competition_events" && fields.includes(competitionPartners.relation)

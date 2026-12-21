@@ -144,6 +144,11 @@ try {
     await page.clock.setFixedTime(new Date("2026-12-06T16:59:00Z"));
     await page.goto(origin + "/training/");
     await expect(date).toHaveValue("2026-12-06");
+    await expect(page.locator("[data-training-range]")).toContainText("Воскресенье, 6 декабря");
+    await expect(page.locator("[data-training-summary]")).toContainText("время уточните");
+    await expect(page.locator("[data-training-status]")).toHaveText("На сегодня изменений не опубликовано.");
+    assert.match(publicReads.filter(row => row.range).at(-1).range, /original_date.gte.2026-12-06,original_date.lte.2026-12-06/);
+    await page.getByRole("button", { name: "Ближайшие" }).click();
     await expect(page.locator("[data-training-range]")).toContainText("Ближайшие 14 дней");
     await expect(page.locator(".training-change-all")).toHaveCount(1);
     await expect(page.locator(".training-change-all")).toContainText("Выходной после соревнований");

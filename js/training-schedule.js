@@ -174,6 +174,10 @@
   const picker = root.querySelector("[data-training-date]");
   const range = root.querySelector("[data-training-range]");
   const upcoming = root.querySelector("[data-training-upcoming]");
+  const todayButton = root.querySelector("[data-training-today]");
+  const title = root.querySelector("[data-training-title]");
+  const summary = root.querySelector("[data-training-summary]");
+  const changesLabel = root.querySelector("[data-training-changes-label]");
   const shortDate = new Intl.DateTimeFormat("ru-RU", { timeZone: zone, day: "numeric", month: "short" });
   const periods = {
     "morning-1": "Утро", "morning-2": "Утро", afternoon: "День",
@@ -206,7 +210,7 @@
       rows.push(row);
     }
     for (const [day, note, detail] of [
-      ["Суббота", "Выходной"],
+      ...(!slots.some(slot => slot.weekdays.includes(6)) ? [["Суббота", "Выходной"]] : []),
       ["Воскресенье", "Боевая практика", "Время уточняется"]
     ]) {
       const row = element("div", "", "training-regular-row training-weekend");
@@ -218,7 +222,26 @@
     regular.replaceChildren(...rows);
   }
 
-  function showChanges(start, end, isUpcoming, slots, changes) {
+  function showToday(day, slots, changes) {
+    // Includes incoming rescheduled slots, excludes cancelled and outgoing ones.
+    // These are hall intervals, not a confirmation for any particular group.
+    const all = occurrences(slots, changes, day);
+    const times = all.filter(item => item.date === day && item.status !== "cancelled")
+      .sort((a, b) => a.time.localeCompare(b.time)).map(item => timeRange(item));
+    if (!times.length && all.length && dayOfWeek(day) !== 7) return; // the changes list explains the affected times
+    const heading = element("h3", "Часы зала сегодня");
+    const content = element("div", "", "training-today-hours");
+    for (const time of [...new Set(times)]) content.append(element("span", time));
+    if (dayOfWeek(day) === 7) content.append(element("p", "Боевая практика: время уточните у тренера."));
+    else if (!times.length) content.append(element("p", dayOfWeek(day) === 6
+      ? "Суббота: выходной по обычному расписанию." : "Часы на этот день не указаны. Уточните у тренера."));
+    summary.replaceChildren(heading, content);
+    if (times.length) summary.append(element("p", "По опубликованному расписанию, с учётом переносов. Время вашей группы уточните у тренера."));
+    summary.hidden = false;
+  }
+
+  function showChanges(start, end, mode, slots, changes) {
+    const isUpcoming = mode === "upcoming";
     const byId = new Map(slots.map(slot => [slot.id, slot]));
     const now = Date.now();
     const inPeriod = (day, time) => day >= start && day <= end
@@ -252,7 +275,7 @@
         previousDay = day;
         const dayLessons = occurrences(slots, changes, day);
         const reason = notificationReason(lesson.reason);
-        fullCancellation = dayLessons.length > 0 && dayLessons.every(item => item.date === day
+        fullCancellation = dayOfWeek(day) !== 7 && dayLessons.length > 0 && dayLessons.every(item => item.date === day
           && item.status === "cancelled" && notificationReason(item.reason) === reason);
         if (fullCancellation) {
           const row = element("li", "", "training-change training-change-cancelled training-change-all");
@@ -292,24 +315,37 @@
       row.append(details);
       entries.append(row);
     }
-    const empty = isUpcoming ? "На ближайшие 14 дней изменений нет." : "На этой неделе изменений нет.";
+    const empty = mode === "today" ? "На сегодня изменений не опубликовано." : isUpcoming ? "На ближайшие 14 дней изменений нет." : "На этой неделе изменений нет.";
     status.textContent = lessons.length ? "" : empty;
   }
 
   let request = 0;
   let slotsRequest;
-  async function refresh(selectedDay) {
-    const isUpcoming = !selectedDay;
-    const start = isUpcoming ? today() : weekStart(selectedDay);
-    const end = addDays(start, isUpcoming ? 13 : 6);
+  let dateAtLoad;
+  async function refresh() {
+    dateAtLoad = today();
+    const start = mode === "week" ? weekStart(selectedDay) : dateAtLoad;
+    const end = addDays(start, { today: 0, week: 6, upcoming: 13 }[mode]);
     const token = ++request;
-    picker.value = selectedDay || start;
-    upcoming.setAttribute("aria-pressed", String(isUpcoming));
-    const dates = weekFormat.formatRange(timestamp(start, "12:00"), timestamp(end, "12:00"));
-    range.textContent = (isUpcoming ? "Ближайшие 14 дней · " : "Неделя · ") + dates;
+    picker.value = mode === "week" ? selectedDay : start;
+    upcoming.setAttribute("aria-pressed", String(mode === "upcoming"));
+    todayButton.setAttribute("aria-pressed", String(mode === "today"));
+    title.textContent = mode === "today" ? "Сегодня в зале" : "Изменения в расписании";
+    summary.hidden = true;
+    changesLabel.hidden = mode !== "today";
+    range.textContent = mode === "today" ? notificationDay(start) + " · Томск"
+      : (mode === "upcoming" ? "Ближайшие 14 дней · " : "Неделя · ") +
+        weekFormat.formatRange(timestamp(start, "12:00"), timestamp(end, "12:00"));
     status.textContent = "Загружаем изменения…";
     list.replaceChildren();
-    const currentSlotsRequest = slotsRequest ||= publicRead("training_slots");
+    const currentSlotsRequest = slotsRequest ||= publicRead("training_slots").then(slots => {
+      if (!slots.length || !slots.every(slot => slot.id && Array.isArray(slot.weekdays)
+        && slot.weekdays.length && slot.weekdays.every(day => Number.isInteger(day) && day >= 1 && day <= 7)
+        && validTime((slot.starts_at || "").slice(0, 5)) && validTime((slot.ends_at || "").slice(0, 5)))) {
+        throw new Error("Нет проверяемого расписания.");
+      }
+      return slots;
+    });
     const slotsForPeriod = currentSlotsRequest.then(slots => {
       if (token === request) {
         showRegular(slots);
@@ -330,37 +366,60 @@
         publicRead("training_exceptions", { or: "(" + rangeFilter(start, end) + ")" })
       ]);
       if (token !== request) return;
-      showChanges(start, end, isUpcoming, slots, changes);
+      // An unknown slot/type cannot be presented as an absence of changes.
+      if (changes.some(change => !slots.some(slot => slot.id === change.slot_id)
+        || !validDay(change.original_date) || !["regular", "cancelled", "moved"].includes(change.status)
+        || (change.moved_date && !validDay(change.moved_date))
+        || (change.moved_time && !validTime(change.moved_time.slice(0, 5)))
+        || (change.status === "moved" && (!change.moved_date || !change.moved_time)))) {
+        throw new Error("Неизвестное изменение расписания.");
+      }
+      if (mode === "today") showToday(start, slots, changes);
+      showChanges(start, end, mode, slots, changes);
     } catch {
       if (token !== request) return;
-      status.textContent = "Не удалось проверить актуальные изменения. Попробуйте обновить страницу.";
+      status.textContent = "Расписание не подтверждено: не удалось проверить изменения. Нажмите «Обновить» или позвоните в федерацию.";
     }
   }
 
-  function selectPeriod(day) {
+  function selectPeriod(period, day = null) {
     const url = new URL(location.href);
-    url.searchParams.delete("date");
+    if (period === "week") url.searchParams.set("date", day);
+    else url.searchParams.delete("date");
     history.replaceState(history.state, "", url);
+    mode = period;
     selectedDay = day;
-    refresh(selectedDay);
+    refresh();
   }
 
   picker.addEventListener("change", () => {
-    if (validDay(picker.value)) selectPeriod(picker.value);
+    if (validDay(picker.value)) selectPeriod("week", picker.value);
   });
-  root.querySelector("[data-training-today]").addEventListener("click", () => selectPeriod(today()));
+  todayButton.addEventListener("click", () => selectPeriod("today"));
   root.querySelector("[data-training-refresh]").addEventListener("click", () => {
     slotsRequest = null;
-    refresh(selectedDay);
+    refresh();
   });
-  upcoming.addEventListener("click", () => selectPeriod(null));
+  upcoming.addEventListener("click", () => selectPeriod("upcoming"));
   root.querySelectorAll("[data-training-step]").forEach(button => {
     button.addEventListener("click", () => {
       const from = validDay(picker.value) ? picker.value : today();
-      selectPeriod(addDays(from, Number(button.dataset.trainingStep)));
+      selectPeriod("week", addDays(from, Number(button.dataset.trainingStep)));
     });
   });
   const requestedDay = new URLSearchParams(location.search).get("date");
   let selectedDay = validDay(requestedDay) ? requestedDay : null;
-  refresh(selectedDay);
+  let mode = selectedDay ? "week" : "today";
+  const checkDate = () => {
+    if (!document.hidden && mode !== "week" && today() !== dateAtLoad) refresh();
+  };
+  document.addEventListener("visibilitychange", checkDate);
+  window.addEventListener("focus", checkDate);
+  // One wake-up at local midnight, not repeated polling of the backend.
+  function watchMidnight() {
+    const midnight = timestamp(addDays(today(), 1), "00:00");
+    window.setTimeout(() => { checkDate(); watchMidnight(); }, Math.max(1000, midnight - Date.now() + 100));
+  }
+  watchMidnight();
+  refresh();
 })();

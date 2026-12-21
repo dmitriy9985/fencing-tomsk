@@ -4,17 +4,18 @@
   <link rel="canonical" href="https://fencing-tomsk.ru/results/">
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Результаты соревнований спортсменов Томской области."><meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
-  <title>Результаты · Федерация фехтования Томской области</title><link rel="icon" type="image/png" sizes="16x16" href="/images/logo/logoffto-16.png"><link rel="icon" type="image/png" sizes="32x32" href="/images/logo/logoffto.png?v=3.1"><link rel="stylesheet" href="/styles.css?v=results-city-1"><link rel="stylesheet" href="/js/results-layout.css?v=1">
-  <script defer src="/js/editor-markdown.js"></script><script defer src="/js/site.js"></script><script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4"></script><script defer src="/js/publication-routes.js"></script><script defer src="/js/supabase-config.js"></script><script defer src="/js/sports-season.js?v=1"></script><script defer src="/js/results-page.js?v=layout-1"></script>
+  <title>Результаты · Федерация фехтования Томской области</title><link rel="icon" type="image/png" sizes="16x16" href="/images/logo/logoffto-16.png"><link rel="icon" type="image/png" sizes="32x32" href="/images/logo/logoffto.png?v=3.1"><link rel="stylesheet" href="/styles.css?v=results-city-1"><link rel="stylesheet" href="/js/results-layout.css?v=filters-2">
+  <script defer src="/js/editor-markdown.js"></script><script defer src="/js/site.js?v=ux-p1p2"></script><script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4"></script><script defer src="/js/publication-routes.js"></script><script defer src="/js/supabase-config.js"></script><script defer src="/js/sports-season.js?v=1"></script><script defer src="/js/results-page.js?v=search-2"></script>
+  <link rel="stylesheet" href="/js/ux-navigation.css?v=1">
 </head>
 <body data-page="results">
   <a class="skip-link" href="#main-content">Перейти к содержанию</a>
   <header class="site-header"><div class="wrap header-inner"><a class="brand" href="/" aria-label="На главную"><img src="/images/logo/ffto-emblem-tgpu-144.webp?v=3cd7a2013566" width="144" height="144" alt=""><span><b>Фехтование в Томске</b><small>Федерация фехтования Томской области</small></span></a><button class="mobile-menu" id="mobile-menu" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Открыть меню"><span></span><span></span><span></span></button><nav class="desktop-nav site-nav" id="site-nav" aria-label="Основная навигация">
-        <a href="/" data-nav="home">Главная</a><a href="/news/" data-nav="news">Новости</a><a href="/training/" data-nav="training">Тренировки</a><a href="/calendar/" data-nav="calendar">Календарь</a><a href="/results/" data-nav="results">Результаты</a>
-        <details class="nav-more"><summary>Ещё</summary><div class="nav-more-links"><a href="/coaches/" data-nav="coaches">Тренеры</a><a href="/organizations/" data-nav="organizations">Организации</a><a href="/equipment/" data-nav="equipment">Экипировка</a><a href="/gallery/" data-nav="gallery">Галерея</a><a href="/contacts/" data-nav="contacts">Контакты</a><a href="/support/" data-nav="support">Поддержать федерацию</a></div></details>
+        <a href="/" data-nav="home">Главная</a><a href="/news/" data-nav="news">Новости</a><a href="/training/" data-nav="training">Расписание занятий</a><a href="/calendar/" data-nav="calendar">Календарь турниров</a><a href="/results/" data-nav="results">Результаты</a>
+        <details class="nav-more"><summary>Другие разделы</summary><div class="nav-more-links"><a href="/coaches/" data-nav="coaches">Тренеры</a><a href="/organizations/" data-nav="organizations">Где заниматься</a><a href="/equipment/" data-nav="equipment">Экипировка</a><a href="/gallery/" data-nav="gallery">Галерея</a><a href="/contacts/" data-nav="contacts">Контакты</a><a href="/support/" data-nav="support">Поддержать федерацию</a></div></details>
         <a href="/start/" data-nav="start" class="button button-red nav-start">Начать заниматься</a>
       </nav></div></header>
-  <main id="main-content">
+  <main id="main-content" tabindex="-1">
     <section class="page-hero"><div class="wrap page-hero-inner"><div><p class="kicker kicker-light">Спортивные достижения</p><h1>Результаты</h1><p>Итоги соревнований и выступления фехтовальщиков Томской области.</p></div><img class="page-hero-icon" src="/images/icons/medal.svg" alt=""></div></section>
     <section class="section results-section page-section">
       <div class="wrap">
@@ -23,7 +24,7 @@
           <p class="section-note">Выберите зачёт, чтобы увидеть места и составы. Предыдущие сезоны доступны в архиве.</p>
         </div>
         <form class="results-filters" id="results-filters" aria-label="Фильтры результатов" hidden>
-          <label class="results-search">Найти участника или команду<input type="search" id="results-search" placeholder="Фамилия или название команды" autocomplete="off"></label>
+          <label class="results-search">Найти участника или команду<input type="search" id="results-search" placeholder="Фамилия, имя или название команды" maxlength="300" autocomplete="off"></label>
           <button class="results-tomsk-toggle" id="results-tomsk" type="button" aria-pressed="false">Томск и Томская область</button>
           <label>Спортивный сезон<select id="results-season"><option value="all">Все сезоны</option></select></label>
           <details class="results-extra-filters" id="results-extra-filters">
@@ -35,8 +36,12 @@
               <label>Формат<select id="results-format"><option value="">Все форматы</option><option value="individual">Личные</option><option value="team">Командные</option></select></label>
             </div>
           </details>
-          <button class="text-link results-reset" id="results-reset" type="button" hidden>Сбросить фильтры</button>
         </form>
+        <div id="results-active-filters" class="results-active-filters" role="group" aria-labelledby="results-active-label" hidden>
+          <p id="results-active-label">Активные фильтры</p>
+          <ul id="results-filter-chips" class="results-filter-chips"></ul>
+          <button class="text-link results-reset" id="results-reset" type="button" hidden>Сбросить фильтры</button>
+        </div>
         <p class="results-count" id="results-count" aria-live="polite"></p>
         <div class="results-list" id="results-list">
           <p>Для просмотра нужен актуальный опубликованный протокол.</p>
@@ -45,6 +50,6 @@
       </div>
     </section>
   </main>
-  <footer class="site-footer"><div class="wrap footer-main"><div class="footer-brand"><img src="/images/logo/ffto-emblem-tgpu-144.webp?v=3cd7a2013566" width="144" height="144" alt=""><div><b>Федерация фехтования<br>Томской области</b><p>Официальный информационный ресурс региональной спортивной общественной организации.</p></div></div><div><h3>Разделы</h3><div class="footer-links"><a href="/news/">Новости</a><a href="/calendar/">Календарь</a><a href="/results/">Результаты</a><a href="/coaches/">Тренеры</a><a href="/organizations/">Организации</a><a href="/gallery/">Галерея</a><a href="/support/">Поддержать федерацию</a></div></div><div><h3>Контакты</h3><div class="footer-contacts"><a class="footer-contact-item" href="tel:+79833410327"><img src="/images/icons/phone.svg" alt="" aria-hidden="true"><span>8 (983) 341-03-27</span></a><a class="footer-contact-item" href="mailto:fencingtomsk@mail.ru"><img src="/images/icons/mail.svg" alt="" aria-hidden="true"><span>fencingtomsk@mail.ru</span></a><span class="footer-contact-item"><img src="/images/icons/location.svg" alt="" aria-hidden="true"><span>Томск, пр. Ленина, 207</span></span></div></div></div><div class="wrap footer-bottom"><span>© 2026 Федерация фехтования Томской области</span><span>Официальный сайт</span><a class="footer-privacy" href="/privacy/">Конфиденциальность</a></div></footer>
+  <footer class="site-footer"><div class="wrap footer-main"><div class="footer-brand"><img src="/images/logo/ffto-emblem-tgpu-144.webp?v=3cd7a2013566" width="144" height="144" alt=""><div><b>Федерация фехтования<br>Томской области</b><p>Официальный информационный ресурс региональной спортивной общественной организации.</p></div></div><div><h3>Разделы</h3><div class="footer-links"><a href="/news/">Новости</a><a href="/calendar/">Календарь турниров</a><a href="/results/">Результаты</a><a href="/coaches/">Тренеры</a><a href="/organizations/">Где заниматься</a><a href="/gallery/">Галерея</a><a href="/support/">Поддержать федерацию</a></div></div><div><h3>Контакты</h3><div class="footer-contacts"><a class="footer-contact-item" href="tel:+79833410327"><img src="/images/icons/phone.svg" alt="" aria-hidden="true"><span>8 (983) 341-03-27</span></a><a class="footer-contact-item" href="mailto:fencingtomsk@mail.ru"><img src="/images/icons/mail.svg" alt="" aria-hidden="true"><span>fencingtomsk@mail.ru</span></a><span class="footer-contact-item"><img src="/images/icons/location.svg" alt="" aria-hidden="true"><span>Томск, пр. Ленина, 207</span></span></div></div></div><div class="wrap footer-bottom"><span>© 2026 Федерация фехтования Томской области</span><span>Официальный сайт</span><a class="footer-privacy" href="/privacy/">Конфиденциальность</a></div></footer>
 </body>
 </html>

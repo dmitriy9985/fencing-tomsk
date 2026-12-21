@@ -15,11 +15,17 @@ const result = (id, result_scope, entries, extra = {}) => ({
 const all = Array.from({ length: 300 }, (_, i) => entry(i + 1, "Спортсмен " + (i + 1), i % 2 ? "Омск" : "Томск"));
 all[3].place = 3; // shared bronze; no place 4
 all[289].participant_name = "Фёдоров";
+all[35].participant_name = "Синицын Фёдор";
 const currentEvent = {id: 1, title: "Кубок ФФТО", date_precision: "exact", start_date: "2026-10-10"};
 const data = [
   result(11, "ffto", all, {event_id: 1, event: currentEvent}),
   result(12, "ffto", [entry(18, "Команда Сокол", "Омск", {
     weapon: "Сабля", age_category: "Юниоры", competition_format: "team", team_members: ["Тестов Д."]
+  })], {event_id: 1, event: currentEvent}),
+  result(20, "ffto", [entry(2, "Первый состав", "Томск", {
+    weapon: "Сабля", age_category: "Юниоры", competition_format: "team", team_members: ["Фёдор Синицын", "Кирилл Чужаков"]
+  }), entry(11, "Второй состав", "Томск", {
+    weapon: "Сабля", age_category: "Юниоры", competition_format: "team", team_members: ["Фёдор Синицын"]
   })], {event_id: 1, event: currentEvent}),
   result(13, "away", [entry(21, "Выездной Томич", "  г.ТОМСК  "), entry(22, "Выездной тест", "г Томск"),
     entry(23, "Выездной пример", "город Томск"), entry(1, "Чужой победитель", "Уфа"),
@@ -71,6 +77,9 @@ try {
     await page.waitForFunction(() => document.getElementById("results-count").textContent.includes("Найдено: 3"));
     const season = page.locator("#results-season");
     assert.equal(await season.inputValue(), "2026/2027");
+    const chips = page.locator("#results-filter-chips");
+    assert.equal(await chips.getByRole("button", {name:"Снять фильтр «Сезон: 2026/2027»"}).count(),1);
+
     assert.match(await page.evaluate(() => window.fixtureQuery), /date_year,date_month/);
     assert.deepEqual(await list.locator("article h3").allTextContents(), ["Кубок ФФТО", "Турнир 13", "Турнир 19"]);
     assert.equal(await list.locator(".result-highlights").count(), 0);
@@ -89,7 +98,7 @@ try {
     assert.deepEqual(new Set(await originFilter.locator("option").allTextContents()), new Set([
       "Все города и регионы", "Томск и Томская область", "Иркутск", "Иркутская область", "Красноярский край", "Омск", "Томск", "Томская область", "Томский район"
     ]));
-    const quickTomsk = page.getByRole("button", {name: "Томск и Томская область"});
+    const quickTomsk = page.getByRole("button", {name: "Томск и Томская область", exact: true});
     await quickTomsk.click();
     assert.equal(await quickTomsk.getAttribute("aria-pressed"), "true");
     assert.equal(await originFilter.locator("option:checked").innerText(), "Томск и Томская область");
@@ -98,8 +107,9 @@ try {
     ]);
     assert(!/Выездной регион скрыт|Выездная смешанная скрыта/.test(await list.textContent()));
     assert.equal(await list.locator(".result-section[open]").count(), 0);
-    await quickTomsk.click();
+    await chips.getByRole("button", {name:"Снять фильтр «Город / регион: Томск и Томская область»"}).click();
     assert.equal(await quickTomsk.getAttribute("aria-pressed"), "false");
+    assert.equal(await season.inputValue(), "2026/2027");
     await originFilter.selectOption("Томская область");
     assert.deepEqual(await list.locator("#result-19 .result-section b").allTextContents(), ["Спортсмен из области", "Смешанная региональная"]);
     assert.deepEqual(await list.locator("#result-19 .result-section .result-city-tomsk").allTextContents(), ["ТОМСКАЯ   ОБЛАСТЬ"]);
@@ -132,7 +142,21 @@ try {
     await section.getByRole("button", {name: "Назад"}).click();
     assert.equal(await section.locator(".result-place").first().innerText(), "251-е место");
     const search = page.locator("#results-search");
-    await search.fill("федор");
+    for (const fullName of ["Синицын", "Фёдор СИНИЦЫН", "Синицын   федор"]) {
+      await search.fill(fullName);
+      assert.match(await count.innerText(), /Личных записей: 1 · Командных записей: 2/);
+      const positions = await list.locator(".result-section[open] .result-place").allTextContents();
+      assert.deepEqual(new Set(positions), new Set(["36-е место", "2-е место", "11-е место"]));
+      assert.equal(await list.locator("details.team-members[open]").count(), 2);
+    }
+    await search.fill("Фёдор Чужаков");
+    assert.match(await count.innerText(), /Личных записей: 0 · Командных записей: 0/);
+    assert.match(await list.innerText(), /фильтрам результатов нет/);
+    await search.fill("Первый состав");
+    assert.match(await count.innerText(), /Личных записей: 0 · Командных записей: 1/);
+    assert.equal(await list.locator(".result-section[open] .result-place").innerText(), "2-е место");
+    assert.equal(await list.locator("details.team-members[open]").count(), 0);
+    await search.fill("федоров");
     assert.equal(await list.locator(".result-section .result-place").innerText(), "290-е место");
     await page.locator("#results-city").selectOption("Омск");
     await page.locator("#results-age").selectOption("До 15 лет");
@@ -141,8 +165,15 @@ try {
     await page.locator("#results-weapon").selectOption("Шпага");
     assert.equal(await list.locator(".result-section b").innerText(), "Фёдоров");
     await page.locator("#results-city").selectOption("Томск");
+    await more.locator("summary").click();
     assert.match(await list.innerText(), /фильтрам результатов нет/);
+    assert.match(await chips.innerText(), /Город \/ регион: Томск/);
+    await chips.getByRole("button", {name:"Снять фильтр «Город / регион: Томск»"}).click();
+    assert.equal(await list.locator(".result-section .result-place").innerText(), "290-е место");
+    assert.equal(await search.inputValue(), "федоров");
+    assert.equal(await page.locator("#results-format").inputValue(), "individual");
     await page.locator("#results-reset").click();
+    await more.locator("summary").click();
     await search.fill("команда сок");
     assert.equal(await list.locator(".result-section .result-place").innerText(), "18-е место");
     assert.equal(await list.getByText("Состав команды").isVisible(), true);
@@ -192,6 +223,10 @@ try {
     assert.equal(await list.locator("#result-19 .result-section").count(), 2);
     assert.equal(await list.locator('#result-19 .result-section[open] .result-place').first().innerText(), "37-е место");
     assert.equal(await list.locator(".result-section[open]").count(), 1);
+    await chips.getByRole("button", {name:"Снять фильтр «Сезон: 2026/2027»"}).click();
+    assert.equal(await season.inputValue(), "all");
+    assert.match(page.url(), /season=all/);
+    assert.equal(await chips.getByRole("button", {name:/Снять фильтр «Сезон:/}).count(), 0);
     await page.goto(origin + "/results/?offline");
     await page.waitForFunction(()=>document.querySelector("#results-count").textContent.includes("Не удалось загрузить"));
     assert.equal(await page.locator("#results-list article, #results-list li").count(),0);

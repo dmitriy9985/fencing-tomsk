@@ -109,12 +109,30 @@ try {
       const form = document.getElementById("news-form").getBoundingClientRect();
       const editor = document.querySelector(".news-block-table-scroll");
       const preview = document.querySelector(".news-block-table-wrap");
-      return {clientWidth,scrollWidth,formRight:form.right,
-        editorScroll:editor.scrollWidth > editor.clientWidth,previewScroll:preview.scrollWidth > preview.clientWidth};
+      const firstLabel = preview.querySelector(".news-block-card-label");
+      return {clientWidth,scrollWidth,formRight:form.right, compact:preview.dataset.compact,
+        editorScroll:editor.scrollWidth > editor.clientWidth,previewScroll:preview.scrollWidth > preview.clientWidth,
+        labelDisplay:getComputedStyle(firstLabel).display};
     });
     assert(sizes.scrollWidth <= sizes.clientWidth + 1, JSON.stringify(sizes));
     assert(sizes.formRight <= width, JSON.stringify(sizes));
-    if (width < 500) assert(sizes.editorScroll && sizes.previewScroll, JSON.stringify(sizes));
+    assert.equal(sizes.compact, "cards");
+    assert.equal(sizes.previewScroll, false, JSON.stringify(sizes));
+    if (width < 500) assert(sizes.editorScroll && sizes.labelDisplay !== "none", JSON.stringify(sizes));
+    else assert.equal(sizes.labelDisplay, "none");
+    const tableTree = await page.locator("#preview-full-text table").ariaSnapshot();
+    assert.match(tableTree,/columnheader "?3-е место"?(?=[:\n]|$)/);
+    assert.match(tableTree,/rowheader "?Учебный зачёт"?(?=[:\n]|$)/);
+    await page.evaluate(() => {
+      fixturesEditor.set({version:1,blocks:[{type:"table",caption:"Резервная прокрутка",headers:["Код","А","Б","В"],
+        rows:[["Учебный зачёт","Синтетическая команда","Синтетическая команда","Синтетическая команда"]]
+      }]},"");
+      document.querySelector("#preview-full-text").innerHTML =
+        FFTONewsBlocks.render(fixturesEditor.getPreview(), [], {preview:true});
+    });
+    const fallback = page.locator("#preview-full-text .news-block-table-wrap");
+    assert.equal(await fallback.getAttribute("tabindex"),"0");
+    if (width < 500) assert(await fallback.evaluate(el=>el.scrollWidth>el.clientWidth));
     assert.deepEqual(errors,[]);
     await page.close();
     console.log("OK: structured news admin, " + width + "px");

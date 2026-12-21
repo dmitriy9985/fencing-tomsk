@@ -104,8 +104,8 @@ test("allows only own raster assets or the matched public object, never signed p
 });
 
 
-test("table cells allow only paired strong emphasis and show a small-screen scroll hint for 4+ columns", () => {
-  const block = table("Пьедестал", ["Категория","1-е","2-е","3-е"], [
+test("an ambiguous wide table keeps its focusable horizontal scroll and safe strong emphasis", () => {
+  const block = table("Пьедестал", ["Код","1-е","2-е","3-е"], [
     ["Пример","**Томский призёр**","<span>Имя</span>","[не ссылка](/results/)"]
   ]);
   const html = render(body(block), [], config);
@@ -121,11 +121,42 @@ test("recognizes podium columns without changing their text or data", () => {
   ]);
   const html = render(body(block), [], config);
   assert.match(html, /news-block-table--podium/);
-  assert.equal((html.match(/data-medal="[123]"/g)||[]).length,3);
-  assert.match(html, /<th scope="row">Команды<\/th>/);
-  assert.match(html, /<td><strong>Победители<\/strong> \(Томск\)<\/td>/);
+  assert.equal((html.match(/class="news-podium-medal" data-medal="[123]"/g)||[]).length,3);
+  assert.match(html, /<th scope="row" role="rowheader">Команды<\/th>/);
+  assert.match(html, /<span class="news-block-card-value"><strong>Победители<\/strong> \(Томск\)<\/span>/);
   assert.match(html, /Красноярск; Новосибирск/);
   assert.doesNotMatch(render(body(table("Обычная",["Параметр","2-е место"],[["А","Строка одна\nСтрока две"]])),[],config),/news-podium/);
+});
+
+test("cards reuse table rows, keep literal values, and hide visual column-label copies from accessibility", () => {
+  const block = table("Параметры",["Группа","Где <место>","Старт"],
+    [["Первая", "Учебный зал", "08:40\n09:00"],["**Вторая**", "", "11:00"]]);
+  const html = render(body(block), [], config);
+  assert.match(html, /data-compact="cards"/);
+  assert.doesNotMatch(html, /news-block-scroll-hint|tabindex|<место>/);
+  assert.equal((html.match(/<table/g) || []).length, 1);
+  assert.equal((html.match(/Учебный зал/g) || []).length, 1);
+  assert.match(html, /<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Группа<\/th>/);
+  assert.match(html, /<th scope="row" role="rowheader"><strong>Вторая<\/strong><\/th>/);
+  assert.match(html, /class="news-block-card-label" aria-hidden="true">Где &lt;место&gt;<\/span><span class="news-block-card-value">Учебный зал/);
+  assert.match(html, /08:40\n09:00/);
+  assert.match(html, /class="news-block-card-value"><\/span>/);
+  assert.equal(block.rows[1][0], "**Вторая**");
+});
+
+test("tables with uncertain row titles, repeated headers or many columns retain their existing layout", () => {
+  for (const block of [
+    table("Один столбец",["Группа"], [["Первая"]]),
+    table("Пустой заголовок строки", ["Категория","Место"], [["","1-е"]]),
+    table("Неуникальный заголовок строки", ["Категория","Место"], [["Юниоры","1-е"],["**юниоры**","2-е"]]),
+    table("Неуникальный заголовок колонки", ["Категория","Место","место"], [["Юниоры","1-е","2-е"]]),
+    table("Слишком много колонок", ["Категория","А","Б","В","Г","Д"], [["Юниоры","1","2","3","4","5"]]),
+    table("Имена строк не определены", ["ФИО","Место"], [["Вася","1-е"]])
+  ]) {
+    const html = render(body(block), [], config);
+    assert.doesNotMatch(html, /data-compact=|news-block-card-label/);
+    assert.match(html, /role="region" aria-label="[^"]+" tabindex="0"/);
+  }
 });
 
 test("styles existing medal rosters only for a complete recognized Markdown pattern", () => {

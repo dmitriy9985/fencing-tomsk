@@ -3,11 +3,18 @@
 
   const config = window.SUPABASE_CONFIG;
   const publications = window.FFTO_PUBLICATIONS;
+  const sports = window.FFTOSportsSeason;
   if (publications?.redirecting) return;
   const calendar = document.querySelector("#calendar-list");
   const detail = document.getElementById("event-detail");
   const dialog = document.getElementById("calendar-dialog");
   const calendarPage = document.body.dataset.page === "calendar";
+
+  // A generated page may outlive yesterday's status, even when the API is offline.
+  const snapshotPhase = detail?.querySelector("[data-phase-input]");
+  if (sports && snapshotPhase) {
+    try { applyPhase(detail, JSON.parse(snapshotPhase.dataset.phaseInput)); } catch { /* Keep build snapshot. */ }
+  }
 
   if (!isConfigured(config) || (!calendarPage && typeof window.supabase?.createClient !== "function")) {
     if (!detail?.dataset.buildSnapshot) showCalendarError();
@@ -243,20 +250,22 @@
 
   async function loadCalendar() {
     const limit = parseLimit(calendar.dataset.limit);
-    const today = new Intl.DateTimeFormat("sv-SE", {
-      timeZone: "Asia/Tomsk", year: "numeric", month: "2-digit", day: "2-digit"
-    }).format(new Date());
+    const today = sports.today();
     const columns = "id,title,start_date,end_date,date_precision,date_month,date_year,sort_date,location,category_label,participant_groups,weapon_label,published,created_at";
     const endpoint = new URL("/rest/v1/competition_events", config.url);
     endpoint.search = new URLSearchParams({
-      select: columns,
+      select: columns + ",status_override,eligibility_note",
       published: "eq.true",
       order: "sort_date.asc,created_at.desc"
     });
     const select = document.getElementById("calendar-season");
     const headers = { apikey: config.anonKey };
     async function readPage() {
-      const response = await fetch(endpoint, { headers });
+      let response = await fetch(endpoint, { headers });
+      if (response.status === 400 && sports.missingMeta(await response.clone().json().catch(() => null))) {
+        endpoint.searchParams.set("select", columns);
+        response = await fetch(endpoint, { headers });
+      }
       if (!response.ok) throw new Error(`Календарь: HTTP ${response.status}`);
       const rows = await response.json();
       if (!Array.isArray(rows)) throw new Error("Получен некорректный ответ для календаря.");
@@ -280,10 +289,8 @@
     // The compact home preview has no season filter.
     const events = await readPage();
     function isUpcoming(item) {
-      if (item.published !== true) return false;
-      return item.date_precision === "month"
-        ? `${item.date_year}-${String(item.date_month).padStart(2, "0")}` >= today.slice(0, 7)
-        : (item.end_date || item.start_date) >= today;
+      if (item.published !== true || item.status_override) return false;
+      return ["upcoming", "current"].includes(sports.eventStatus(item, today));
     }
     const upcoming = events.filter(isUpcoming);
     renderEvents(calendar, limit ? upcoming.slice(0, limit) : upcoming, "Ближайших соревнований пока нет.");
@@ -293,6 +300,7 @@
     const seasons = window.FFTOSportsSeason;
     const past = document.getElementById("calendar-past");
     const undated = document.getElementById("calendar-undated");
+    const changed = document.getElementById("calendar-changed");
     const rows = events.map(item => ({ item, season: seasons.forEvent(item), bounds: seasons.bounds(item) }));
     const current = seasons.current();
     const available = rows.map(row => row.season);
@@ -302,18 +310,21 @@
       const requested = seasons.toSelection(location.search, current);
       if (requested === rendered) return;
       const selection = seasons.options(select, available, requested);
-      const groups = {past: [], upcoming: [], unknown: []};
+      const groups = {past: [], upcoming: [], unknown: [], changed: []};
       const today = seasons.today();
       for (const {item, season, bounds} of rows) {
         if (!seasons.matches(selection, season, bounds)) continue;
-        const status = seasons.eventStatus(item, today);
-        groups[status === "current" ? "upcoming" : status].push(item);
+        const status = seasons.publicStatus(item, today);
+        const group = ["postponed", "cancelled"].includes(status) ? "changed" : status === "current" ? "upcoming" : status;
+        groups[group].push(item);
       }
       renderEvents(calendar, groups.upcoming, "Ближайших соревнований в выбранном периоде нет.");
       past.hidden = groups.past.length === 0;
       past.open = !groups.upcoming.length && !past.hidden;
       past.querySelector("summary").textContent = "Прошедшие соревнования: " + groups.past.length;
       past.querySelector(".event-list").replaceChildren(...groups.past.reverse().map(createEvent));
+      changed.hidden = !groups.changed.length;
+      changed.querySelector(".event-list").replaceChildren(...groups.changed.map(createEvent));
       undated.hidden = !groups.unknown.length;
       undated.querySelector(".event-list").replaceChildren(...groups.unknown.map(createEvent));
       rendered = requested;
@@ -329,6 +340,41 @@
     window.addEventListener("popstate", sync);
   }
 
+  function phaseBadge(item) {
+    const badge = document.createElement("span");
+    badge.className = "event-phase";
+    badge.dataset.phase = sports.publicStatus(item);
+    badge.textContent = sports.statusLabel(badge.dataset.phase);
+    return badge;
+  }
+  function applyPhase(target, item) {
+    const status = sports.publicStatus(item), badge = target.querySelector(".event-phase");
+    if (badge) {
+      badge.dataset.phase = status;
+      badge.textContent = sports.statusLabel(status);
+    }
+    const archive = status === "past";
+    let program = target.querySelector(".event-program");
+    const times = target.querySelector(".event-times");
+    if (archive && times) {
+      if (!program) {
+        program = document.createElement("details");
+        program.className = "event-program";
+        program.append(document.createElement("summary"));
+        times.after(program);
+      }
+      program.querySelector("summary").after(times);
+    }
+    if (program) {
+      program.open = !archive;
+      program.querySelector("summary").textContent = archive ? "Архивная программа и подробности" : "Программа и подробности";
+    }
+    if (archive) {
+      const links = target.querySelector("nav.result-actions"), title = target.querySelector("h1, h2");
+      if (links && title) title.after(links);
+    }
+    if (!sports.mayExport(item, status)) target.querySelector(".event-calendar-options")?.remove();
+  }
   function cardMessage(target, message) {
     const title = document.createElement(target === detail ? "h1" : "h2");
     title.textContent = "Соревнование";
@@ -343,7 +389,7 @@
     const partners = window.FFTOCompetitionPartners;
     const endpoint = new URL("/rest/v1/competition_events", config.url);
     endpoint.search = new URLSearchParams({
-      select: "id,title,start_date,end_date,date_precision,date_month,date_year,location,category_label,description,start_time,meeting_time,time_zone,organizer_contact,regulation_url,document_title,document_url,participant_groups,weapon_label,schedule,updated_at,results:competition_results(id,competition_date,news:news(id,title)),albums:gallery_albums(id,title)" + partners.relation,
+      select: "id,title,start_date,end_date,date_precision,date_month,date_year,location,category_label,status_override,eligibility_note,description,start_time,meeting_time,time_zone,organizer_contact,regulation_url,document_title,document_url,participant_groups,weapon_label,schedule,updated_at,results:competition_results(id,competition_date,news:news(id,title)),albums:gallery_albums(id,title)" + partners.relation,
       id: "eq." + id, published: "eq.true", "results.published": "eq.true",
       "results.news.published": "eq.true", "albums.published": "eq.true", "results.order": "competition_date.desc,id.desc"
     });
@@ -353,7 +399,7 @@
       while (response.status === 400) {
         const error = await response.json().catch(() => null);
         const select = endpoint.searchParams.get("select");
-        const missing = partners.missingRelation(error) ? partners.relation
+        const missing = sports.missingMeta(error) ? ",status_override,eligibility_note" : partners.missingRelation(error) ? partners.relation
           : ["42703", "PGRST204"].includes(error?.code) && error.message?.includes("schedule") ? ",schedule" : "";
         if (!missing || !select.includes(missing)) break;
         endpoint.searchParams.set("select", select.replace(missing, ""));
@@ -366,7 +412,7 @@
         cardMessage(target, "Соревнование не найдено или снято с публикации.");
         return;
       }
-      const exportModule = item.date_precision === "exact"
+      const exportModule = sports.mayExport(item)
         ? await import("./event-calendar.mjs?v=calendar-export").catch(() => null)
         : null;
       if (signal?.aborted) return;
@@ -469,33 +515,47 @@
     }
     const date = element("p", formatEventDateLabel(item));
     date.className = "event-category";
-    content.append(date, element(target === detail ? "h1" : "h2", item.title));
+    content.append(phaseBadge(item), date, element(target === detail ? "h1" : "h2", item.title));
     const facts = document.createElement("dl");
     function fact(label, value) {
       if (value) facts.append(element("dt", label), element("dd", value));
     }
     fact("Где", item.location);
     fact("Категория соревнования", item.category_label);
-    fact("Участники", (item.participant_groups || []).map(({ label, birth_years }) =>
+    fact("Кто допускается", sports.admissionText(item));
+    fact("Группы участников", (item.participant_groups || []).map(({ label, birth_years }) =>
       [label, birth_years].filter(Boolean).join(" · ")).filter(Boolean).join("; "));
     fact("Оружие", item.weapon_label);
+    const times = document.createElement("dl");
+    times.className = "event-times";
     for (const [label, time] of [["Сбор", item.meeting_time], ["Первый старт", item.start_time]]) {
-      if (time) fact(label, time.slice(0, 5) + (item.time_zone === "Asia/Tomsk" ? " по Томску" : " по местному времени"));
+      if (time) times.append(element("dt", label), element("dd",
+        time.slice(0, 5) + (item.time_zone === "Asia/Tomsk" ? " по Томску" : " по местному времени")));
     }
     fact("Связь с организатором", item.organizer_contact);
     if (facts.childElementCount) content.append(facts);
+    const program = document.createElement("details");
+    program.className = "event-program";
+    program.append(element("summary", "Программа и подробности"));
     const schedule = window.FFTOCompetitionSchedule.render(item.schedule, item.time_zone);
     if (schedule) {
       const template = document.createElement("template");
       template.innerHTML = schedule;
-      content.append(template.content);
+      program.append(template.content);
     }
     if (item.description) {
       const description = element("div");
       description.className = "formatted-event-description";
       description.innerHTML = window.FFTOMarkdown.render(item.description, { firstHeading: 3 });
-      section("О соревновании").append(description);
+      const block = element("section", "");
+      block.append(element("h2", "О соревновании"), description);
+      program.append(block);
     }
+    if (times.childElementCount) {
+      if (sports.publicStatus(item) === "past") program.querySelector("summary").after(times);
+      else content.append(times);
+    }
+    if (program.childElementCount > 1) content.append(program);
 
     const partners = window.FFTOCompetitionPartners.render(item.partners, config.url);
     if (partners) {
@@ -544,6 +604,7 @@
     } catch (error) {
       console.warn("Не удалось подготовить экспорт в календарь.", error);
     }
+    applyPhase(content, item);
     target.replaceChildren(content);
   }
 
@@ -609,7 +670,7 @@
     main.className = "event-main";
     const category = document.createElement("p");
     category.className = "event-category";
-    category.textContent = item.category_label || "Соревнование";
+    category.textContent = item.category_label ? "Категория: " + item.category_label : "Соревнование";
     const title = document.createElement("h3");
     const link = document.createElement("a");
     link.href = publications?.href("event", item.id) || "/calendar/event/?id=" + encodeURIComponent(item.id);
@@ -617,7 +678,16 @@
     link.dataset.eventId = String(item.id);
     link.textContent = item.title || "Без названия";
     title.append(link);
-    main.append(category, title);
+    main.append(phaseBadge(item), category, title);
+    const eligibility = sports.admissionText(item);
+    if (eligibility) {
+      const admission = document.createElement("p");
+      admission.className = "event-admission";
+      const label = document.createElement("strong");
+      label.textContent = "Кто допускается: ";
+      admission.append(label, eligibility);
+      main.append(admission);
+    }
     const place = item.location?.split(",", 1)[0].trim() || item.location?.trim();
     if (place) {
       const meta = document.createElement("div");

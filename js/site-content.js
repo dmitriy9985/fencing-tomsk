@@ -254,7 +254,7 @@
     const columns = "id,title,start_date,end_date,date_precision,date_month,date_year,sort_date,location,category_label,participant_groups,weapon_label,published,created_at";
     const endpoint = new URL("/rest/v1/competition_events", config.url);
     endpoint.search = new URLSearchParams({
-      select: columns + ",status_override,eligibility_note",
+      select: columns + ",status_override",
       published: "eq.true",
       order: "sort_date.asc,created_at.desc"
     });
@@ -293,7 +293,7 @@
       return ["upcoming", "current"].includes(sports.eventStatus(item, today));
     }
     const upcoming = events.filter(isUpcoming);
-    renderEvents(calendar, limit ? upcoming.slice(0, limit) : upcoming, "Ближайших соревнований пока нет.");
+    renderEvents(calendar, limit ? upcoming.slice(0, limit) : upcoming, "Ближайших соревнований пока нет.", "upcoming");
   }
 
   function setupCalendarSeasons(select, events) {
@@ -318,15 +318,15 @@
         const group = ["postponed", "cancelled"].includes(status) ? "changed" : status === "current" ? "upcoming" : status;
         groups[group].push(item);
       }
-      renderEvents(calendar, groups.upcoming, "Ближайших соревнований в выбранном периоде нет.");
+      renderEvents(calendar, groups.upcoming, "Ближайших соревнований в выбранном периоде нет.", "upcoming");
       past.hidden = groups.past.length === 0;
       past.open = !groups.upcoming.length && !past.hidden;
       past.querySelector("summary").textContent = "Прошедшие соревнования: " + groups.past.length;
-      past.querySelector(".event-list").replaceChildren(...groups.past.reverse().map(createEvent));
+      past.querySelector(".event-list").replaceChildren(...groups.past.reverse().map(item => createEvent(item, "past")));
       changed.hidden = !groups.changed.length;
-      changed.querySelector(".event-list").replaceChildren(...groups.changed.map(createEvent));
+      changed.querySelector(".event-list").replaceChildren(...groups.changed.map(item => createEvent(item)));
       undated.hidden = !groups.unknown.length;
-      undated.querySelector(".event-list").replaceChildren(...groups.unknown.map(createEvent));
+      undated.querySelector(".event-list").replaceChildren(...groups.unknown.map(item => createEvent(item)));
       rendered = requested;
     }
     sync();
@@ -340,11 +340,11 @@
     window.addEventListener("popstate", sync);
   }
 
-  function phaseBadge(item) {
+  function phaseBadge(phase) {
     const badge = document.createElement("span");
     badge.className = "event-phase";
-    badge.dataset.phase = sports.publicStatus(item);
-    badge.textContent = sports.statusLabel(badge.dataset.phase);
+    badge.dataset.phase = phase;
+    badge.textContent = sports.statusLabel(phase);
     return badge;
   }
   function applyPhase(target, item) {
@@ -515,7 +515,8 @@
     }
     const date = element("p", formatEventDateLabel(item));
     date.className = "event-category";
-    content.append(phaseBadge(item), date, element(target === detail ? "h1" : "h2", item.title));
+    const phase = sports.publicStatus(item);
+    content.append(phaseBadge(phase), date, element(target === detail ? "h1" : "h2", item.title));
     const facts = document.createElement("dl");
     function fact(label, value) {
       if (value) facts.append(element("dt", label), element("dd", value));
@@ -552,7 +553,7 @@
       program.append(block);
     }
     if (times.childElementCount) {
-      if (sports.publicStatus(item) === "past") program.querySelector("summary").after(times);
+      if (phase === "past") program.querySelector("summary").after(times);
       else content.append(times);
     }
     if (program.childElementCount > 1) content.append(program);
@@ -608,8 +609,8 @@
     target.replaceChildren(content);
   }
 
-  function renderEvents(container, items, emptyMessage) {
-    container.replaceChildren(...(items.length ? items.map(createEvent) : [createEmptyState(emptyMessage)]));
+  function renderEvents(container, items, emptyMessage, impliedPhase) {
+    container.replaceChildren(...(items.length ? items.map(item => createEvent(item, impliedPhase)) : [createEmptyState(emptyMessage)]));
   }
 
   function showCalendarError() {
@@ -629,7 +630,7 @@
     if (notice) notice.hidden = false;
   }
 
-  function createEvent(item) {
+  function createEvent(item, impliedPhase) {
     const article = document.createElement("article");
     article.className = "event-row";
 
@@ -678,16 +679,9 @@
     link.dataset.eventId = String(item.id);
     link.textContent = item.title || "Без названия";
     title.append(link);
-    main.append(phaseBadge(item), category, title);
-    const eligibility = sports.admissionText(item);
-    if (eligibility) {
-      const admission = document.createElement("p");
-      admission.className = "event-admission";
-      const label = document.createElement("strong");
-      label.textContent = "Кто допускается: ";
-      admission.append(label, eligibility);
-      main.append(admission);
-    }
+    const phase = sports.publicStatus(item);
+    if (phase !== impliedPhase) main.append(phaseBadge(phase));
+    main.append(category, title);
     const place = item.location?.split(",", 1)[0].trim() || item.location?.trim();
     if (place) {
       const meta = document.createElement("div");

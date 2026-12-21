@@ -60,9 +60,8 @@
   const missingMeta = error => ["42703", "PGRST204"].includes(error?.code)
     && /\b(status_override|eligibility_note)\b/u.test(error.message || "");
   const statusLabel = key => labels[key] || labels.unknown;
-  function admissionText(item, phase = publicStatus(item)) {
-    const confirmed = typeof item?.eligibility_note === "string" && item.eligibility_note.trim();
-    return confirmed || (["upcoming", "current", UNKNOWN].includes(phase) ? "Уточните допуск у организатора." : "");
+  function admissionText(item) {
+    return typeof item?.eligibility_note === "string" ? item.eligibility_note.trim() : "";
   }
   const mayExport = (item, status = publicStatus(item)) =>
     item?.date_precision === "exact" && ["upcoming", "current"].includes(status);

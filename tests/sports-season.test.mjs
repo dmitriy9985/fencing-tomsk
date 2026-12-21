@@ -23,7 +23,11 @@ test("Public phase: Tomsk boundaries, provisional dates, explicit postponement/c
     assert.equal(s.mayExport(exact,state),false);
   }
   assert.equal(s.publicStatus({title:"Турнир отменён",description:"перенос",sort_date:"2026-01-01"}),"unknown");
-  assert.doesNotMatch(s.admissionText({participant_groups:[{label:"Взрослые",birth_years:"2013"}]}),/2013|Взрослые/);
+});
+test("Eligibility displays only confirmed, non-blank conditions, not groups or description", () => {
+  const item = { participant_groups: [{ label: "Взрослые", birth_years: "2013" }], description: "2013 г. р. и старше" };
+  for (const note of [undefined, null, " ", 42]) assert.equal(s.admissionText({...item, eligibility_note: note}), "");
+  assert.equal(s.admissionText({...item, eligibility_note: "  Согласно положению  "}), "Согласно положению");
 });
 test("Official boundary: August through 30 July; page default is not an event season",()=>{
   assert.equal(s.forEvent(day("2026-07-30")),"2025/2026");

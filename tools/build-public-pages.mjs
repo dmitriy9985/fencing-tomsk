@@ -167,7 +167,7 @@ function eventContent(item, links = []) {
   const time = (value) => value ? value.slice(0, 5) + (item.time_zone === "Asia/Tomsk" ? " по Томску" : " по местному времени") : "";
   const participants = (item.participant_groups || []).map(({ label, birth_years }) => [label, birth_years].filter(Boolean).join(" · ")).filter(Boolean).join("; ");
   const facts = [
-    ["Где", item.location], ["Категория соревнования", item.category_label], ["Кто допускается", sports.admissionText(item, phase)], ["Группы участников", participants],
+    ["Где", item.location], ["Категория соревнования", item.category_label], ["Кто допускается", sports.admissionText(item)], ["Группы участников", participants],
     ["Оружие", item.weapon_label],
     ["Связь с организатором", item.organizer_contact]
   ].filter(([, value]) => value).map(([label, value]) => `<dt>${label}</dt><dd>${escape(value)}</dd>`).join("");

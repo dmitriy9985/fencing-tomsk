@@ -49,7 +49,7 @@ const data = [
 ];
 const browser = await chromium.launch({executablePath: process.env.CHROMIUM_EXECUTABLE});
 try {
-  for (const width of [1440,390,320]) {
+  for (const width of [1440,768,390,320]) {
     const page = await browser.newPage({viewport: {width, height: 900}, reducedMotion: "reduce", hasTouch: width < 500, isMobile: width < 500});
     page.setDefaultTimeout(5000);
     await page.clock.setFixedTime(new Date("2026-12-20T15:00:00Z"));
@@ -87,6 +87,21 @@ try {
           item(109,null,"", "Томск",1,{event_id:109,event:{id:109,location:"площадка Новосибирск",start_date:"2026-10-10",date_precision:"exact"}}),
           item(110,null,"Омск","Томск",1,{event_id:110,event:{id:110,location:"Новосибирск",start_date:"2026-10-10",date_precision:"exact"}}),
           item(111,null,"Новосибирск","Томская область",9)
+        ];
+      }
+      if (location.search === "?preview") {
+        const row = (place, participant_name, participant_city, extra={}) => ({...rows[0].entries[0],place,participant_name,participant_city,...extra});
+        const item = (id, result_scope, entries, extra={}) => ({...rows[0],id,title:"Превью "+id,event_id:null,event:null,result_scope,entries,...extra});
+        stub.data = [
+          // Actual shape: three eligible city/region entries, only 3rd is top eight.
+          item(201,"away", [row(3,"Пример мастер","Томск"),row(15,"Пятнадцатый","Томская область"),row(50,"Пятидесятый","Томск")]),
+          item(202,"away", [row(1,"Первый","Томск"),row(8,"Восьмой","Томская область"),...Array.from({length:32},(_,i)=>row(i+9,"Нижний "+(i+9),"Томск")),
+            row(1,"Чужой","Омск"),row(2,"Неизвестный",null),row(3,"Смешанный","Томск / Омск")]),
+          item(203,"away", [row(1,"Команда первая","Томск",{competition_format:"team",team_members:["Первый состав"]}),row(9,"Команда девятая","Томская область",{competition_format:"team",team_members:["Нижний командный участник"]})]),
+          item(204,"away", [row(1,"Только лучший","Томск"),row(8,"Только восьмой","Томская область")]),
+          item(205,"away", [row(9,"Девятый","Томск"),row(10,"Десятый","Томская область")]),
+          item(206,"ffto", [row(1,"Домашний победитель","Томск"),row(9,"Домашний девятый","Омск")]),
+          item(207,null, [row(8,"Архивный восьмой","Томская область"),row(9,"Архивный девятый","Томск"),row(1,"Архивный смешанный","Томск / Омск"),row(2,"Архивный неизвестный",null)],{city:"Уфа"})
         ];
       }
       window.supabase = {createClient: () => ({from: () => stub})};
@@ -301,6 +316,74 @@ try {
     assert.equal(await list.locator('.result-section[open]').count(),1);
     await search.fill("");
     assert.equal(await list.locator('.result-section[open]').count(),3);
+    await page.goto(origin + "/results/?preview");
+    await page.waitForFunction(() => document.querySelectorAll(".result-tournament").length === 7);
+    const master=list.locator("#result-201 .result-section");
+    const large=list.locator("#result-202 .result-section");
+    const team=list.locator("#result-203 .result-section");
+    const best=list.locator("#result-204 .result-section");
+    const noTop=list.locator("#result-205 .result-section");
+    const home=list.locator("#result-206 .result-section");
+    const legacy=list.locator("#result-207 .result-section");
+    const places=section=>section.locator(".result-place").allTextContents();
+    assert.deepEqual(await places(master),["3-е место"]);
+    assert.equal(await master.locator(".result-section-count").textContent(),"3");
+    assert.deepEqual(await places(large),["1-е место","8-е место"]);
+    assert.deepEqual(await places(team),["1-е место"]);
+    assert.deepEqual(await places(best),["1-е место","8-е место"]);
+    assert.equal(await best.locator(".result-preview-toggle").count(),0);
+    assert.equal(await noTop.evaluate(el=>el.open),false);
+    assert.equal(await home.evaluate(el=>el.open),false);
+    await noTop.locator(":scope > summary").click();
+    assert.deepEqual(await places(noTop),["9-е место","10-е место"]);
+    assert.equal(await noTop.locator(".result-preview-toggle").count(),0);
+    await home.locator(":scope > summary").click();
+    assert.deepEqual(await places(home),["1-е место","9-е место"]);
+    assert.equal(await home.locator(".result-preview-toggle").count(),0);
+    assert.deepEqual(await places(legacy),["8-е место"]);
+    assert.doesNotMatch(await large.textContent(), /Чужой|Неизвестный|Смешанный/);
+    await legacy.getByRole("button",{name:"Показать все результаты",exact:true}).click();
+    assert.deepEqual(await places(legacy),["1-е место","2-е место","8-е место","9-е место"]);
+    await legacy.getByRole("button",{name:"Свернуть до первых 8 мест",exact:true}).click();
+    assert.deepEqual(await places(legacy),["8-е место"]);
+    await master.getByRole("button",{name:"Показать все результаты",exact:true}).click();
+    assert.deepEqual(await places(master),["3-е место","15-е место","50-е место"]);
+    assert.equal(await master.locator(".result-preview-toggle").getAttribute("aria-expanded"),"true");
+    await page.reload(); // show-all selection saved synchronously
+    await page.waitForFunction(() => document.querySelectorAll(".result-tournament").length === 7);
+    assert.deepEqual(await places(master),["3-е место","15-е место","50-е место"]);
+    await search.fill("Пятидесятый");
+    assert.deepEqual(await places(master),["50-е место"]);
+    assert.equal(await master.locator(".result-preview-toggle").count(),0);
+    await search.fill("");
+    assert.deepEqual(await places(master),["3-е место","15-е место","50-е место"]);
+    await master.getByRole("button",{name:"Свернуть до первых 8 мест",exact:true}).click();
+    await page.reload();
+    await page.waitForFunction(() => document.querySelectorAll(".result-tournament").length === 7);
+    assert.deepEqual(await places(master),["3-е место"]);
+    await search.fill("Пятнадцатый");
+    assert.deepEqual(await places(master),["15-е место"]);
+    await search.fill("");
+    assert.deepEqual(await places(master),["3-е место"]);
+    await team.locator(".result-preview-toggle").click();
+    assert.deepEqual(await places(team),["1-е место","9-е место"]);
+    await search.fill("Нижний командный участник");
+    assert.deepEqual(await places(team),["9-е место"]);
+    assert.equal(await team.locator("details.team-members[open]").count(),1);
+    await search.fill("");
+    assert.deepEqual(await places(team),["1-е место","9-е место"]);
+    await team.locator(".result-preview-toggle").click();
+    assert.deepEqual(await places(team),["1-е место"]);
+    await large.locator(".result-preview-toggle").click();
+    assert.equal(await large.locator(".result-places > li").count(),25);
+    await large.getByRole("button",{name:"Далее",exact:true}).click();
+    assert.equal(await large.locator(".result-places > li").count(),9);
+    assert.equal((await places(large)).at(-1),"40-е место");
+    await large.locator(".result-preview-toggle").click();
+    assert.deepEqual(await places(large),["1-е место","8-е место"]);
+    assert.equal(await large.locator(".result-pagination").count(),0);
+    assert.ok(await master.locator(".result-preview-toggle").evaluate(el=>el.getBoundingClientRect().height>=44));
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     await page.goto(origin + "/results/?offline");
     await page.waitForFunction(()=>document.querySelector("#results-count").textContent.includes("Не удалось загрузить"));
     assert.equal(await page.locator("#results-list article, #results-list li").count(),0);

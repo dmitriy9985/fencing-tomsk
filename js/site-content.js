@@ -565,12 +565,7 @@
     }
     if (program.childElementCount > 1) content.append(program);
 
-    const partners = window.FFTOCompetitionPartners.render(item.partners, config.url);
-    if (partners) {
-      const template = document.createElement("template");
-      template.innerHTML = partners;
-      content.append(template.content);
-    }
+    window.FFTOCompetitionPartners.append(content, item.partners, config.url);
 
     const documents = [[item.regulation_url, "Положение о соревновании"], [item.document_url, item.document_title]]
       .filter(([url, label]) => label && url && /^https:\/\//i.test(url) && resolveUrl(url));
@@ -914,14 +909,16 @@
   }
 
   async function loadGallery() {
-    const albumsResult = await client
+    const partners = window.FFTOCompetitionPartners;
+    const albumsResult = await partners.read(fields => client
       .from("gallery_albums")
-      .select("id,title,description,event_date,sort_order,created_at,event:competition_events(id,location,results:competition_results(id,competition_date,news:news(id,title)))")
+      .select(fields)
       .eq("event.published", true).eq("event.results.published", true).eq("event.results.news.published", true)
       .eq("published", true)
       .order("sort_order", { ascending: true })
       .order("event_date", { ascending: false, nullsFirst: false })
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false }),
+      "id,title,description,event_date,sort_order,created_at,event:competition_events(id,location,results:competition_results(id,competition_date,news:news(id,title))" + partners.relation + ")");
 
     if (albumsResult.error) {
       throw albumsResult.error;
@@ -1007,6 +1004,7 @@
     } else {
       section.append(createEmptyState("В этом альбоме пока нет фотографий."));
     }
+    window.FFTOCompetitionPartners.append(section, album.event?.partners, config.url);
     return section;
   }
 

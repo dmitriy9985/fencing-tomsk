@@ -4797,6 +4797,22 @@ body[data-page="gallery"] .gallery-album-detail {
   text-underline-offset: 0.18em;
 }
 
+:is(.news-detail-article, .result-tournament-main, .gallery-album-detail) > .event-partners {
+  border-top: 1px solid var(--line);
+  margin-top: 1.25rem;
+  padding-top: 0.6rem;
+}
+:is(.news-detail-article, .result-tournament-main, .gallery-album-detail) > .event-partners h2 {
+  font-size: 1.25rem;
+  margin-bottom: .4rem;
+}
+:is(.news-detail-article, .gallery-album-detail) > .event-partners h2 {
+  color: #fff;
+}
+.result-tournament-main > .event-partners {
+  margin-top: 0;
+  padding: clamp(14px, 2vw, 25px);
+}
 .event-partners ul {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
@@ -4810,7 +4826,7 @@ body[data-page="gallery"] .gallery-album-detail {
   min-width: 0;
 }
 
-.tournament-card .event-partners li > :is(a, div) {
+.event-partners li > :is(a, div) {
   display: grid;
   justify-items: center;
   align-content: center;
@@ -4821,6 +4837,7 @@ body[data-page="gallery"] .gallery-album-detail {
   padding: 0.6rem;
   border: 1px solid var(--line);
   border-radius: 0.5rem;
+  background: #fff;
   color: var(--navy);
   text-align: center;
   overflow-wrap: anywhere;

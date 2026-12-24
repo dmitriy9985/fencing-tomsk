@@ -833,8 +833,11 @@
     title.append(link);
     const phase = sports.publicStatus(item);
     if (phase !== impliedPhase) main.append(phaseBadge(phase));
-    main.append(category, title);
-    const place = document.getElementById("home-next-start-content") ? item.location?.trim() : item.location?.split(",", 1)[0].trim() || item.location?.trim();
+    // The home block already says «Ближайший старт»; omit only its generic fallback.
+    const homeNextStart = document.getElementById("home-next-start-content");
+    if (item.category_label || !homeNextStart) main.append(category);
+    main.append(title);
+    const place = homeNextStart ? item.location?.trim() : item.location?.split(",", 1)[0].trim() || item.location?.trim();
     if (place) {
       const meta = document.createElement("div");
       meta.className = "event-meta";

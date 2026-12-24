@@ -25,7 +25,7 @@
   <script defer src="training.js?v=training-max-format"></script>
   <script defer src="../js/sports-season.js?v=event-status-1"></script><script defer src="calendar-filter.js?v=event-status-1"></script>
   <script defer src="calendar.js?v=event-status-1"></script>
-  <script defer src="../js/results-import.js?v=regions-1"></script><script defer src="results-batch.js"></script><script defer src="results.js?v=regions-1"></script>
+  <script defer src="../js/results-import.js?v=regions-1"></script><script defer src="results-batch.js?v=tomsk-origin-2"></script><script defer src="results.js?v=tomsk-origin-2"></script>
   <script defer src="gallery.js?v=cover-position"></script>
   <script defer src="home.js"></script>
   <script defer src="../js/news-blocks.js?v=roster-1"></script><script defer src="news-block-editor.js?v=roster-1"></script>
@@ -491,8 +491,8 @@
                   </div>
                   <label>Кто проводит соревнование<select id="results-scope" required>
                     <option value="">Выберите тип соревнования</option><option value="ffto">Проводит ФФТО: все участники</option>
-                    <option value="away">Выездное: публикуется только город Томск</option></select></label>
-                  <p>Тип общий для всех протоколов одного события календаря. При выборе типа архивные протоколы этого события тоже получат его. На выезде посетителям видны только строки, где указан город Томск. Записи с Томской областью или смешанным происхождением сохраняются в админке.</p>
+                    <option value="away">Выездное: Томск и Томская область</option></select></label>
+                  <p>Тип общий для всех протоколов одного события календаря. При выборе типа архивные протоколы этого события тоже получат его. На выезде посетителям видны строки с точным городом Томск или регионом Томская область. Строки с другими, смешанными или неуточнёнными данными о происхождении остаются только в админке.</p>
                   <label>Событие календаря<select id="results-event"><option value="">Не связано с календарём</option></select></label>
                   <label>Новость о соревновании<select id="results-news"><option value="">Без связанной новости</option></select></label>
                   <label>Ссылка на официальный протокол<input id="results-protocol" type="url" maxlength="2048" placeholder="https://..."></label>

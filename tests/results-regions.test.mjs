@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 const context = {window:{}};
 vm.runInNewContext(await readFile(new URL("../js/results-regions.js", import.meta.url), "utf8"), context);
-const {groups} = context.window.FFTOResultRegions;
+const {groups, isTomskOrigin} = context.window.FFTOResultRegions;
 const keys = raw => Array.from(groups(raw), g => g.value);
 
 // Distinct published protocol labels (read-only aggregate, 21 December 2026).
@@ -31,4 +31,9 @@ test("no double counts, prefix guessing, implicit domestic origin or unsupported
   }
   assert.deepEqual(keys("Омск / Астана"), [oms,"raw:астана"]);
   assert.deepEqual(keys(" / "), []);
+});
+
+test("away eligibility accepts exact Tomsk city/region only, never mixed or unknown origins", () => {
+  for (const value of ["Томск"," г.ТОМСК ","г Томск","город Томск","Томская область"," ТОМСКАЯ   ОБЛАСТЬ "]) assert.equal(isTomskOrigin(value),true,value);
+  for (const value of [null,"","Томск-7","Томский район","Томск / Омск","Томск / Томская область","г. Томская область","Новосибирск","Победитель из Томска"]) assert.equal(isTomskOrigin(value),false,value);
 });

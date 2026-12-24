@@ -1,5 +1,5 @@
-/* Display-only keys for the public archive. Never reuse these to edit protocol
-   origins or determine which entries an away protocol is allowed to expose. */
+/* Exact origin eligibility is separate from display-only grouping. Groups may
+   split mixed labels; never use groups() to decide away publication eligibility. */
 (function () {
   "use strict";
   const fold = value => String(value || "").normalize("NFC").trim().toLocaleLowerCase("ru").replace(/\s+/gu, " ");
@@ -26,5 +26,9 @@
     }
     return [...found.values()];
   }
-  window.FFTOResultRegions = {groups, tomsk: "Томская область"};
+  function isTomskOrigin(value) {
+    const key = fold(value);
+    return key === "томская область" || /^(?:г\.\s*|г\s+|город\s+)?томск$/u.test(key);
+  }
+  window.FFTOResultRegions = {groups, isTomskOrigin, tomsk: "Томская область"};
 })();

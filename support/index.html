@@ -13,6 +13,7 @@
   <script defer src="/js/site.js?v=ux-p1p2"></script>
   <script defer src="/js/donation.js"></script>
   <link rel="stylesheet" href="/js/ux-navigation.css?v=1">
+  <link rel="stylesheet" href="/js/gallery-static-final.css?v=1">
 </head>
 <body data-page="support">
   <a class="skip-link" href="#main-content">Перейти к содержанию</a>
@@ -43,10 +44,14 @@
       </section>
       <section class="resource-card" id="payment-qr" aria-labelledby="qr-title">
         <h2 id="qr-title">Перевод по QR-коду</h2>
+        <ul class="donation-instructions">
+              <li><strong>На компьютере.</strong> Откройте сканер в приложении банка на телефоне и наведите камеру на код.</li>
+              <li><strong>На смартфоне:</strong> скачайте QR-код или сделайте скриншот экрана. Откройте банковское приложение, выберите оплату по QR-коду и загрузите изображение из галереи, если банк поддерживает эту функцию.</li>
+            </ul>
         <div class="donation-qr-layout">
           <div>
             <img class="payment-qr" src="/support/payment-qr.png" width="540" height="540" alt="QR-код с банковскими реквизитами ФФТО">
-            <a class="start-link" href="/support/payment-qr.png" download="ffto-payment-qr.png">Скачать QR-код</a>
+            <a class="button button-outline donation-download" href="/support/payment-qr.png" download="ffto-payment-qr.png">Скачать QR-код</a>
           </div>
           <div>
             <div id="payment-purpose-copy">
@@ -60,10 +65,7 @@
                 <textarea id="purpose-copy-text" rows="1" readonly></textarea>
               </div>
             </div>
-            <ul class="donation-instructions">
-              <li><strong>На компьютере.</strong> Откройте сканер в приложении банка на телефоне и наведите камеру на код.</li>
-              <li><strong>На смартфоне:</strong> скачайте QR-код или сделайте скриншот экрана. Откройте банковское приложение, выберите оплату по QR-коду и загрузите изображение из галереи, если банк поддерживает эту функцию.</li>
-            </ul>
+
             <p>Введите выбранную сумму и назначение в приложении банка. Перед подтверждением сверьте получателя и счёт.</p>
           </div>
         </div>

@@ -5,7 +5,9 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Результаты соревнований спортсменов Томской области."><meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>Результаты · Федерация фехтования Томской области</title><link rel="icon" type="image/png" sizes="16x16" href="/images/logo/logoffto-16.png"><link rel="icon" type="image/png" sizes="32x32" href="/images/logo/logoffto.png?v=3.1"><link rel="stylesheet" href="/styles.css?v=results-city-1"><link rel="stylesheet" href="/js/results-layout.css?v=regions-1">
-  <script defer src="/js/editor-markdown.js"></script><script defer src="/js/site.js?v=ux-p1p2"></script><script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4"></script><script defer src="/js/publication-routes.js"></script><script defer src="/js/supabase-config.js"></script><script defer src="/js/sports-season.js?v=1"></script><script defer src="/js/results-regions.js?v=1"></script><script defer src="/js/results-page.js?v=regions-1"></script>
+  <script defer src="/js/editor-markdown.js"></script><script defer src="/js/site.js?v=ux-p1p2"></script><script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4"></script><script defer src="/js/publication-routes.js"></script><script defer src="/js/supabase-config.js"></script><script defer src="/js/sports-season.js?v=1"></script><script defer src="/js/results-regions.js?v=1"></script><script defer src="/js/results-page.js?v=archive-sport-2"></script>
+  <link rel="stylesheet" href="/js/competition-archive.css?v=sport-a-2">
+  <link rel="stylesheet" href="/js/competition-archive-alt.css?v=tournament-final-1">
   <link rel="stylesheet" href="/js/ux-navigation.css?v=1">
 </head>
 <body data-page="results">
@@ -19,14 +21,10 @@
     <section class="page-hero"><div class="wrap page-hero-inner"><div><p class="kicker kicker-light">Спортивные достижения</p><h1>Результаты</h1><p>Итоги соревнований и выступления фехтовальщиков Томской области.</p></div><img class="page-hero-icon" src="/images/icons/medal.svg" alt=""></div></section>
     <section class="section results-section page-section">
       <div class="wrap">
-        <div class="section-heading results-heading">
-          <div><p class="kicker">Последние итоги</p><h2>Результаты соревнований</h2></div>
-          <p class="section-note">Выберите зачёт, чтобы увидеть места и составы. Предыдущие сезоны доступны в архиве.</p>
-        </div>
         <form class="results-filters" id="results-filters" aria-label="Фильтры результатов" hidden>
           <label class="results-search">Найти участника или команду<input type="search" id="results-search" placeholder="Фамилия, имя или название команды" maxlength="300" autocomplete="off"></label>
-          <button class="results-tomsk-toggle" id="results-tomsk" type="button" aria-pressed="false">Томск и Томская область</button>
           <label>Спортивный сезон<select id="results-season"><option value="all">Все сезоны</option></select></label>
+          <button class="results-tomsk-toggle" id="results-tomsk" type="button" aria-pressed="false">Томск и Томская область</button>
           <details class="results-extra-filters" id="results-extra-filters">
             <summary>Фильтры по региону, возрасту, оружию и формату</summary>
             <div class="results-extra-fields">

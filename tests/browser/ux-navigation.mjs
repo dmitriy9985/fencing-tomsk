@@ -45,6 +45,8 @@ try {
       assert.equal(await menu.getAttribute("aria-expanded"), "true");
     } else {
       assert(!(await menu.isVisible()));
+      const geometry=await nav.evaluate(el=>Array.from(el.children).map(n=>n.getBoundingClientRect()).map(r=>[r.top+r.height/2,r.left,r.right]));
+      assert(geometry.every(g=>Math.abs(g[0]-geometry[0][0])<2&&g[1]>=0&&g[2]<=width+1),"approved desktop navigation alignment");
       const bounds = await nav.boundingBox();
       assert(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width + 1, JSON.stringify({ width, bounds }));
     }
@@ -85,13 +87,16 @@ try {
       const hero = await page.locator("#hero-image").evaluate(img => ({
         frameHeight: img.parentElement.getBoundingClientRect().height,
         imageHeight: img.getBoundingClientRect().height,
+        imageWidth: img.getBoundingClientRect().width,
+        naturalWidth: img.naturalWidth,
+        naturalHeight: img.naturalHeight,
         fit: getComputedStyle(img).objectFit,
         position: getComputedStyle(img).objectPosition,
       }));
-      assert(Math.abs(hero.frameHeight - Math.min(300, Math.max(190, width * .52))) < 1);
-      assert(Math.abs(hero.frameHeight - hero.imageHeight) < 1);
-      assert.equal(hero.fit, "cover");
-      assert.equal(hero.position, "50% 37%");
+      assert(hero.frameHeight >= hero.imageHeight - 1);
+      assert(hero.naturalWidth > 0 && hero.naturalHeight > 0);
+      assert(Math.abs(hero.imageHeight / hero.imageWidth - hero.naturalHeight / hero.naturalWidth) < .02);
+      assert.equal(hero.fit, "contain");
       const cta = await page.locator(".hero-start").boundingBox();
       const height = await page.evaluate(()=>innerHeight);
       assert(cta && cta.y >= 0 && cta.y + cta.height <= height, JSON.stringify({width,cta,height}));

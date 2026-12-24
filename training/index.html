@@ -11,8 +11,8 @@
   <link rel="icon" type="image/png" sizes="16x16" href="/images/logo/logoffto-16.png"><link rel="icon" type="image/png" sizes="32x32" href="/images/logo/logoffto.png?v=3.1">
   <link rel="stylesheet" href="/styles.css">
   <script defer src="/js/site.js?v=ux-p1p2"></script>
-  <link rel="stylesheet" href="/training/training.css?v=today-20261221">
-  <script defer src="/js/supabase-config.js"></script><script defer src="/js/training-schedule.js?v=today-20261221"></script>
+  <link rel="stylesheet" href="/training/training.css?v=final-20261224">
+  <script defer src="/js/supabase-config.js"></script><script defer src="/js/training-schedule.js?v=followup-20261224"></script>
   <link rel="stylesheet" href="/js/ux-navigation.css?v=1">
 </head>
 <body data-page="training">
@@ -29,7 +29,6 @@
           <h1>Расписание тренировок на Ленина</h1>
           <p>Зал «Акватика», проспект Ленина, 207. Время указано по Томску.</p>
         </div>
-        <img class="page-hero-icon" src="/images/icons/calendar.svg" alt="">
       </div>
     </section>
     <div class="wrap training-overview" id="schedule" data-training-public>
@@ -40,9 +39,11 @@
             <p class="training-range" data-training-range aria-live="polite"></p>
           </div>
           <div class="training-view-controls">
-            <button type="button" class="training-control" data-training-today aria-pressed="true">Сегодня</button>
-            <button type="button" class="training-control" data-training-upcoming aria-pressed="false">Ближайшие 14 дней</button>
-            <button type="button" class="training-control" data-training-refresh>Обновить</button>
+            <div class="training-period-switch" role="group" aria-label="Период расписания">
+              <button type="button" class="training-control" data-training-today aria-pressed="true">Сегодня</button>
+              <button type="button" class="training-control" data-training-upcoming aria-pressed="false">Ближайшие 14 дней</button>
+            </div>
+            <button type="button" class="training-control training-refresh" data-training-refresh aria-label="Обновить" title="Обновить расписание"><span aria-hidden="true">↻</span><span class="training-refresh-text">Обновить</span></button>
             <div class="training-week-picker" role="group" aria-label="Просмотр по неделям">
               <button type="button" class="training-control" data-training-step="-7" aria-label="Предыдущая неделя">←</button>
               <input type="date" data-training-date aria-label="Выбрать дату недели">
@@ -50,11 +51,11 @@
             </div>
           </div>
         </div>
-        <div class="training-today-regular" data-training-summary hidden></div>
-        <h3 class="training-today-label" data-training-changes-label>Изменения на сегодня</h3>
         <p class="training-week-status" data-training-status role="status">Загружаем изменения…</p>
+        <div class="training-today-regular" data-training-summary hidden></div>
+        <h3 class="training-today-label" data-training-changes-label hidden>Изменения на сегодня</h3>
         <ul class="training-changes" data-training-list></ul>
-        <p class="training-contact-help">Не знаете время своей группы? <a class="start-link" href="tel:+79833410327">Позвоните в федерацию: 8 (983) 341-03-27</a></p>
+        <p class="training-contact-help">Не знаете время своей группы? <a class="start-link" href="tel:+79833410327">Позвоните в федерацию: <span class="training-phone">8 (983) 341-03-27</span></a></p>
       </section>
       <section class="training-panel" aria-labelledby="training-regular-title">
         <h2 id="training-regular-title">Обычное расписание на неделю</h2>

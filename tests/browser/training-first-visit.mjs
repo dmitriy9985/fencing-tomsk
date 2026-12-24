@@ -52,6 +52,7 @@ try {
     });
     const main = page.getByRole("main"), summary = page.locator("[data-training-summary]");
     const status = page.locator("[data-training-status]");
+    const changesLabel = page.locator("[data-training-changes-label]");
     const refresh = () => main.getByRole("button", { name: "Обновить" }).click();
     const fit = async () => assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     const capture = async name => {
@@ -60,26 +61,37 @@ try {
     await page.goto(origin + "/training/");
     await expect(main.getByText("Все тренировки отменены")).toBeVisible();
     await expect(summary).toBeHidden();
+    await expect(status).toHaveText("Отменены все занятия на сегодня.");
+    await expect(changesLabel).toBeVisible();
     assert(requests.at(-1).range.includes("original_date.gte." + monday + ",original_date.lte." + monday));
     scenario = "partial"; await refresh();
     const hours = summary.locator(".training-today-hours");
     await expect(hours).toHaveText("11:30–13:3015:00–16:3016:30–18:30");
     await expect(main.getByText("Перенос", {exact:true})).toHaveCount(2);
+    await expect(status).toHaveText("На сегодня опубликованы изменения.");
+    await expect(changesLabel).toBeVisible();
+    assert((await status.boundingBox()).y < (await summary.boundingBox()).y);
     scenario = "offline"; await refresh();
     await expect(status).toContainText("Расписание не подтверждено");
+    await expect(changesLabel).toBeHidden();
     await expect(summary).toBeHidden();
     await expect(main.getByText("На сегодня изменений не опубликовано.")).toHaveCount(0);
     for (const kind of ["empty-slots","unknown"]) {
       scenario = kind; await refresh();
       await expect(status).toContainText("Расписание не подтверждено");
+      await expect(changesLabel).toBeHidden();
       await expect(summary).toBeHidden();
     }
     scenario = "normal"; await refresh();
     await expect(status).toHaveText("На сегодня изменений не опубликовано.");
+    await expect(changesLabel).toBeHidden();
     await expect(hours).toContainText("08:00–09:15");
+    assert((await status.boundingBox()).y < (await summary.boundingBox()).y);
+    if(width===390) assert((await summary.boundingBox()).y < 844);
     await fit(); await capture("training");
     await main.getByRole("button", { name: "Ближайшие 14 дней" }).click();
     await expect(status).toHaveText("На ближайшие 14 дней изменений нет.");
+    await expect(changesLabel).toBeHidden();
     await main.getByRole("button", { name: "Сегодня" }).click();
     await expect(status).toContainText("На сегодня");
     await page.clock.setFixedTime(new Date("2026-12-20T16:59:00Z"));
@@ -95,6 +107,8 @@ try {
     await expect(main.getByRole("link", { name: "Позвонить: 8 (983) 341-03-27" })).toHaveAttribute("href","tel:+79833410327");
     await expect(main.getByRole("link", { name: "Найти зал на карте" })).toHaveAttribute("href","https://yandex.ru/maps/org/akvatika/1042771631/");
     await expect(main.locator("#first-visit")).toContainText("Чистую сменную обувь");
+    await expect(main.getByText("Перед первым визитом позвоните в федерацию: вам помогут подобрать подходящую группу и время тренировки.",{exact:false})).toBeVisible();
+    await expect(main.getByText("есть ли место",{exact:false})).toHaveCount(0);
     await fit(); await capture("first-visit");
     await main.getByRole("link", { name: "Обычное расписание и изменения на сегодня" }).click();
     await expect(main.getByRole("heading", { name: "Сегодня в зале" })).toBeVisible();

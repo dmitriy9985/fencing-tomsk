@@ -96,6 +96,12 @@ test("separate public HTML, metadata, sitemap, and fingerprint on successive bui
   await assert.rejects(readFile(join(initial, "news/2/index.html")), { code: "ENOENT" });
   await assert.rejects(readFile(join(initial, "calendar/event/11/index.html")), { code: "ENOENT" });
   assert.ok(!(await readdir(initial)).some(name => ["AGENTS.md", "docs", "tools", "supabase", ".git"].includes(name)));
+  for (const path of ["admin/requests/index.html","demo-assets/form.js","demo-assets/admin.js","tools/training-request-preview.mjs","demo-api/requests"]) {
+    await assert.rejects(readFile(join(initial,path)), {code:"ENOENT"});
+  }
+  for (const path of ["start/index.html","admin/index.html"]) {
+    assert.doesNotMatch(await readFile(join(initial,path),"utf8"), /demo-api|demo-assets|training-request-demo|ffto_demo_admin/);
+  }
   const sitemap = await readFile(join(initial, "sitemap.xml"), "utf8");
   assert.match(sitemap, /calendar\/event\/8\//);
   assert.doesNotMatch(sitemap, /news\/2\/|event\/11\//);
@@ -197,9 +203,10 @@ test("build supports news records before the cover-position migration", async (t
 test("build publishes reviewed local resources byte for byte", async (t) => {
   const output = join(await tempDirectory(t), "site");
   await buildPublicPages(output, fixture());
-  for (const path of ["support/payment-qr.png", "training/training.css", "admin/results-import-template.csv"]) {
+  for (const path of ["support/payment-qr.png", "training/training.css", "admin/results-import-template.csv", "js/gallery-justified.js"]) {
     assert.deepEqual(await readFile(join(output, path)), await readFile(new URL("../" + path, import.meta.url)));
   }
+  await assert.rejects(readFile(join(output, "tools/gallery-comparison.html")), { code: "ENOENT" });
 });
 
 test("API failure or unexpected draft refuses to produce a deployable artifact", async (t) => {
@@ -393,4 +400,27 @@ test("build retries both optional news columns on older APIs", async t => {
   assert.deepEqual(warnings,["cover_position","content_blocks"]);
   const html = await readFile(join(dir,"news/1/index.html"),"utf8");
   assert.match(html,/Полный текст новости 1/);
+});
+
+test("Pages artifact excludes local demonstrations, fixture servers and developer data", async (t) => {
+  const output = join(await tempDirectory(t), "site");
+  // This build uses only the in-process empty public API fixture, never a live API.
+  const result = await buildPublicPages(output, fixture());
+  assert.equal(result.news, 0);
+  assert.equal(result.events, 0);
+  const files = await readdir(output, { recursive: true });
+  for (const path of files) {
+    assert.doesNotMatch(path, /^(?:tools|tests|docs|supabase|__local__|demo-api|demo-assets|\.github)(?:\/|$)/i);
+    assert.doesNotMatch(path, /(?:^|\/)(?:Start-[^/]+\.command|admin\/requests|gallery\/comparison)(?:\/|$)/i);
+    assert.doesNotMatch(path, /(?:^|\/)[^/]*(?:fixture|synthetic|mock|snapshot|demo|comparison-preview)[^/]*(?:\/|$)/i);
+    if (/\.(?:html|css|m?js)$/.test(path)) {
+      const text = await readFile(join(output, path), "utf8");
+      assert.doesNotMatch(text, /ffto-preview\.invalid|local-preview-no-credentials-public|ffto_demo_admin|demo-authorised|\/demo-api\/|\/demo-assets\/|\/__local__\/|\/admin\/requests\/|(?:["'\x60])\/(?:tools|tests)\//i, path);
+    }
+  }
+  for (const publicPath of ["index.html", "start/index.html", "gallery/index.html", "admin/index.html",
+    "js/supabase-config.js", "publication-build.json", ".nojekyll"]) {
+    assert.ok(files.includes(publicPath), publicPath);
+  }
+  assert.deepEqual(await readFile(join(output, "js/supabase-config.js")), await readFile(new URL("../js/supabase-config.js", import.meta.url)));
 });

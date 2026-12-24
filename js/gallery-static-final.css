@@ -1,15 +1,23 @@
 /* Final agreement: scoped gallery and reference-page adjustments. */
 body[data-page="gallery"] .gallery-album-list:not([hidden]) {
-  grid-template-columns: repeat(auto-fit,minmax(min(100%,260px),1fr));
+  grid-template-columns: repeat(3,minmax(0,1fr));
   gap: clamp(16px,2vw,24px);
 }
 body[data-page="gallery"] .gallery-album-card {
   display:flex; flex-direction:column; min-width:0; overflow:hidden;
   border:1px solid rgb(255 255 255 / 16%); border-radius:12px;
 }
-body[data-page="gallery"] .gallery-album-card > img { background:var(--navy); }
-body[data-page="gallery"] .gallery-album-card > img[data-gallery-cover-fit="contain"] { object-fit:contain; }
-body[data-page="gallery"] .gallery-album-card > img[data-gallery-cover-fit="cover"] { object-fit:cover; }
+/* Album index covers show the complete photograph, not a crop. Detail grids are unchanged. */
+body[data-page="gallery"] .gallery-album-card > img { background:var(--navy); object-fit:contain; }
+@media (min-width:981px) {
+  body[data-page="gallery"] .gallery-album-card > img { aspect-ratio:4 / 3; }
+}
+@media (min-width:681px) {
+  body[data-page="gallery"]:not(.gallery-detail-open) .gallery-section:has(.gallery-album-list:not([hidden])) { padding-top:32px; }
+}
+@media (min-width:681px) and (max-width:980px) {
+  body[data-page="gallery"] .gallery-album-list:not([hidden]) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
 body[data-page="gallery"] .gallery-album-card .gallery-album-heading { display:flex; flex:1; flex-direction:column; align-items:stretch; justify-content:space-between; gap:12px; }
 body[data-page="gallery"] .gallery-album-card h2 { font-size:clamp(18px,2vw,23px); line-height:1.25; overflow-wrap:anywhere; }
 body[data-page="gallery"] .gallery-album-facts { display:flex; flex-wrap:wrap; gap:4px 14px; align-items:center; font-variant-numeric:tabular-nums; color:rgb(255 255 255 / 90%); font-size:14px; }

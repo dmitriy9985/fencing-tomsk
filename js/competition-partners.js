@@ -29,9 +29,13 @@
     const tiles = partners.map(partner => {
       const logo = logoUrl(partner.logo_path, origin);
       const url = website(partner.website_url);
-      const content = `${logo ? `<img src="${escape(logo)}" alt="" width="160" height="72" loading="lazy">` : ""}<span>${escape(partner.name)}</span>`;
+      // HIS STORY's official wordmark already contains its visible name. Keep the
+      // exact card/link and preserve every other partner's existing caption.
+      const logoOnly = Boolean(logo && url && partner.name.trim().toUpperCase() === "HIS STORY"
+        && new URL(url).href === "https://hisstorytomsk.ru/");
+      const content = `${logo ? `<img src="${escape(logo)}" alt="${logoOnly ? escape(partner.name) : ""}" width="160" height="72" loading="lazy">` : ""}${logoOnly ? "" : `<span>${escape(partner.name)}</span>`}`;
       return url
-        ? `<li><a href="${escape(url)}">${content}</a></li>`
+        ? `<li><a href="${escape(url)}"${logoOnly ? ` aria-label="${escape(partner.name)}"` : ""}>${content}</a></li>`
         : `<li><div>${content}</div></li>`;
     }).join("");
 

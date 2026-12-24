@@ -137,7 +137,7 @@ function newsCoverMeta(item) {
   return { fit, attrs: ` data-news-cover-fit="${fit}"${position}` };
 }
 
-function newsContent(item, sourceFiles, links = []) {
+function newsContent(item, sourceFiles, links = [], partners = []) {
   const summary = item.summary || item.content || "";
   const photos = [...(item.photos || [])].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.id - b.id)
     .map(photo => ({ ...photo, url: publicImage(photo.image_url, sourceFiles) })).filter(({ url }) => url);
@@ -162,7 +162,7 @@ function newsContent(item, sourceFiles, links = []) {
     image: cover || photos[0]?.url,
     content: `<article class="news-detail-article"><a class="news-back-link" href="/news/">← Все новости</a>
 <header class="news-detail-header"><time datetime="${escape(item.date)}">${escape(time)}</time><h1>${escape(item.title)}</h1>${subtitle}</header>
-${relatedMarkup(links, true)}${protocolNav}${withHint}</article>`
+${relatedMarkup(links, true)}${protocolNav}${withHint}${competitionPartners.render(partners, projectOrigin)}</article>`
   };
 }
 
@@ -375,7 +375,7 @@ export async function buildPublicPages(output, request = fetch, sourceRoot = roo
       resultsByNews.get(id).push(result);
     }
     for (const item of events) {
-      const event = { id: item.id, albums: albums.filter(album => album.event_id === item.id) };
+      const event = { id: item.id, albums: albums.filter(album => album.event_id === item.id), partners: item.partners };
       const results = (item.results || []).filter(result => result.published === true)
         .map(result => ({ ...result, event, news: newsById.get(result.news_id) }));
       results.forEach(registerResult);
@@ -383,8 +383,10 @@ export async function buildPublicPages(output, request = fetch, sourceRoot = roo
     }
     standaloneResults.forEach(result => registerResult({ ...result, news: newsById.get(result.news_id) }));
     const newsDetails = new Map(news.map(item => {
-      const links = newsCompetitionLinks(groupRelatedResults(resultsByNews.get(item.id) || []));
-      return [item.id, newsContent(item, files, links)];
+      const rows = resultsByNews.get(item.id) || [];
+      const links = newsCompetitionLinks(groupRelatedResults(rows));
+      const partners = competitionPartners.linksForEvents(rows.map(row => row.event));
+      return [item.id, newsContent(item, files, links, partners)];
     }));
     for (const [kind, items, template] of [["news", news, newsTemplate], ["event", events, eventTemplate]]) {
       for (const item of items) {

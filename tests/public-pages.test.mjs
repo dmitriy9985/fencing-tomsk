@@ -424,3 +424,23 @@ test("Pages artifact excludes local demonstrations, fixture servers and develope
   }
   assert.deepEqual(await readFile(join(output, "js/supabase-config.js")), await readFile(new URL("../js/supabase-config.js", import.meta.url)));
 });
+
+test("news partner cards use published explicit event/result links and are appended once after article content", async t => {
+  const dir=join(await tempDirectory(t),"partner-links");
+  const link=(id,name,url)=>({partner:{id,name,website_url:url,sort_order:id,logo_path:"test/logos/"+id+".png"}});
+  const his=link(1,"HIS STORY","https://hisstorytomsk.ru/"), other=link(2,"Другой","https://example.org/"), secret=link(3,"HIDDEN PARTNER","https://example.net/");
+  await buildPublicPages(dir,fixture({newsRows:[news(17,{content:"Конец материала"}),news(18),news(19)],eventRows:[
+    event(11,{results:[{id:13,news_id:17,published:true},{id:14,news_id:17,published:true}],partners:[his]}),
+    event(12,{results:[{id:15,news_id:17,published:true}],partners:[his,other]}),
+    event(13,{results:[{id:16,news_id:18,published:false}],partners:[secret]}),
+    event(14,{results:[{id:17,news_id:17,published:true}],partners:[secret],published:false}),
+  ]}));
+  const article=await readFile(join(dir,"news/17/index.html"),"utf8");
+  assert.match(article,/Конец материала[\s\S]*class="event-partners"[\s\S]*hisstorytomsk\.ru[\s\S]*Другой[\s\S]*<\/section><\/article>/);
+  assert.equal((article.match(/class="event-partners"/g)||[]).length,1);
+  assert.equal((article.match(/href="https:\/\/hisstorytomsk\.ru\/"/g)||[]).length,1);
+  assert.doesNotMatch(article,/HIDDEN PARTNER|<span>HIS STORY<\/span>/);
+  for(const file of ["news/18/index.html","news/19/index.html","index.html","news/index.html","calendar/index.html"]) {
+    assert.doesNotMatch(await readFile(join(dir,file),"utf8"),/class="event-partners"/);
+  }
+});

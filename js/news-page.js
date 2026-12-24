@@ -2,7 +2,8 @@
   "use strict";
 
   const PAGE_SIZE = 12;
-  const container = document.querySelector("#news-list[data-mode='full']");
+  // Generated detail pages have a hidden list placeholder without data-mode.
+  const container = document.querySelector("#news-list");
   const detailContainer = document.querySelector("#news-detail");
   const config = window.SUPABASE_CONFIG;
   const staticId = document.body.dataset.publicationId;
@@ -37,6 +38,14 @@
       detectSessionInUrl: false
     }
   });
+
+  if (staticId) {
+    // The full published article is generated at build time. Refresh only its
+    // partner block from the current public relations, preserving existing
+    // markup and the snapshot on any API failure.
+    loadRelatedResults(staticId, true).catch(error => console.warn("Не удалось обновить партнёров новости.", error));
+    return;
+  }
 
   let archiveGrid = null;
   let loadMoreButton = null;
@@ -236,15 +245,23 @@
     loadRelatedResults(rawId).catch(error => console.warn("Не удалось загрузить связанные результаты.", error));
   }
 
-  async function loadRelatedResults(rawId) {
-    const related = await client.from("competition_results")
-      .select("id,competition_date,event:competition_events(id,albums:gallery_albums(id,title))")
-      .eq("published", true).eq("event.published", true).eq("event.albums.published", true).eq("news_id", rawId);
-    if (related.error || !related.data?.length) return;
-    const { appendCompetitionLinks, newsCompetitionLinks, groupRelatedResults } = await import("./competition-links.mjs?v=news-related-order");
+  async function loadRelatedResults(rawId, partnerOnly = false) {
+    const partners = window.FFTOCompetitionPartners;
+    const related = await partners.read(fields => client.from("competition_results")
+      .select(fields)
+      .eq("published", true).eq("event.published", true).eq("event.albums.published", true).eq("news_id", rawId),
+      "id,competition_date,event:competition_events(id,albums:gallery_albums(id,title)" + partners.relation + ")");
+    if (related.error || !Array.isArray(related.data)) return;
     const article = detailContainer.querySelector("article");
-    const links = newsCompetitionLinks(groupRelatedResults(related.data), publications?.href);
-    appendCompetitionLinks(article, links, { before: article.querySelector(".news-protocol-nav, .news-detail-cover, .news-detail-content"), heading: true });
+    if (!article) return;
+    if (!partnerOnly && related.data.length) {
+      const { appendCompetitionLinks, newsCompetitionLinks, groupRelatedResults } = await import("./competition-links.mjs?v=news-related-order");
+      const links = newsCompetitionLinks(groupRelatedResults(related.data), publications?.href);
+      appendCompetitionLinks(article, links, { before: article.querySelector(".news-protocol-nav, .news-detail-cover, .news-detail-content"), heading: true });
+    }
+    // A successful empty response removes a stale snapshot; API errors retain it.
+    article.querySelector(":scope > .event-partners")?.remove();
+    partners.append(article, partners.linksForEvents(related.data.map(row => row.event)), config.url);
   }
 
   function firstThesis(item) {

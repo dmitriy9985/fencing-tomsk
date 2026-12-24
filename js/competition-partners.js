@@ -19,11 +19,27 @@
     return error?.code === "PGRST200" && error.message?.includes("competition_event_partners");
   }
 
+  // Every surface resolves partners only from explicit published event relations.
+  // A news item can refer to several protocols/events; show each partner ID once.
+  function linksForEvents(events) {
+    return events.flatMap(event => Array.isArray(event?.partners) ? event.partners : []);
+  }
+
+  async function read(query, fields) {
+    let result = await query(fields);
+    if (missingRelation(result.error) && fields.includes(relation)) {
+      result = await query(fields.replace(relation, ""));
+    }
+    return result;
+  }
+
   function render(links, origin) {
     if (!Array.isArray(links)) return "";
-    const partners = links.map(link => link?.partner)
-      .filter(partner => partner?.name?.trim())
-      .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
+    const byId = new Map();
+    for (const { partner } of links.filter(Boolean)) {
+      if (partner?.name?.trim() && partner.id != null && !byId.has(partner.id)) byId.set(partner.id, partner);
+    }
+    const partners = [...byId.values()].sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
     if (!partners.length) return "";
 
     const tiles = partners.map(partner => {
@@ -42,7 +58,15 @@
     return `<section class="event-partners"><h2>Партнёры соревнований</h2><ul role="list">${tiles}</ul></section>`;
   }
 
-  const api = { bucket, relation, website, logoUrl, missingRelation, render };
+  function append(target, links, origin) {
+    const html = render(links, origin);
+    if (!html) return;
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    target.append(template.content);
+  }
+
+  const api = { bucket, relation, website, logoUrl, missingRelation, linksForEvents, read, render, append };
   if (typeof module === "object" && module.exports) module.exports = api;
   else window.FFTOCompetitionPartners = api;
 })();

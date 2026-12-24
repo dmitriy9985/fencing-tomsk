@@ -136,9 +136,8 @@
       { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
     );
 
-    const { data, error } = await client
-      .from("competition_results")
-      .select(`
+    const partners = window.FFTOCompetitionPartners;
+    const fields = `
         id,
         competition_date,
         date_label,
@@ -151,7 +150,7 @@
         protocol_url,
         created_at,
         event_id,
-        event:competition_events(id,title,location,category_label,start_date,end_date,date_precision,date_year,date_month,albums:gallery_albums(id,title)),
+        event:competition_events(id,title,location,category_label,start_date,end_date,date_precision,date_year,date_month,albums:gallery_albums(id,title)${partners.relation}),
         news:news(id,title),
         entries:competition_result_entries(
           place,
@@ -162,13 +161,15 @@
           competition_format,
           team_members
         )
-      `)
+      `;
+    const { data, error } = await partners.read(select => client
+      .from("competition_results").select(select)
       .eq("published", true)
       .eq("event.published", true)
       .eq("event.albums.published", true)
       .eq("news.published", true)
       .order("competition_date", { ascending: false })
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false }), fields);
 
     if (error || !Array.isArray(data)) {
       showFallbackNotice();
@@ -535,6 +536,7 @@
     main.append(sections);
     const actions = createTournamentActions(items, event);
     if (actions.childElementCount > 0) main.append(actions);
+    window.FFTOCompetitionPartners.append(main, event?.partners, window.SUPABASE_CONFIG.url);
     return article;
   }
 

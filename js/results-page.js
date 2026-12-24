@@ -24,6 +24,8 @@
   let results = [];
   let tournaments = [];
   let availableSeasons = [];
+  let previewId = 0;
+  const expandedRows = new Set();
   const currentSeason = seasonsApi?.current() || "all";
   const stateKey = "ffto:results:return:v1";
   // A return in this tab restores only UI context, never changes published data.
@@ -40,7 +42,7 @@
         search: search.value, season: seasonSelect.value, region: citySelect.value,
         weapon: weaponSelect.value, age: ageSelect.value, format: formatSelect.value,
         expanded: extraFilters.open, scroll: Math.max(0, window.scrollY),
-        openSections, closedSections
+        openSections, closedSections, expandedRows: [...expandedRows]
       };
       history.replaceState({...history.state, fftoResultsView: view}, "");
       sessionStorage.setItem(stateKey, JSON.stringify(view));
@@ -63,6 +65,9 @@
         if ([...select.options].some(option => option.value === value)) select.value = value;
       }
       extraFilters.open = Boolean(previous.expanded);
+      if (Array.isArray(previous.expandedRows)) for (const key of previous.expandedRows) {
+        if (typeof key === "string") expandedRows.add(key);
+      }
       return previous;
     } catch { return null; }
   }
@@ -511,9 +516,13 @@
         const description = [first.weapon || "Оружие не указано", first.age_category || "Возрастная категория не указана"].join(" · ");
         // Explicit away scope or audited legacy geography may open only a confirmed
         // Tomsk city/region place from 1 to 8. Mixed, unknown and foreign labels never qualify.
-        const tomskTopEight = away && entries.some(entry => regionsApi.isTomskOrigin(entry.participant_city)
-          && [1, 2, 3, 4, 5, 6, 7, 8].includes(Number(entry.place)));
-        column.append(createResultSection(id, description, createPlaces(entries, query, matchesName), !standalone && !anchors.has(id), Boolean(query) || tomskTopEight, entries.length));
+        const topEight = away ? entries.filter(entry => regionsApi.isTomskOrigin(entry.participant_city)
+          && [1, 2, 3, 4, 5, 6, 7, 8].includes(Number(entry.place))) : [];
+        const preview = !query && topEight.length > 0 && topEight.length < entries.length;
+        const previewKey = JSON.stringify([id, first.competition_format, first.weapon || "", first.age_category || ""]);
+        const content = preview ? createTopEightPreview(entries, topEight, query, matchesName, previewKey)
+          : createPlaces(entries, query, matchesName);
+        column.append(createResultSection(id, description, content, !standalone && !anchors.has(id), Boolean(query) || topEight.length > 0, entries.length));
         anchors.add(id);
       }
       formatGroups.append(column);
@@ -693,6 +702,36 @@
       if (place) return place;
     }
     return left.entries.length - right.entries.length;
+  }
+
+  function createTopEightPreview(entries, topEight, query, matchesName, key) {
+    const block = document.createElement("div");
+    block.className = "result-top-eight-preview";
+    const rows = document.createElement("div");
+    rows.id = `result-preview-rows-${++previewId}`;
+    const controls = document.createElement("div");
+    controls.className = "result-preview-controls";
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "result-preview-toggle";
+    toggle.setAttribute("aria-controls", rows.id);
+    let expanded = expandedRows.has(key);
+    function render() {
+      rows.replaceChildren(createPlaces(expanded ? entries : topEight, query, matchesName));
+      toggle.setAttribute("aria-expanded", String(expanded));
+      toggle.textContent = expanded ? "Свернуть до первых 8 мест" : "Показать все результаты";
+    }
+    toggle.addEventListener("click", () => {
+      expanded = !expanded;
+      if (expanded) expandedRows.add(key);
+      else expandedRows.delete(key);
+      render();
+      rememberView();
+    });
+    render();
+    controls.append(toggle);
+    block.append(rows, controls);
+    return block;
   }
 
   function createPlaces(entries, query, matchesName) {

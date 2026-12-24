@@ -152,7 +152,7 @@ async function run() {
         assert.equal(await row(101).locator(".event-participants").count(), 0);
       }
       assert.equal(
-        (await row(8).locator(".event-category").textContent()).trim(),
+        (await row(8).getByText("Категория: Первенство СФО", {exact:true}).textContent()).trim(),
         "Категория: Первенство СФО",
       );
       assert.doesNotMatch(

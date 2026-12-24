@@ -1,10 +1,17 @@
 // Only GET/HEAD to the local preview and public read-only data. No production writes.
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve, extname, sep } from "node:path";
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? "playwright");
 const base = new URL(process.env.SITE_URL ?? "http://127.0.0.1:8882/");
 assert.equal(base.hostname, "127.0.0.1", "Tests must use the local preview");
+const previewDir=process.env.PREVIEW_DIR ? resolve(process.env.PREVIEW_DIR) : null;
+function localAsset(route,url) {
+  const local=resolve(previewDir,"."+decodeURIComponent(url.pathname)+(url.pathname.endsWith("/")?"index.html":""));
+  assert(local.startsWith(previewDir+sep),"Local asset must stay inside preview");
+  const contentType=({".html":"text/html; charset=utf-8",".js":"application/javascript",".mjs":"application/javascript",".css":"text/css; charset=utf-8",".svg":"image/svg+xml",".png":"image/png",".webp":"image/webp",".jpg":"image/jpeg",".jpeg":"image/jpeg"})[extname(local)];
+  return route.fulfill({path:local,...(contentType?{contentType}:{})});
+}
 const output = process.env.PARTNER_SCREENSHOTS;
 if (output) await mkdir(output,{recursive:true});
 const browser = await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE});
@@ -16,12 +23,13 @@ const pages = [
   ["album", "/gallery/#album-7", "#album-7", "/rest/v1/gallery_albums"],
 ];
 try {
-  for (const width of [1440,768,390,320]) {
+  for (const width of (process.env.WIDTHS??"1440,768,390,320").split(",").map(Number)) {
     const context=await browser.newContext({viewport:{width,height:900},isMobile:width<500,hasTouch:width<500,reducedMotion:"reduce"});
     const page=await context.newPage();
     await page.route("**/*",route=>{
       const req=route.request(),u=new URL(req.url());
       if (!["GET","HEAD","OPTIONS"].includes(req.method())) throw Error("Unexpected write: "+req.method());
+      if(previewDir&&u.origin===base.origin)return localAsset(route,u);
       if(u.origin===base.origin||u.hostname==="niyxpscxjqundylwzycv.supabase.co"||u.hostname==="cdn.jsdelivr.net"||(u.hostname==="fencing-tomsk.ru"&&u.pathname.startsWith("/images/"))) return route.continue();
       if(u.origin==="https://hisstorytomsk.ru") return route.fulfill({contentType:"text/html",body:"<title>Confirmed target</title>"});
       return route.abort();
@@ -55,6 +63,12 @@ try {
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),label+" overflow");
       if (label!=="event") assert(await card.evaluate(node=>node===node.parentElement.lastElementChild),label+" at end of related content");
       assert.equal(await a.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(255, 255, 255)",label+" logo readable on any background");
+      const box = await a.boundingBox();
+      assert(box.width<=180.5 && box.width>=130 && box.height>=69 && box.height<=72,label+" compact card");
+      const list=await card.locator("ul").boundingBox();
+      assert(Math.abs(box.x-list.x)<1,label+" left aligned");
+      assert.equal(await img.evaluate(el=>getComputedStyle(el).objectFit),"contain");
+
       if(label==="news"||label==="album") assert.equal(await card.locator("h2").evaluate(el=>getComputedStyle(el).color),"rgb(255, 255, 255)");
       if (output && (width===1440||width===390)) {
         // The article and album contain lazy photos; centre the block once their

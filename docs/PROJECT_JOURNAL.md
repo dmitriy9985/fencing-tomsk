@@ -122,6 +122,8 @@
 
 ## 2. Хронология изменений
 
+**25 декабря 2026 — компактный ряд партнёров (локально).** От кандидата 5ec56c8: карточки 180×70 px на ПК, меньшая ширина и перенос на телефоне, белая подложка, сохранение пропорций и кликабельности; сокращены отступы в результатах. 19 Node + 16 actual public-GET + 12 fixture multi + 2 no-JS PASS. Тот же локальный preview 8882, production без изменений.
+
 **24 декабря 2026 — партнёры четырёх связанных поверхностей (локально).** Работа от 5e9b23e4 в отдельной ветке. Единый event→partner источник, новости по опубликованным result.news_id, результаты по event_id, альбом по event_id; HIS STORY event11/news17/result13/album7 проверен. Не нужен новый ввод, schema migration или production write. 19 Node + 3 PGlite, 16 live-read preview браузерных сценариев и 2 SSR без JS, 8 прежних browser проверок PASS. Белая карточка на синем фоне обеспечивает контраст. Результат и локальный предпросмотр описаны в PROJECT_STATUS.md. Публикация ожидает согласования.
 
 **24 декабря 2026 года, компактные выездные строки опубликованы, 21:39 Томск.** По разрешению владельца [PR #90](https://github.com/dmitriy9985/fencing-tomsk/pull/90), production `a3d6092`, Pages 51606691689 SUCCESS, exact hash a8bcfc84…. 18 строк в 14 зачётах, Master 1→3→1, поиск и состояние; 403 exact ID/fields & full hashes unchanged, 28 tests+CI+live desktop/mobile PASS. Не меняли DB/RLS/admin и остальные страницы; заявки выключены. [Отчёт](FFTO_TOP8_ROWS_PRODUCTION_RELEASE_2026-12-24.md).

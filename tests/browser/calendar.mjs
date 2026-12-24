@@ -152,13 +152,14 @@ async function run() {
         assert.equal(await row(101).locator(".event-participants").count(), 0);
       }
       assert.equal(
-        (await row(8).locator(".event-category").textContent()).trim(),
+        (await row(8).getByText("Категория: Первенство СФО", {exact:true}).textContent()).trim(),
         "Категория: Первенство СФО",
       );
-      assert.doesNotMatch(
-        await row(8).innerText(),
-        /Подробное положение|Гаранина/,
-      );
+      // The approved compact card now shows city and venue separately,
+      // while the detailed event description remains inside the dialog.
+      assert.equal((await row(8).locator(".meet-city").textContent()).trim(), "Новосибирск");
+      assert.match(await row(8).locator(".meet-venue").textContent(), /Гаранина/);
+      assert.doesNotMatch(await row(8).innerText(), /Подробное положение/);
       await assertWidth();
       await row(8).screenshot({ path: output + "/calendar-" + width + ".png" });
       const initialHeight = Math.ceil((await row(8).boundingBox()).height);

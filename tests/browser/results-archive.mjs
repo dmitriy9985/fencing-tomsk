@@ -78,7 +78,8 @@ try {
     const season = page.locator("#results-season");
     assert.equal(await season.inputValue(), "2026/2027");
     const chips = page.locator("#results-filter-chips");
-    assert.equal(await chips.getByRole("button", {name:"Снять фильтр «Сезон: 2026/2027»"}).count(),1);
+    // The agreed design does not duplicate the default season as a removable chip.
+    assert.equal(await chips.getByRole("button", {name:"Снять фильтр «Сезон: 2026/2027»"}).count(),0);
 
     assert.match(await page.evaluate(() => window.fixtureQuery), /date_year,date_month/);
     assert.deepEqual(await list.locator("article h3").allTextContents(), ["Кубок ФФТО", "Турнир 13", "Турнир 19"]);
@@ -191,6 +192,7 @@ try {
     assert.deepEqual(errors, []);
     assert.match(await count.innerText(), /Найдено: 3/);
     await season.selectOption("2025/2026");
+    assert.equal(await chips.getByRole("button", {name:"Снять фильтр «Сезон: 2025/2026»"}).count(),1);
     assert.deepEqual(await list.locator("article h3").allTextContents(), ["Турнир 16", "Турнир 18"]);
     await page.reload();
     await page.waitForFunction(() => document.getElementById("results-season").value === "2025/2026");
@@ -218,7 +220,8 @@ try {
     assert.equal(await list.locator("#result-19 .result-section").count(), 2);
     assert.equal(await list.locator('#result-19 .result-section[open] .result-place').first().innerText(), "37-е место");
     assert.equal(await list.locator(".result-section[open]").count(), 1);
-    await chips.getByRole("button", {name:"Снять фильтр «Сезон: 2026/2027»"}).click();
+    assert.equal(await chips.getByRole("button", {name:"Снять фильтр «Сезон: 2026/2027»"}).count(),0);
+    await season.selectOption("all");
     assert.equal(await season.inputValue(), "all");
     assert.match(page.url(), /season=all/);
     assert.equal(await chips.getByRole("button", {name:/Снять фильтр «Сезон:/}).count(), 0);

@@ -153,12 +153,16 @@ function newsContent(item, sourceFiles, links = []) {
     storageOrigin: projectOrigin, siteOrigin: origin, title: item.title,
     resolveImage: url => publicImage(url, sourceFiles)
   })) || markdown.render(item.content || item.summary) || "<p>Полный текст новости пока не добавлен.</p>";
+  const articleMedia = hero + '<div class="news-detail-content">' + body + '</div>' + gallery;
+  const count = (articleMedia.match(/data-photo-view(?=[ >])/g) || []).length;
+  const withHint = count ? articleMedia.replace(/(<a [^>]*data-photo-view[^>]*><img [^>]*>)(<\/a>)/, '$1<span class="news-photo-hint">⌕ Увеличить · '+count+' фото</span>$2') : articleMedia;
+  const protocolNav = structured ? newsBlocks.protocolNavigation(item.content_blocks) : "";
   return {
     description: compact(markdown.plainText(summary) || item.title),
     image: cover || photos[0]?.url,
     content: `<article class="news-detail-article"><a class="news-back-link" href="/news/">← Все новости</a>
 <header class="news-detail-header"><time datetime="${escape(item.date)}">${escape(time)}</time><h1>${escape(item.title)}</h1>${subtitle}</header>
-${relatedMarkup(links, true)}${hero}<div class="news-detail-content">${body}</div>${gallery}</article>`
+${relatedMarkup(links, true)}${protocolNav}${withHint}</article>`
   };
 }
 
@@ -214,13 +218,26 @@ function newsList(items, sourceFiles, home) {
   const name = item => `<a class="home-news-link" href="${route("news", item.id)}">${escape(item.title)}</a>`;
   if (home) {
     return `<article class="news-featured">${media(first)}<div class="news-featured-body">${date(first)}<h3>${name(first)}</h3>${summary(first)}</div></article>
-<div class="news-stream">${rest.map(item => `<article class="news-row"><div class="news-row-content">${date(item)}<h3>${name(item)}</h3>${summary(item)}</div><img class="row-arrow" src="/images/icons/arrow-right.svg" alt=""></article>`).join("")}</div>`;
+<div class="news-stream">${rest.map(item => `<article class="news-row"><div class="news-row-content">${date(item)}<h3>${name(item)}</h3></div><img class="row-arrow" src="/images/icons/arrow-right.svg" alt=""></article>`).join("")}</div>`;
   }
-  const readLink = item => `<a class="news-read-link" href="${route("news", item.id)}"><span>Читать полностью</span><img src="/images/icons/arrow-right.svg" alt="" aria-hidden="true"></a>`;
-  const archive = rest.length ? `<section class="news-archive"><div class="news-archive-heading"><p class="kicker kicker-light">Архив федерации</p><h2>Другие новости</h2></div>
-<div class="news-archive-grid">${rest.map(item => `<article class="news-card"><figure class="news-card-media">${media(item)}</figure><div class="news-card-body">${date(item)}<h3>${escape(item.title)}</h3>${summary(item)}${readLink(item)}</div></article>`).join("")}</div></section>` : "";
-  return `<article class="news-page-featured"><figure class="news-page-featured-media">${media(first)}</figure>
-<div class="news-page-featured-body">${date(first)}<h2>${escape(first.title)}</h2>${summary(first)}${readLink(first)}</div></article>${archive}`;
+  const arrow = '<span class="news-read-link"><span>Читать полностью</span><img src="/images/icons/arrow-right.svg" alt="" aria-hidden="true"></span>';
+  const firstThesis = item => {
+    const plain = markdown.plainText(item.summary || item.content).trim();
+    const paragraph = plain.split(/\n\s*\n/u)[0] || "";
+    const sentence = paragraph.match(/^.*?[.!?](?=\s+[А-ЯЁA-Z]|$)/u)?.[0];
+    return sentence?.length >= 45 ? sentence : paragraph;
+  };
+  const card = (item, featured) => {
+    const image = media(item);
+    const cls = featured ? "news-page-featured" : "news-card";
+    const title = featured ? "h2" : "h3";
+    const desc = featured ? firstThesis(item) : "";
+    return `<article class="${cls}${image ? "" : " news-card-text-only"}"><a class="news-card-link" href="${route("news", item.id)}">${image ? `<figure class="${cls}-media">${image}</figure>` : ""}<div class="${cls}-body">${date(item)}<${title}>${escape(item.title)}</${title}>${desc ? `<p>${escape(desc)}</p>` : ""}${arrow}</div></a></article>`;
+  };
+  // No-JS generated fallback retains the full published archive; live hydration
+  // exposes the first 12 following the lead and loads further pages in batches.
+  const archive = rest.length ? `<section class="news-archive"><div class="news-archive-heading"><p class="kicker kicker-light">Архив федерации</p><h2>Все новости</h2></div><div class="news-archive-grid">${rest.map(item => card(item, false)).join("")}</div></section>` : "";
+  return card(first, true) + archive;
 }
 
 async function publishedRows(table, fields, publicKey, request) {

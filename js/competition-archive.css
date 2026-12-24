@@ -1,0 +1,153 @@
+/* Included only by the two public archives, never by the homepage or event detail. */
+:is(.calendar-section, .results-section) .meet-dateline {
+  display:flex; flex-wrap:wrap; align-items:baseline; gap:.3rem .6rem;
+  font-size:.875rem; line-height:1.35; min-width:0; overflow-wrap:anywhere;
+}
+.meet-date { color:#a51d31; font-weight:750; font-variant-numeric:tabular-nums; }
+.meet-city { color:#4b556b; }
+.meet-dateline .meet-city::before { content:""; display:inline-block; width:3px; height:3px;
+  margin:0 .6rem .17em 0; border-radius:50%; background:#8791a1; }
+.calendar-section.page-section .event-list { gap:clamp(20px,3vw,36px); }
+.meet-month > h3 { display:flex; align-items:baseline; gap:.5em; margin:0 0 .58rem;
+  font-size:clamp(1.05rem,1.3vw,1.25rem); color:var(--navy); letter-spacing:-.02em; }
+.meet-month > h3 > span { color:#59667a; font-variant-numeric:tabular-nums; font-weight:500; font-size:.8em; }
+.meet-rows, .results-section .result-tournament {
+  background:white; border:1px solid #d5dce5; border-radius:12px;
+}
+.calendar-section.page-section .event-row.meet-card {
+  position:relative; isolation:isolate; display:grid;
+  grid-template-columns:minmax(8.5rem,15%) minmax(0,1fr) 1rem; align-items:start;
+  padding:clamp(16px,2vw,27px); gap:8px clamp(14px,2vw,30px);
+  border:0; border-radius:0; background:transparent; box-shadow:none; overflow:visible;
+}
+.meet-rows .meet-card:first-child { border-start-start-radius:11px; border-start-end-radius:11px; }
+.meet-rows .meet-card:last-child { border-end-start-radius:11px; border-end-end-radius:11px; }
+.calendar-section.page-section .meet-card + .meet-card { border-top:1px solid var(--line); }
+.meet-card .meet-dateline { flex-direction:column; padding-top:.13em; }
+.meet-card .meet-city::before { display:none; }
+.meet-body { min-width:0; }
+.meet-body h4, .results-section .result-tournament-main > h3 {
+  color:var(--navy); margin:0; max-width:42em; font-weight:750; letter-spacing:-.025em;
+  font-size:clamp(1.2rem,1.65vw,1.68rem); line-height:1.17; overflow-wrap:anywhere;
+}
+.meet-card .event-detail-link { color:inherit; text-decoration:none; }
+.meet-card .event-detail-link::after { content:""; position:absolute; inset:0; z-index:1; border-radius:inherit; }
+.meet-card:focus-within { outline:3px solid #245ac4; outline-offset:1px; z-index:1; }
+.meet-card .event-detail-link:focus-visible { outline:none; text-decoration:underline; text-underline-offset:.18em; }
+.meet-arrow { width:.48rem; height:.48rem; justify-self:end; align-self:center;
+  border:solid #a51d31; border-width:1.5px 1.5px 0 0; transform:rotate(45deg); }
+@media (hover:hover) {
+  .calendar-section.page-section .meet-card:hover { background:#f7f9fc; }
+  .meet-card:hover .event-detail-link { text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:.15em; }
+}
+.meet-meta { display:flex; flex-wrap:wrap; align-items:baseline; gap:.25rem .7rem; margin-top:.4rem;
+  color:#49566a; font-size:.8125rem; line-height:1.4; }
+.meet-meta .event-phase { margin:0; padding:0; border:0; background:transparent; font-size:inherit; }
+.meet-card .event-participants { margin:.3rem 0 0; gap:.12rem .5rem; }
+.meet-card .event-participants li { padding:0; background:none; border-radius:0; color:#49566a; font-size:.8125rem; font-weight:500; line-height:1.4; }
+.meet-card .event-participants li + li::before { content:""; display:inline-block; width:3px; height:3px;
+  margin:0 .5rem .17em 0; border-radius:50%; background:#8791a1; }
+#calendar-past:not([hidden]), #calendar-changed:not([hidden]), #calendar-undated:not([hidden]) { margin-top:1.75rem; }
+#calendar-past[open] > summary { margin-bottom:.45rem; }
+.results-section .result-tournament { display:block; min-width:0; }
+.results-section .result-tournament-main { padding:clamp(16px,2vw,27px); }
+.results-section .result-tournament-main > h3 { margin:.38rem 0 0; }
+.results-section .result-category, .results-section .result-scope-note {
+  margin:.32rem 0 0; font-size:.8125rem; line-height:1.4; color:#49566a; overflow-wrap:anywhere;
+}
+.results-section .result-format-group h4 { font-size:.9rem; margin:0 0 .3rem; }
+.results-section .result-section { margin:0; border:0; border-top:1px solid var(--line); border-radius:0; }
+.results-section .result-section > summary { background:none; color:var(--navy); gap:.65rem; padding:.45rem .25rem; font-weight:600; }
+.results-section .result-section > summary::before { border-color:#a51d31; }
+.results-section .result-section > summary:hover, .results-section .result-section[open] > summary { background:#f5f7fa; }
+.results-section .result-section-count { padding:0; min-width:1.6em; text-align:end; background:transparent; color:#4b556b; font-size:.75rem; }
+.results-section .result-actions { display:flex; flex-direction:row; align-items:baseline; gap:0 1.25rem;
+  margin:.55rem 0 0; padding-top:.35rem; border-top:1px solid var(--line); }
+.results-section .result-action { min-width:0; max-width:100%; min-height:44px; padding:.4rem 0; gap:.3rem;
+  border:0; color:#213652; text-decoration:underline; text-decoration-color:#c1cbd9; text-underline-offset:.22em;
+  font-size:.8125rem; font-weight:650; line-height:1.35; overflow-wrap:anywhere; }
+.results-section .result-action span { color:#a51d31; font-size:1em; }
+.results-section .result-action:focus-visible, .results-section .result-section > summary:focus-visible {
+  outline:2px solid #245ac4; outline-offset:2px;
+}
+@media (max-width:700px) {
+  .calendar-section.page-section .event-row.meet-card { grid-template-columns:minmax(0,1fr) .65rem; column-gap:.7rem; row-gap:.35rem; }
+  .meet-card .meet-dateline { grid-column:1; flex-direction:row; padding:0; }
+  .meet-card .meet-city::before { display:inline-block; }
+  .meet-body { grid-column:1; }
+  .meet-arrow { grid-column:2; grid-row:1 / 3; }
+  .meet-meta { margin-top:.28rem; }
+}
+
+/* Candidate A: Arena — light date blocks, full navy result headers.
+   Shared archive DOM stays independent of the design choice. */
+.calendar-section.page-section .event-list{gap:clamp(22px,3.2vw,38px)}
+.meet-month > h3{margin:0 0 .75rem;align-items:center;font-size:clamp(1.2rem,1.7vw,1.55rem);font-weight:850}
+.meet-month > h3::before{content:"";width:20px;height:4px;background:var(--red);flex:0 0 auto}
+.meet-month > h3 > span{font-size:.68em;font-weight:650}
+.meet-rows{display:grid;gap:12px;background:none;border:0;border-radius:0}
+.calendar-section.page-section .event-row.meet-card{grid-template-columns:clamp(105px,11vw,142px) minmax(0,1fr) 1rem;align-items:center;padding:clamp(13px,1.45vw,22px);gap:10px clamp(14px,2vw,25px);background:#fff;border:1px solid #d5deeb;border-radius:12px;box-shadow:0 3px 12px #020b3507}
+.calendar-section.page-section .meet-card + .meet-card{border-top:1px solid #d5deeb}
+.meet-card .meet-dateline{min-height:77px;align-self:stretch;justify-content:center;align-items:flex-start;gap:.22rem;padding:.55rem .7rem .55rem .85rem;border-radius:7px;background:#eaf2fe;border-inline-start:4px solid var(--red)}
+.meet-card .meet-date{color:var(--navy);font-size:clamp(1.02rem,1.5vw,1.28rem);font-weight:850;line-height:1.13}
+.meet-card .meet-compact-date .meet-date{display:flex;flex-direction:column;gap:0;align-items:flex-start}
+.meet-day{font-size:clamp(1.95rem,2.65vw,2.75rem);letter-spacing:-.08em;line-height:1.02;font-weight:900;font-variant-numeric:tabular-nums}
+.meet-month-label{font-size:.76rem;line-height:1.12;text-transform:uppercase;letter-spacing:.045em;font-weight:850;color:#213b70}
+.meet-card .meet-city{font-size:.75rem;font-weight:650;color:#31507b;line-height:1.2}
+.meet-body h4{font-size:clamp(1.15rem,1.78vw,1.68rem);line-height:1.16;font-weight:850}
+.meet-meta,.meet-card .event-participants li{color:#485674}
+.meet-arrow{width:.65rem;height:.65rem;border-width:2px 2px 0 0}
+@media(hover:hover){.calendar-section.page-section .event-row.meet-card:hover{border-color:#9bb8e8;background:#fcfdff;box-shadow:0 5px 16px #020b3512}}
+.results-section .result-tournament{overflow:hidden;border:1px solid #d5deeb;border-radius:12px;box-shadow:0 4px 14px #020b3509}
+.results-section .result-tournament-main{padding:0}
+.result-card-header{padding:clamp(19px,2.5vw,32px);background:#11234d;color:white;border-top:4px solid var(--red);min-width:0}
+.result-card-header .meet-dateline{color:#d7e6ff;font-size:.88rem;letter-spacing:.025em;gap:.4rem .65rem}
+.result-card-header .meet-date{color:#fff;font-weight:850}
+.result-card-header .meet-city{color:#dbe7fd;font-weight:600}
+.result-card-header .meet-city::before{background:#e04c53}
+.result-card-header h3{color:#fff;font-size:clamp(1.42rem,2.35vw,2.12rem);line-height:1.13;font-weight:850;letter-spacing:-.03em;margin:.48rem 0 0;overflow-wrap:anywhere;max-width:40em}
+.result-card-header .result-category,.result-card-header .result-scope-note{color:#d0def5;margin:.45rem 0 0;font-size:.84rem;line-height:1.4}
+.result-card-header .result-scope-note{color:#b6c8e5;font-size:.75rem}
+.results-section .result-sections{padding:clamp(14px,2vw,25px);margin:0;gap:10px;border:0}
+.results-section .result-format-group h4{font-size:.88rem;font-weight:850;color:var(--navy);margin:0 0 .5rem}
+.results-section .result-section{margin:0 0 .37rem;border:1px solid #d7e2f2;border-radius:8px;overflow:hidden}
+.results-section .result-section > summary{background:#edf3fc;color:#142c59;min-height:46px;padding:.7rem .65rem;border-radius:7px;gap:.6rem;font-weight:750}
+.results-section .result-section > summary::before{border-color:#315fba}
+.results-section .result-section[open] > summary{background:#dae8ff;border-radius:7px 7px 0 0}
+.results-section .result-section > summary:hover{background:#dce9fc}
+.results-section .result-section-count{padding:.12rem .45rem;border-radius:5px;background:#d6e5fa;color:#244a84;min-width:1.75rem;text-align:center;font-size:.73rem;font-weight:750}
+.results-section .result-section-body{padding:.65rem;background:white}
+.results-section .result-actions{padding:.35rem clamp(14px,2vw,25px) .6rem;margin:0;border-top:1px solid #e0e7f2;gap:0 1.15rem}
+.results-section .result-action{font-weight:700;color:#1b3d73}
+@media(max-width:700px){
+ .calendar-section.page-section .event-row.meet-card{grid-template-columns:85px minmax(0,1fr) .55rem;gap:.45rem .65rem;padding:12px}
+ .meet-card .meet-dateline{grid-column:1;grid-row:1;flex-direction:column;min-height:76px;padding:8px 7px;border-inline-start-width:3px}
+ .meet-card .meet-day{font-size:clamp(1.75rem,6.6vw,2.25rem)}
+ .meet-card .meet-city{font-size:.68rem}
+ .meet-card .meet-city::before{display:none}
+ .meet-body{grid-column:2;grid-row:1}
+ .meet-arrow{grid-column:3;grid-row:1;width:.45rem;height:.45rem}
+ .meet-body h4{font-size:1.07rem;line-height:1.19}
+ .meet-meta,.meet-card .event-participants li{font-size:.75rem}
+ .result-card-header{padding:17px 15px}
+ .result-card-header h3{font-size:1.37rem}
+ .result-card-header .meet-dateline{font-size:.81rem}
+ .results-section .result-sections{padding:14px}
+}
+@media(max-width:345px){
+ .calendar-section.page-section .event-row.meet-card{grid-template-columns:72px minmax(0,1fr) .45rem;padding:10px;column-gap:.45rem}
+ .meet-card .meet-dateline{padding:7px 4px}
+ .meet-card .meet-day{font-size:1.62rem}
+ .meet-month-label{font-size:.65rem}
+}
+/* A narrow date tile must still fit a real city name without splitting it. */
+@media(max-width:700px){
+ .calendar-section.page-section .event-row.meet-card{grid-template-columns:94px minmax(0,1fr) .55rem}
+ .meet-card .meet-dateline{padding-inline:6px}
+ .meet-card .meet-city{font-size:.67rem;word-break:normal;overflow-wrap:normal}
+}
+@media(max-width:345px){
+ .calendar-section.page-section .event-row.meet-card{grid-template-columns:82px minmax(0,1fr) .45rem}
+ .meet-card .meet-dateline{padding-inline:4px}
+ .meet-card .meet-city{font-size:.62rem}
+}

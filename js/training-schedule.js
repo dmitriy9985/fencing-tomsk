@@ -315,8 +315,13 @@
       row.append(details);
       entries.append(row);
     }
+    changesLabel.hidden = mode !== "today" || lessons.length === 0;
     const empty = mode === "today" ? "На сегодня изменений не опубликовано." : isUpcoming ? "На ближайшие 14 дней изменений нет." : "На этой неделе изменений нет.";
-    status.textContent = lessons.length ? "" : empty;
+    const allCancelled = mode === "today" && lessons.length && occurrences(slots, changes, start).length > 0
+      && occurrences(slots, changes, start).every(item => item.date === start && item.status === "cancelled");
+    status.dataset.state = lessons.length ? (allCancelled ? "cancelled" : "changed") : "normal";
+    status.textContent = allCancelled ? "Отменены все занятия на сегодня."
+      : lessons.length ? (mode === "today" ? "На сегодня опубликованы изменения." : "В выбранный период опубликованы изменения.") : empty;
   }
 
   let request = 0;
@@ -332,10 +337,11 @@
     todayButton.setAttribute("aria-pressed", String(mode === "today"));
     title.textContent = mode === "today" ? "Сегодня в зале" : "Изменения в расписании";
     summary.hidden = true;
-    changesLabel.hidden = mode !== "today";
+    changesLabel.hidden = true;
     range.textContent = mode === "today" ? notificationDay(start) + " · Томск"
       : (mode === "upcoming" ? "Ближайшие 14 дней · " : "Неделя · ") +
         weekFormat.formatRange(timestamp(start, "12:00"), timestamp(end, "12:00"));
+    status.dataset.state = "loading";
     status.textContent = "Загружаем изменения…";
     list.replaceChildren();
     const currentSlotsRequest = slotsRequest ||= publicRead("training_slots").then(slots => {
@@ -378,6 +384,7 @@
       showChanges(start, end, mode, slots, changes);
     } catch {
       if (token !== request) return;
+      status.dataset.state = "error";
       status.textContent = "Расписание не подтверждено: не удалось проверить изменения. Нажмите «Обновить» или позвоните в федерацию.";
     }
   }

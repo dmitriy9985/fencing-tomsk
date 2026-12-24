@@ -89,6 +89,8 @@
       const fallbackSource = image.getAttribute("src");
       const fallbackSet = image.getAttribute("srcset");
       const fallbackAlt = image.alt;
+      const caption = document.querySelector("#hero-photo-caption");
+      const fallbackCaption = caption?.textContent;
       const resolvedUrl = resolveUrl(content.hero_image_url);
 
       if (resolvedUrl) {
@@ -96,10 +98,12 @@
           image.src = fallbackSource;
           if (fallbackSet) image.srcset = fallbackSet;
           image.alt = fallbackAlt;
+          if (caption) caption.textContent = fallbackCaption;
         }, { once: true });
         image.removeAttribute("srcset");
         image.src = resolvedUrl;
         image.alt = content.hero_image_alt || "Главное изображение Федерации фехтования Томской области";
+        if (caption) caption.textContent = content.hero_image_alt?.trim() || "Фото федерации";
       }
     }
   }
@@ -234,7 +238,8 @@
     const summaryText = (item.summary || item.content || "").trim();
     const summary = document.createElement("p");
     summary.textContent = window.FFTOMarkdown.plainText(summaryText);
-    container.append(time, title, summary);
+    container.append(time, title);
+    if (!preview || container.classList.contains("news-featured-body")) container.append(summary);
 
     if (!preview && item.content && item.content.trim() && item.content.trim() !== summaryText) {
       const details = document.createElement("details");
@@ -294,6 +299,8 @@
     }
     const upcoming = events.filter(isUpcoming);
     renderEvents(calendar, limit ? upcoming.slice(0, limit) : upcoming, "Ближайших соревнований пока нет.", "upcoming");
+    const nextStart = document.getElementById("home-next-start-content");
+    if (nextStart) nextStart.hidden = upcoming.length === 0;
   }
 
   function setupCalendarSeasons(select, events) {
@@ -318,15 +325,15 @@
         const group = ["postponed", "cancelled"].includes(status) ? "changed" : status === "current" ? "upcoming" : status;
         groups[group].push(item);
       }
-      renderEvents(calendar, groups.upcoming, "Ближайших соревнований в выбранном периоде нет.", "upcoming");
+      renderMonthGroups(calendar, groups.upcoming, "upcoming", "Ближайших соревнований в выбранном периоде нет.");
       past.hidden = groups.past.length === 0;
       past.open = !groups.upcoming.length && !past.hidden;
       past.querySelector("summary").textContent = "Прошедшие соревнования: " + groups.past.length;
-      past.querySelector(".event-list").replaceChildren(...groups.past.reverse().map(item => createEvent(item, "past")));
+      renderMonthGroups(past.querySelector(".event-list"), groups.past.reverse(), "past");
       changed.hidden = !groups.changed.length;
-      changed.querySelector(".event-list").replaceChildren(...groups.changed.map(item => createEvent(item)));
+      renderMonthGroups(changed.querySelector(".event-list"), groups.changed);
       undated.hidden = !groups.unknown.length;
-      undated.querySelector(".event-list").replaceChildren(...groups.unknown.map(item => createEvent(item)));
+      renderMonthGroups(undated.querySelector(".event-list"), groups.unknown);
       rendered = requested;
     }
     sync();
@@ -609,6 +616,151 @@
     target.replaceChildren(content);
   }
 
+  // Archive only. The compact homepage preview intentionally keeps its original layout.
+  function renderMonthGroups(container, items, impliedPhase, emptyMessage) {
+    const months = new Map(), fragment = document.createDocumentFragment();
+    for (const item of items) {
+      // Group by confirmed start month, never by display/sort fallbacks or guessed dates.
+      const key = sports.bounds(item)?.start.slice(0, 7) || "";
+      if (!months.has(key)) months.set(key, []);
+      months.get(key).push(item);
+    }
+    const labelFormat = new Intl.DateTimeFormat("ru", { month: "long", timeZone: "UTC" });
+    for (const [key, entries] of months) {
+      const section = document.createElement("section");
+      section.className = "meet-month";
+      const heading = document.createElement("h3");
+      const date = key && new Date(key + "-01T00:00:00Z");
+      const label = date ? labelFormat.format(date) : "";
+      heading.textContent = date ? label[0].toLocaleUpperCase("ru") + label.slice(1) : "Без подтверждённого месяца";
+      if (date) {
+        const year = document.createElement("span");
+        year.textContent = key.slice(0, 4);
+        heading.append(" ", year);
+      }
+      const list = document.createElement("div");
+      list.className = "meet-rows";
+      list.append(...entries.map(item => createMeetCard(item, impliedPhase)));
+      section.append(heading, list);
+      fragment.append(section);
+    }
+    if (!items.length && emptyMessage) fragment.append(createEmptyState(emptyMessage));
+    container.replaceChildren(fragment);
+  }
+
+  function createMeetCard(item, impliedPhase) {
+    const article = document.createElement("article");
+    article.className = "event-row meet-card";
+    const line = document.createElement("div");
+    line.className = "meet-dateline";
+    const bounds = sports.bounds(item);
+    const precision = item.date_precision || "exact";
+    const day = document.createElement(bounds ? "time" : "span");
+    day.className = "meet-date";
+    if (bounds) {
+      day.dateTime = precision === "month" ? bounds.start.slice(0, 7) : bounds.start;
+      const start = new Date(bounds.start + "T00:00:00Z");
+      const end = new Date(bounds.end + "T00:00:00Z");
+      const fmt = new Intl.DateTimeFormat("ru", {day:"numeric", month:"long", timeZone:"UTC",
+        ...(bounds.start.slice(0,4) === bounds.end.slice(0,4) ? {} : {year:"numeric"})});
+      day.textContent = precision === "month" ? "День уточняется" :
+        (precision === "approximate" ? "Ориентировочно: " : "") + (bounds.start === bounds.end ? fmt.format(start) : fmt.formatRange(start, end));
+    } else {
+      day.textContent = "Дата не указана";
+    }
+    // Keep the full date text and datetime intact. Only same-month exact
+    // dates can be split into a prominent day and month caption.
+    const short = precision === "exact" && bounds && bounds.start.slice(0,7) === bounds.end.slice(0,7)
+      ? day.textContent.match(/^(\d{1,2}(?:\s*[–—-]\s*\d{1,2})?)\s+(.+)$/u) : null;
+    if (short) {
+      const digits = document.createElement("span");
+      digits.className = "meet-day";
+      digits.textContent = short[1].replace(/\s+/g,"");
+      const month = document.createElement("span");
+      month.className = "meet-month-label";
+      month.textContent = short[2];
+      day.replaceChildren(digits, document.createTextNode(" "), month);
+      line.classList.add("meet-compact-date");
+      if (bounds.start !== bounds.end) line.classList.add("meet-day-range");
+    }
+    line.append(day);
+    // Location is a published free-text field. Split only an explicitly
+    // named city; venue-only records must never be labelled with a guessed city.
+    const placeParts = String(item.location || "").split(",").map(value => value.trim()).filter(Boolean);
+    const cityName = /^(?:(?:г\.\s*|город\s+).+|Томск|Новосибирск|Казань|Уфа|Тольятти|Омск|Красноярск|Кемерово|Барнаул|Москва|Санкт-Петербург)$/iu;
+    const cityIndex = placeParts.findIndex(value => cityName.test(value));
+    const actualCity = cityIndex >= 0 ? placeParts[cityIndex] : "";
+    const venue = placeParts.filter((_,index) => index !== cityIndex).join(", ");
+    if (actualCity) {
+      const city = document.createElement("span");
+      city.className = "meet-city";
+      city.textContent = actualCity;
+      line.append(city);
+    }
+    const title = document.createElement("h4");
+    const link = document.createElement("a");
+    link.href = publications?.href("event", item.id) || "/calendar/event/?id=" + encodeURIComponent(item.id);
+    link.className = "event-detail-link";
+    link.dataset.eventId = String(item.id);
+    link.textContent = item.title || "Без названия";
+    title.append(link);
+    const body = document.createElement("div");
+    body.className = "meet-body";
+    const phase = sports.publicStatus(item);
+    body.append(title);
+    if (venue) {
+      const place = document.createElement("p");
+      place.className = "meet-venue";
+      place.textContent = venue;
+      body.append(place);
+    }
+    if (item.category_label || phase !== impliedPhase) {
+      const meta = document.createElement("div");
+      meta.className = "meet-meta";
+      if (item.category_label) {
+        const category = document.createElement("span");
+        category.textContent = "Категория: " + item.category_label;
+        meta.append(category);
+      }
+      if (phase !== impliedPhase) meta.append(phaseBadge(phase));
+      body.append(meta);
+    }
+    const audience = createParticipants(item);
+    if (audience.childElementCount) body.append(audience);
+    const arrow = document.createElement("span");
+    arrow.className = "meet-arrow";
+    arrow.setAttribute("aria-hidden", "true");
+    article.append(line, body, arrow);
+    return article;
+  }
+
+  function createParticipants(item) {
+    const participants = document.createElement("ul");
+    participants.className = "event-participants";
+    participants.setAttribute("role", "list");
+    participants.setAttribute("aria-label", "Участники и оружие");
+    const groups = Array.isArray(item.participant_groups) ? item.participant_groups : [];
+    function addBadge(parts) {
+      if (!parts.length) return;
+      const badge = document.createElement("li");
+      for (const [index, text] of parts.entries()) {
+        if (index) badge.append(" · ");
+        const part = document.createElement("span");
+        part.textContent = text;
+        badge.append(part);
+      }
+      participants.append(badge);
+    }
+    for (const group of groups) {
+      const label = typeof group?.label === "string" ? group.label.trim() : "";
+      const years = typeof group?.birth_years === "string" ? group.birth_years.trim() : "";
+      const birthLabel = years && years.replace(/(?= и (?:младше|старше)$)|$/, " г.р.");
+      addBadge([label, birthLabel].filter(Boolean));
+    }
+    if (item.weapon_label?.trim()) addBadge([item.weapon_label.trim()]);
+    return participants;
+  }
+
   function renderEvents(container, items, emptyMessage, impliedPhase) {
     container.replaceChildren(...(items.length ? items.map(item => createEvent(item, impliedPhase)) : [createEmptyState(emptyMessage)]));
   }
@@ -682,7 +834,7 @@
     const phase = sports.publicStatus(item);
     if (phase !== impliedPhase) main.append(phaseBadge(phase));
     main.append(category, title);
-    const place = item.location?.split(",", 1)[0].trim() || item.location?.trim();
+    const place = document.getElementById("home-next-start-content") ? item.location?.trim() : item.location?.split(",", 1)[0].trim() || item.location?.trim();
     if (place) {
       const meta = document.createElement("div");
       meta.className = "event-meta";
@@ -693,29 +845,7 @@
       main.append(meta);
     }
 
-    const participants = document.createElement("ul");
-    participants.className = "event-participants";
-    participants.setAttribute("role", "list");
-    participants.setAttribute("aria-label", "Участники и оружие");
-    const groups = Array.isArray(item.participant_groups) ? item.participant_groups : [];
-    function addBadge(parts) {
-      if (!parts.length) return;
-      const badge = document.createElement("li");
-      for (const [index, text] of parts.entries()) {
-        if (index) badge.append(" · ");
-        const part = document.createElement("span");
-        part.textContent = text;
-        badge.append(part);
-      }
-      participants.append(badge);
-    }
-    for (const group of groups) {
-      const label = typeof group?.label === "string" ? group.label.trim() : "";
-      const years = typeof group?.birth_years === "string" ? group.birth_years.trim() : "";
-      const birthLabel = years && years.replace(/(?= и (?:младше|старше)$)|$/, " г.р.");
-      addBadge([label, birthLabel].filter(Boolean));
-    }
-    if (item.weapon_label?.trim()) addBadge([item.weapon_label.trim()]);
+    const participants = createParticipants(item);
     if (participants.childElementCount) main.append(participants);
 
     const code = document.createElement("span");
@@ -783,7 +913,7 @@
   async function loadGallery() {
     const albumsResult = await client
       .from("gallery_albums")
-      .select("id,title,description,event_date,sort_order,created_at,event:competition_events(id,results:competition_results(id,competition_date,news:news(id,title)))")
+      .select("id,title,description,event_date,sort_order,created_at,event:competition_events(id,location,results:competition_results(id,competition_date,news:news(id,title)))")
       .eq("event.published", true).eq("event.results.published", true).eq("event.results.news.published", true)
       .eq("published", true)
       .order("sort_order", { ascending: true })
@@ -836,7 +966,10 @@
         cover.src = coverUrl;
         cover.alt = "";
         cover.loading = "lazy";
-        window.FFTOCover.apply(cover, photos[0].cover_position);
+        // Default to full composition; preserve explicit administrator crop positions.
+        const positioned = window.FFTOCover.valid(photos[0].cover_position);
+        cover.dataset.galleryCoverFit = positioned ? "cover" : "contain";
+        window.FFTOCover.apply(cover, positioned ? photos[0].cover_position : null);
         card.append(cover);
       }
       card.append(createAlbumHeading(album, photos.length, true));
@@ -868,7 +1001,6 @@
       grid.className = "gallery-grid";
       photos.forEach((photo) => grid.append(createPhoto(photo, album.title)));
       section.append(grid);
-      arrangeAlbumPhotos(grid);
     } else {
       section.append(createEmptyState("В этом альбоме пока нет фотографий."));
     }
@@ -882,11 +1014,26 @@
     title.textContent = album.title || "Фотоальбом";
     heading.append(title);
 
-    const facts = [formatLongDate(album.event_date), count + " фото"];
-    if (compact) facts.unshift(window.FFTOMarkdown.plainText(album.description));
     const metadata = document.createElement("p");
-    metadata.textContent = facts.filter(Boolean).join(" · ");
+    metadata.className = "gallery-album-facts";
+    const date = formatLongDate(album.event_date);
+    if (date) {
+      const field = document.createElement("time");
+      field.dateTime = album.event_date;
+      field.textContent = date;
+      metadata.append(field);
+    }
+    const photoCount = document.createElement("span");
+    photoCount.className = "gallery-photo-count";
+    photoCount.textContent = count + " фото";
+    metadata.append(photoCount);
     heading.append(metadata);
+    if (!compact && album.event?.location?.trim()) {
+      const location = document.createElement("p");
+      location.className = "gallery-event-location";
+      location.textContent = album.event.location;
+      heading.append(location);
+    }
     if (!compact && album.description?.trim()) {
       const description = document.createElement("div");
       description.className = "gallery-album-description";
@@ -894,48 +1041,6 @@
       heading.append(description);
     }
     return heading;
-  }
-
-  function arrangeAlbumPhotos(grid) {
-    if (!window.ResizeObserver) return;
-    const photos = [...grid.children];
-    let lastWidth;
-    let frame;
-    function layout() {
-      const width = grid.clientWidth;
-      if (!width) return;
-      lastWidth = width;
-      const style = getComputedStyle(grid);
-      const count = Number(style.getPropertyValue("--album-columns"));
-      const gap = parseFloat(style.getPropertyValue("--album-gap"));
-      if (!count || !Number.isFinite(gap)) return;
-      const columnWidth = (width - (count - 1) * gap) / count;
-      const heights = Array(count).fill(0);
-      // Measure after leaving the CSS Grid flow, where items stretch to the row height.
-      photos.forEach(photo => {
-        photo.style.position = "absolute";
-        photo.style.width = columnWidth + "px";
-      });
-      const sizes = photos.map(photo => photo.getBoundingClientRect().height);
-      photos.forEach((photo, index) => {
-        const column = heights.indexOf(Math.min(...heights));
-        photo.style.left = column * (columnWidth + gap) + "px";
-        photo.style.top = heights[column] + "px";
-        heights[column] += sizes[index] + gap;
-      });
-      grid.style.height = Math.max(...heights) - gap + "px";
-    }
-    function requestLayout() {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(layout);
-    }
-    const resize = new ResizeObserver(entries => {
-      if (grid.clientWidth !== lastWidth || entries.some(entry => entry.target !== grid)) requestLayout();
-    });
-    resize.observe(grid);
-    photos.forEach(photo => resize.observe(photo));
-    grid.addEventListener("load", requestLayout, true);
-    grid.addEventListener("error", requestLayout, true);
   }
 
   function createPhoto(photo, albumTitle) {

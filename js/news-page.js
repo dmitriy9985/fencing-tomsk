@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  const PAGE_SIZE = 6;
+  const PAGE_SIZE = 12;
   const container = document.querySelector("#news-list[data-mode='full']");
   const detailContainer = document.querySelector("#news-detail");
   const config = window.SUPABASE_CONFIG;
@@ -42,6 +42,16 @@
   let loadMoreButton = null;
   let nextArchiveOffset = 0;
   let loadingMore = false;
+  const archivePositionKey = "ffto-news-archive-v1";
+  let archiveReturn = null;
+  if (requestedId === null) {
+    try { archiveReturn = JSON.parse(sessionStorage.getItem(archivePositionKey) || "null"); sessionStorage.removeItem(archivePositionKey); } catch { /* Optional tab-local state. */ }
+    container.addEventListener("click", event => {
+      const link = event.target.closest("a.news-card-link");
+      if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button) return;
+      try { sessionStorage.setItem(archivePositionKey, JSON.stringify({offset: nextArchiveOffset, y: window.scrollY, href: link.getAttribute("href")})); } catch { /* Navigation remains native. */ }
+    });
+  }
 
   start(requestedId);
 
@@ -85,14 +95,15 @@
   }
 
   async function loadNewsArchive() {
-    const result = await fetchNewsRange(0, PAGE_SIZE + 1);
+    const initialOffset = Math.min(1200, Math.max(PAGE_SIZE + 1, Number(archiveReturn?.offset) || 0));
+    const result = await fetchNewsRange(0, initialOffset);
     if (result.length === 0) {
       container.replaceChildren(createEmptyState("Пока нет опубликованных новостей."));
       return;
     }
 
     const featured = createFeaturedNews(result[0]);
-    const archiveItems = result.slice(1, PAGE_SIZE + 1);
+    const archiveItems = result.slice(1, initialOffset);
     const fragment = document.createDocumentFragment();
     fragment.append(featured);
 
@@ -106,7 +117,7 @@
       eyebrow.className = "kicker kicker-light";
       eyebrow.textContent = "Архив федерации";
       const title = document.createElement("h2");
-      title.textContent = "Другие новости";
+      title.textContent = "Все новости";
       heading.append(eyebrow, title);
 
       archiveGrid = document.createElement("div");
@@ -116,8 +127,8 @@
       fragment.append(archive);
     }
 
-    const hasMore = result.length > PAGE_SIZE + 1;
-    nextArchiveOffset = PAGE_SIZE + 1;
+    const hasMore = result.length > initialOffset;
+    nextArchiveOffset = Math.min(result.length, initialOffset);
     if (hasMore) {
       const loadMoreWrap = document.createElement("div");
       loadMoreWrap.className = "news-load-more-wrap";
@@ -127,6 +138,13 @@
     }
 
     container.replaceChildren(fragment);
+    if (archiveReturn && Number.isFinite(archiveReturn.y)) {
+      requestAnimationFrame(() => {
+        const link = [...container.querySelectorAll("a.news-card-link")].find(a => a.getAttribute("href") === archiveReturn.href);
+        if (link) link.focus({ preventScroll: true });
+        window.scrollTo(0, Math.max(0, archiveReturn.y));
+      });
+    }
   }
 
   async function loadMoreNews() {
@@ -149,7 +167,7 @@
         loadMoreButton = null;
       } else {
         loadMoreButton.disabled = false;
-        loadMoreButton.textContent = "Показать ещё";
+        loadMoreButton.textContent = "Загрузить ещё новости";
       }
     } catch (error) {
       loadMoreButton.disabled = false;
@@ -226,52 +244,51 @@
     const { appendCompetitionLinks, newsCompetitionLinks, groupRelatedResults } = await import("./competition-links.mjs?v=news-related-order");
     const article = detailContainer.querySelector("article");
     const links = newsCompetitionLinks(groupRelatedResults(related.data), publications?.href);
-    appendCompetitionLinks(article, links, { before: article.querySelector(".news-detail-cover, .news-detail-content"), heading: true });
+    appendCompetitionLinks(article, links, { before: article.querySelector(".news-protocol-nav, .news-detail-cover, .news-detail-content"), heading: true });
   }
 
-  function createFeaturedNews(item) {
+  function firstThesis(item) {
+    const plain = window.FFTOMarkdown.plainText(newsSummary(item)).trim();
+    // Preserve a whole first paragraph/sentence instead of cutting through a phrase.
+    const paragraph = plain.split(/\n\s*\n/u)[0] || "";
+    const sentence = paragraph.match(/^.*?[.!?](?=\s+[А-ЯЁA-Z]|$)/u)?.[0];
+    return sentence?.length >= 45 ? sentence : paragraph;
+  }
+
+  function createListingCard(item, featured) {
     const article = document.createElement("article");
-    article.className = "news-page-featured";
-
-    const media = document.createElement("figure");
-    media.className = "news-page-featured-media";
-    appendCover(media, item, false);
-
+    article.className = featured ? "news-page-featured" : "news-card";
+    const anchor = document.createElement("a");
+    anchor.className = "news-card-link";
+    anchor.href = publications?.href("news", item.id) || `/news/?id=${encodeURIComponent(String(item.id))}`;
+    const imageUrl = resolveUrl(item.image_url);
+    if (imageUrl) {
+      const media = document.createElement("figure");
+      media.className = featured ? "news-page-featured-media" : "news-card-media";
+      appendCover(media, item, !featured);
+      anchor.append(media);
+    } else article.classList.add("news-card-text-only");
     const body = document.createElement("div");
-    body.className = "news-page-featured-body";
+    body.className = featured ? "news-page-featured-body" : "news-card-body";
     body.append(createNewsTime(item));
-
-    const title = document.createElement("h2");
+    const title = document.createElement(featured ? "h2" : "h3");
     title.textContent = item.title || "Без заголовка";
-    const summary = document.createElement("p");
-    summary.textContent = window.FFTOMarkdown.plainText(newsSummary(item));
-    body.append(title, summary, createReadLink(item.id));
-
-    article.append(media, body);
+    body.append(title);
+    if (featured) {
+      const summary = document.createElement("p");
+      summary.textContent = firstThesis(item);
+      if (summary.textContent) body.append(summary);
+    }
+    const arrow = document.createElement("span");
+    arrow.className = "news-read-link";
+    arrow.innerHTML = '<span>Читать полностью</span><img src="/images/icons/arrow-right.svg" alt="" aria-hidden="true">';
+    body.append(arrow);
+    anchor.append(body);
+    article.append(anchor);
     return article;
   }
-
-  function createNewsCard(item) {
-    const article = document.createElement("article");
-    article.className = "news-card";
-
-    const media = document.createElement("figure");
-    media.className = "news-card-media";
-    appendCover(media, item, true);
-
-    const body = document.createElement("div");
-    body.className = "news-card-body";
-    body.append(createNewsTime(item));
-
-    const title = document.createElement("h3");
-    title.textContent = item.title || "Без заголовка";
-    const summary = document.createElement("p");
-    summary.textContent = window.FFTOMarkdown.plainText(newsSummary(item));
-    body.append(title, summary, createReadLink(item.id));
-
-    article.append(media, body);
-    return article;
-  }
+  function createFeaturedNews(item) { return createListingCard(item, true); }
+  function createNewsCard(item) { return createListingCard(item, false); }
 
   function photoLink(image) {
     const anchor = document.createElement("a");
@@ -296,7 +313,10 @@
     window.FFTOCover.applyNews(image, item.cover_fit, item.cover_position);
     if (media !== image) containerElement.dataset.newsCoverFit = image.dataset.newsCoverFit;
     image.addEventListener("error", () => {
-      media.replaceWith(createImagePlaceholder("news-cover-placeholder"));
+      if (containerElement.closest(".news-card-link")) {
+        containerElement.closest("article")?.classList.add("news-card-text-only");
+        containerElement.remove();
+      } else media.replaceWith(createImagePlaceholder("news-cover-placeholder"));
     }, { once: true });
     containerElement.append(media);
   }
@@ -328,7 +348,7 @@
     const button = document.createElement("button");
     button.className = "button news-load-more";
     button.type = "button";
-    button.textContent = "Показать ещё";
+    button.textContent = "Загрузить ещё новости";
     button.addEventListener("click", loadMoreNews);
     return button;
   }
@@ -361,15 +381,24 @@
       storageOrigin: config.url, title: item.title
     })) || window.FFTOMarkdown.render(item.content || item.summary) || "<p>Полный текст новости пока не добавлен.</p>";
 
-    article.append(back, header, cover, content);
+    article.append(back, header);
+    if (structured) { const protocolNav = blocks.protocolNavigation(item.content_blocks); if (protocolNav) header.insertAdjacentHTML("afterend", protocolNav); }
+    if (cover.querySelector("a[data-photo-view]")) article.append(cover);
+    article.append(content);
     if (!structured && photos.length > 0) {
       article.append(createAdditionalGallery(item, photos));
     }
 
+    const photoLinks = article.querySelectorAll("a[data-photo-view]");
+    if (photoLinks.length) addPhotoHint(photoLinks[0], photoLinks.length);
     container.hidden = true;
     detailContainer.replaceChildren(article);
     detailContainer.hidden = false;
     document.title = `${item.title || "Новость"} · Федерация фехтования Томской области`;
+  }
+
+  function addPhotoHint(link, count) {
+    const hint = document.createElement("span"); hint.className = "news-photo-hint"; hint.textContent = "⌕ Увеличить · " + count + " фото"; link.append(hint);
   }
 
   function createAdditionalGallery(item, photos) {

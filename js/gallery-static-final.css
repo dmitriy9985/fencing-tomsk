@@ -1,0 +1,99 @@
+/* Final agreement: scoped gallery and reference-page adjustments. */
+body[data-page="gallery"] .gallery-album-list:not([hidden]) {
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,260px),1fr));
+  gap: clamp(16px,2vw,24px);
+}
+body[data-page="gallery"] .gallery-album-card {
+  display:flex; flex-direction:column; min-width:0; overflow:hidden;
+  border:1px solid rgb(255 255 255 / 16%); border-radius:12px;
+}
+body[data-page="gallery"] .gallery-album-card > img { background:var(--navy); }
+body[data-page="gallery"] .gallery-album-card > img[data-gallery-cover-fit="contain"] { object-fit:contain; }
+body[data-page="gallery"] .gallery-album-card > img[data-gallery-cover-fit="cover"] { object-fit:cover; }
+body[data-page="gallery"] .gallery-album-card .gallery-album-heading { display:flex; flex:1; flex-direction:column; align-items:stretch; justify-content:space-between; gap:12px; }
+body[data-page="gallery"] .gallery-album-card h2 { font-size:clamp(18px,2vw,23px); line-height:1.25; overflow-wrap:anywhere; }
+body[data-page="gallery"] .gallery-album-facts { display:flex; flex-wrap:wrap; gap:4px 14px; align-items:center; font-variant-numeric:tabular-nums; color:rgb(255 255 255 / 90%); font-size:14px; }
+body[data-page="gallery"] .gallery-photo-count { font-weight:700; white-space:nowrap; }
+body[data-page="gallery"] .gallery-event-location { margin-top:5px; }
+body[data-page="gallery"] .gallery-album-detail .gallery-grid { --album-gap:clamp(8px,1vw,14px); }
+body[data-page="gallery"] .gallery-album-detail .gallery-photo-frame { border-radius:9px; box-shadow:0 0 0 1px rgb(255 255 255 / 13%); }
+body[data-page="gallery"] .gallery-album-detail .gallery-photo-frame img { width:100%; height:auto; object-fit:contain; }
+body[data-page="gallery"] :is(.gallery-album-card,.gallery-photo-frame):focus-visible { outline:3px solid #fff; outline-offset:3px; }
+body[data-page="gallery"] .gallery-album-detail > .result-actions .result-action { min-height:44px; margin:0; }
+
+/* Portraits stay large on desktop without cutting out faces. */
+body[data-page="coaches"] .page-hero-inner { min-height:0; padding-block:clamp(28px,5vw,56px); }
+body[data-page="coaches"] .page-hero h1 { font-size:clamp(32px,5vw,60px); line-height:1.1; }
+body[data-page="coaches"] .page-hero p:not(.kicker) { margin-top:12px; }
+body[data-page="coaches"] .coach-card img { object-fit:contain; transform:none; }
+body[data-page="coaches"] .coach-biography { margin:12px 2px 0; color:var(--muted); line-height:1.55; }
+body[data-page="coaches"] .art-coach-profile { display:grid; grid-template-columns: minmax(0,216px) minmax(0,1fr); align-items:start; }
+body[data-page="coaches"] .art-coach-biography { grid-column:1 / -1; }
+body[data-page="coaches"] .art-coach-portrait { margin:0; }
+
+body[data-page="organizations"] .venue-address-links { margin-block:10px 0; }
+body[data-page="organizations"] .venue-service-links { margin-block:16px 0; border-top:1px solid var(--line); padding-block-start:12px; }
+
+/* Repeated in-flow shortcuts plus compact scroll navigation, under site header. */
+body[data-page="equipment"] .equipment-back { text-align:end; margin:14px 0 4px; }
+body[data-page="equipment"] .equipment-back a { display:inline-flex; align-items:center; min-height:44px; }
+body[data-page="equipment"] .equipment-compact-nav { position:sticky; top:var(--equipment-header-offset,88px); z-index:20; width:fit-content; max-width:100%; margin:0 0 12px auto; background:#fff; border:1px solid var(--line); border-radius:9px; box-shadow:0 4px 20px rgb(2 11 53 / 9%); }
+body[data-page="equipment"] .equipment-compact-nav[hidden] { display:none; }
+body[data-page="equipment"] .equipment-compact-nav summary { padding:0 12px; min-height:44px; cursor:pointer; display:list-item; color:var(--navy); font-weight:700; line-height:44px; }
+body[data-page="equipment"] .equipment-compact-nav nav { display:grid; gap:2px; padding:0 12px 10px; }
+body[data-page="equipment"] .equipment-compact-nav nav a { min-height:44px; display:flex; align-items:center; }
+body[data-page="equipment"] :is(.equipment-content [id], #equipment-page-nav) { scroll-margin-top:calc(var(--equipment-header-offset,88px) + 60px); }
+html:has(.equipment-lightbox[open]) body[data-page="equipment"] .equipment-compact-nav { visibility:hidden; }
+
+/* One heading for contacts; the rows themselves are telephone/e-mail links. */
+body[data-page="contacts"] .contacts-layout { grid-template-columns:minmax(0,1fr); gap:18px; max-width:900px; }
+body[data-page="contacts"] .contact-action { text-decoration:none; min-height:44px; border-bottom:1px solid var(--line); }
+body[data-page="contacts"] .contact-action:hover { color:var(--blue); background:rgb(255 255 255 / 62%); }
+body[data-page="contacts"] .contact-detail > strong { color:var(--ink); font-size:clamp(17px,2vw,25px); line-height:1.3; overflow-wrap:anywhere; }
+body[data-page="contacts"] .contact-address { min-width:0; }
+body[data-page="contacts"] .contact-address .start-link { display:inline-flex; min-height:44px; align-items:center; font-size:16px; }
+body[data-page="contacts"] .contacts-legal h2 { margin:0; font-size:20px; }
+body[data-page="contacts"] .contacts-legal p { margin:8px 0 0; font-size:16px; }
+body[data-page="contacts"] .contact-panel { padding:clamp(14px,4vw,34px); }
+
+body[data-page="support"] .donation-instructions { margin:12px 0 18px; }
+body[data-page="support"] .donation-download { display:inline-flex; min-height:44px; padding:9px 16px; }
+body[data-page="support"] .donation-qr-layout { align-items:start; }
+body[data-page="support"] .donation-qr-layout .payment-qr { display:block; }
+
+/* The legal document itself is unchanged. */
+body[data-page="privacy"] .privacy-content { font-size:17px; line-height:1.6; }
+body[data-page="privacy"] .privacy-content h1 { font-size:clamp(32px,4vw,36px); }
+body[data-page="privacy"] .privacy-content h2 { font-size:clamp(22px,3vw,26px); }
+
+@media (max-width:680px) {
+  body[data-page="gallery"] .gallery-album-list:not([hidden]) { grid-template-columns:minmax(0,1fr); }
+  body[data-page="gallery"] .gallery-album-detail .gallery-grid { --album-columns:2; }
+  body[data-page="coaches"] .coaches-grid { grid-template-columns:minmax(0,1fr); gap:18px; }
+  body[data-page="coaches"] .coach-card { display:grid; grid-template-columns:clamp(96px,25vw,112px) minmax(0,1fr); gap:10px 14px; padding-top:10px; align-items:start; }
+  body[data-page="coaches"] .coach-card figure { width:100%; aspect-ratio:4/5; }
+  body[data-page="coaches"] .coach-meta { padding:0; min-width:0; }
+  body[data-page="coaches"] .coach-meta h2 { font-size:19px; margin:6px 0; line-height:1.25; }
+  body[data-page="coaches"] .coach-meta p { font-size:15px; line-height:1.4; }
+  body[data-page="coaches"] .coach-biography { grid-column:1/-1; margin:0; }
+  body[data-page="coaches"] .art-coach-profile { grid-template-columns:96px minmax(0,1fr); gap:12px; }
+  body[data-page="coaches"] .art-coach-profile h3 { font-size:20px; overflow-wrap:anywhere; }
+  body[data-page="coaches"] .art-coach-portrait-frame { padding:4px; }
+  body[data-page="contacts"] .contact-detail { grid-template-columns:28px minmax(0,1fr); }
+  body[data-page="contacts"] .contact-detail > strong,
+  body[data-page="contacts"] .contact-address { grid-column:2; }
+  body[data-page="support"] .donation-download { display:flex; width:100%; justify-content:center; }
+}
+
+@media (max-width:680px) {
+  body[data-page="gallery"] .gallery-section, body[data-page="coaches"] .coaches-section, body[data-page="contacts"] .contacts-section { padding-top:28px; }
+  body[data-page="support"] .donation-instructions { display:flex; flex-direction:column; }
+  body[data-page="support"] .donation-instructions li:last-child { order:-1; }
+}
+
+/* Approved Justified Gallery: public album detail and saved fallback collections. */
+body[data-page="gallery"] .gallery-grid[data-justified="true"] { position:relative; display:block; }
+body[data-page="gallery"] .gallery-grid[data-justified="true"] > .gallery-photo { position:absolute; border:0; background:none; margin:0; }
+body[data-page="gallery"] .gallery-grid[data-justified="true"] .gallery-photo-frame { width:100%; height:100%; aspect-ratio:auto; overflow:hidden; border-radius:9px; }
+body[data-page="gallery"] .gallery-grid[data-justified="true"] .gallery-photo-frame img { display:block; width:100%; height:100%; object-fit:contain; }
+body[data-page="gallery"] .gallery-grid[data-justified="true"] figcaption { display:none; }

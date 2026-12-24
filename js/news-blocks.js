@@ -143,7 +143,7 @@
     return members.length ? team + rosterMarker + members.join(", ") : team;
   }
 
-  function tableMarkup(block) {
+  function tableMarkup(block, anchorId) {
     const caption = markdown.escape(block.caption);
     const ranks = block.headers.map(medalRank);
     const isPodium = ranks[0] === 0 && [1, 2, 3].every(rank => ranks.filter(value => value === rank).length === 1);
@@ -180,7 +180,20 @@
     }).join("");
     const hint = !stacked && block.headers.length >= 4 ? '<p class="news-block-scroll-hint" aria-hidden="true">\u0422\u0430\u0431\u043b\u0438\u0446\u0443 \u043c\u043e\u0436\u043d\u043e \u043f\u0440\u043e\u043a\u0440\u0443\u0442\u0438\u0442\u044c \u0432\u043f\u0440\u0430\u0432\u043e \u2192</p>' : "";
     const scroller = stacked ? ' data-compact="cards"' : ` role="region" aria-label="${caption}" tabindex="0"`;
-    return `${hint}<div class="news-block-table-wrap"${scroller} data-columns="${block.headers.length}"><table class="news-block-table${isPodium ? " news-block-table--podium" : ""}"${role("table")}><caption>${caption}</caption><thead${role("rowgroup")}><tr${role("row")}>${headers}</tr></thead><tbody${role("rowgroup")}>${rows}</tbody></table></div>`;
+    return `${hint}<div class="news-block-table-wrap"${anchorId ? ` id="${anchorId}"` : ""}${scroller} data-columns="${block.headers.length}"><table class="news-block-table${isPodium ? " news-block-table--podium" : ""}"${role("table")}><caption>${caption}</caption><thead${role("rowgroup")}><tr${role("row")}>${headers}</tr></thead><tbody${role("rowgroup")}>${rows}</tbody></table></div>`;
+  }
+
+  function protocolKind(caption) {
+    const value = String(caption || "").toLocaleLowerCase("ru");
+    const personal = /личн[а-яё]*/u.test(value);
+    const team = /командн[а-яё]*/u.test(value);
+    return personal === team ? null : personal ? "personal" : "team";
+  }
+  function protocolNavigation(doc) {
+    if (!validate(doc).ok) return "";
+    const kinds = new Set(doc.blocks.filter(block => block.type === "table").map(block => protocolKind(block.caption)));
+    if (!kinds.has("personal") || !kinds.has("team")) return "";
+    return '<nav class="news-protocol-nav" aria-label="Зачёты в статье"><a href="#news-protocol-personal">Личные</a><a href="#news-protocol-team">Командные</a></nav>';
   }
 
   function medalCards(text) {
@@ -213,6 +226,8 @@
       if (!photo || !pathOK(photo.image_path)) continue;
       byPath.set(photo.image_path, byPath.has(photo.image_path) ? null : photo);
     }
+    const anchorKinds = new Set();
+    const addAnchors = Boolean(protocolNavigation(doc));
     return doc.blocks.map(block => {
       if (block.type === "text") {
         return `<div class="news-block-text">${medalCards(block.text) || markdown.render(block.text, { firstHeading: 2 })}</div>`;
@@ -231,11 +246,14 @@
         });
         return items.length ? `<div class="news-block-photos" data-columns="${Math.min(items.length, 3)}">${items.join("")}</div>` : "";
       }
-      return tableMarkup(block);
+      const kind = addAnchors && protocolKind(block.caption);
+      const anchorId = kind && !anchorKinds.has(kind) ? "news-protocol-" + kind : null;
+      if (anchorId) anchorKinds.add(kind);
+      return tableMarkup(block, anchorId);
     }).join("");
   }
 
-  const api = Object.freeze({ validate, render, limits, splitRoster, rosterCell });
+  const api = Object.freeze({ validate, render, limits, splitRoster, rosterCell, protocolNavigation });
   if (commonJS) module.exports = api;
   else window.FFTONewsBlocks = api;
 })();

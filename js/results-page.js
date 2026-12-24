@@ -25,12 +25,49 @@
   let tournaments = [];
   let availableSeasons = [];
   const currentSeason = seasonsApi?.current() || "all";
+  const stateKey = "ffto:results:return:v1";
+  // A return in this tab restores only UI context, never changes published data.
+  function rememberView() {
+    try {
+      const view = {
+        search: search.value, season: seasonSelect.value, region: citySelect.value,
+        weapon: weaponSelect.value, age: ageSelect.value, format: formatSelect.value,
+        expanded: extraFilters.open, scroll: Math.max(0, window.scrollY),
+        openSections: [...container.querySelectorAll("details[data-result-section][open]")].map(node => [node.dataset.resultSection,node.querySelector("summary")?.textContent || ""].join("|"))
+      };
+      history.replaceState({...history.state, fftoResultsView: view}, "");
+      sessionStorage.setItem(stateKey, JSON.stringify(view));
+    } catch { /* Optional, private mode can block storage. */ }
+  }
+  function restoreView() {
+    try {
+      const previous = history.state?.fftoResultsView ||
+        (performance.getEntriesByType("navigation")[0]?.type === "back_forward" ? JSON.parse(sessionStorage.getItem(stateKey) || "null") : null);
+      if (!previous || typeof previous !== "object") return null;
+      search.value = String(previous.search || "").slice(0,300);
+      if (availableSeasons.includes(previous.season) || previous.season === "all" || previous.season === "unknown") applySeason(previous.season);
+      for (const [select, value] of [[citySelect,previous.region],[weaponSelect,previous.weapon],[ageSelect,previous.age],[formatSelect,previous.format]]) {
+        if ([...select.options].some(option => option.value === value)) select.value = value;
+      }
+      extraFilters.open = Boolean(previous.expanded);
+      return previous;
+    } catch { return null; }
+  }
 
   if (!container || !filters || !seasonSelect || !weaponSelect || !extraFilters || !tomskButton || !citySelect || !ageSelect || !formatSelect || !search || !resetButton || !count || !activeFilters || !activeLabel || !filterChips) {
     return;
   }
 
-  filters.addEventListener("submit", (event) => event.preventDefault());
+  filters.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const first = container.querySelector(".result-tournament");
+    const target = first?.querySelector("summary") || first;
+    if (search.value.trim() && first) {
+      target.tabIndex = target.tagName === "SUMMARY" ? 0 : -1;
+      target.focus({preventScroll:true});
+      first.scrollIntoView({block:"start"});
+    }
+  });
   filters.addEventListener("change", (event) => {
     if (event.target === seasonSelect) updateSeasonUrl(seasonSelect.value, true);
     if (event.target !== search) renderResults();
@@ -45,6 +82,10 @@
     updateSeasonUrl(currentSeason, true);
     renderResults();
   });
+  window.addEventListener("pagehide", rememberView);
+  document.addEventListener("click", event => {
+    if (event.target.closest("a[href]") && !filters.hidden) rememberView();
+  }, true);
   window.addEventListener("hashchange", revealLinkedResult);
   window.addEventListener("popstate", () => {
     if (filters.hidden) return;
@@ -110,9 +151,17 @@
     tournaments = groupTournaments(results);
     populateFilters();
     applySeason(selectionFromUrl());
+    const previous = restoreView();
     filters.hidden = false;
     renderResults();
-    revealLinkedResult();
+    if (previous) {
+      const open = new Set(Array.isArray(previous.openSections) ? previous.openSections : []);
+      for (const node of container.querySelectorAll("details[data-result-section]")) {
+        if (open.has([node.dataset.resultSection,node.querySelector("summary")?.textContent || ""].join("|"))) node.open = true;
+      }
+      requestAnimationFrame(() => requestAnimationFrame(() =>
+        window.scrollTo({top: Number.isFinite(previous.scroll) ? previous.scroll : 0, behavior:"instant"})));
+    } else revealLinkedResult();
   }
 
   function groupTournaments(items) {
@@ -268,7 +317,7 @@
   function renderActiveFilters() {
     const chips = [];
     if (search.value.trim()) chips.push(["Поиск", search.value.trim(), () => { search.value = ""; }]);
-    if (seasonSelect.value && seasonSelect.value !== "all") {
+    if (seasonSelect.value && seasonSelect.value !== "all" && seasonSelect.value !== currentSeason) {
       chips.push(["Сезон", seasonSelect.selectedOptions[0].textContent, () => {
         applySeason("all");
         updateSeasonUrl("all", true);
@@ -383,14 +432,14 @@
     const dateLabel = event?.date_precision === "exact"
       ? formatDateRange(start, end)
       : (standalone && items[0].date_label) || formatDateRange(start, end);
-    const { article, main } = createCard({ title, category, city, date: start, dateLabel });
+    const { article, main, header } = createCard({ title, category, city, date: start, dateLabel });
     article.classList.add("result-tournament-grouped");
     const scope = items[0].result_scope;
     if ((scope === "ffto" || scope === "away") && items.every((item) => item.result_scope === scope)) {
       const note = document.createElement("p");
       note.className = "result-scope-note";
       note.textContent = scope === "away" ? "Выездные соревнования · Результаты Томска" : "Соревнования ФФТО · Все участники";
-      main.append(note);
+      header.append(note);
     }
     if (standalone) article.id = `result-${items[0].id}`;
 
@@ -477,29 +526,35 @@
     const article = document.createElement("article");
     article.className = "result-tournament";
 
-    const dateBlock = document.createElement("div");
-    dateBlock.className = "result-tournament-date";
-    const time = document.createElement("time");
-    time.dateTime = date || "";
+    const line = document.createElement("div");
+    line.className = "meet-dateline";
+    const time = document.createElement(date ? "time" : "span");
+    time.className = "meet-date";
+    if (date) time.dateTime = date;
     time.textContent = dateLabel || formatFullDate(date);
-    dateBlock.append(time);
-
+    line.append(time);
+    if (city) {
+      const location = document.createElement("span");
+      location.className = "meet-city";
+      location.textContent = city;
+      line.append(location);
+    }
     const main = document.createElement("div");
     main.className = "result-tournament-main";
-    const eyebrow = document.createElement("p");
-    eyebrow.className = "result-eyebrow";
-    eyebrow.textContent = category || "Результаты соревнований";
     const heading = document.createElement("h3");
     heading.textContent = title || "Без названия";
-    main.append(eyebrow, heading);
-    if (city) {
-      const metadata = document.createElement("div");
-      metadata.className = "result-metadata";
-      metadata.append(createMetaItem("Место", city));
-      main.append(metadata);
+    const header = document.createElement("header");
+    header.className = "result-card-header";
+    header.append(line, heading);
+    if (category) {
+      const label = document.createElement("p");
+      label.className = "result-category";
+      label.textContent = category;
+      header.append(label);
     }
-    article.append(dateBlock, main);
-    return { article, main };
+    main.append(header);
+    article.append(main);
+    return { article, main, header };
   }
 
   function appendUnstructuredResult(container, item, otherParticipants) {
@@ -546,14 +601,6 @@
       listedNames.add(key);
       return true;
     });
-  }
-
-  function createMetaItem(label, value) {
-    const item = document.createElement("span");
-    const labelElement = document.createElement("b");
-    labelElement.textContent = `${label}:`;
-    item.append(labelElement, document.createTextNode(` ${value}`));
-    return item;
   }
 
   function groupEntries(entries) {
@@ -693,12 +740,23 @@
   }
 
   function createTournamentActions(items, event) {
-    const actions = document.createElement("div");
+    const actions = document.createElement("nav");
+    actions.setAttribute("aria-label", "Материалы соревнования");
     actions.className = "result-actions";
     if (event?.id) {
       actions.append(createLink(publicationHref("event", event.id), "Карточка соревнований", false));
-      for (const album of event.albums || []) {
-        actions.append(createLink(`/gallery/#album-${encodeURIComponent(album.id)}`, "Фотоальбом · " + album.title, false));
+      const albums = event.albums || [];
+      for (const album of albums) {
+        const link = createLink(`/gallery/#album-${encodeURIComponent(album.id)}`, "Фотоальбом", false);
+        if (albums.length !== 1) link.firstChild.textContent = "Фотоальбом · " + album.title;
+        else {
+          const label = document.createElement("span");
+          label.className = "result-album-caption";
+          label.textContent = " · " + (album.title || "");
+          link.insertBefore(label, link.lastChild);
+          link.title = album.title || "";
+        }
+        actions.append(link);
       }
     }
     const news = new Map();

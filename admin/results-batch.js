@@ -3,8 +3,11 @@
   "use strict";
   const pageSize = 10;
   const get = id => document.getElementById(id);
-  const cityKey = s => String(s || "").trim().toLocaleLowerCase("ru").replace(/^(?:г\.\s*|г\s+|город\s+)/u, "").trim();
-  const isTomsk = s => cityKey(s) === "томск";
+  const originKey = s => String(s || "").normalize("NFC").trim().toLocaleLowerCase("ru").replace(/\s+/gu, " ");
+  const isTomsk = s => {
+    const key = originKey(s);
+    return key === "томская область" || /^(?:г\.\s*|г\s+|город\s+)?томск$/u.test(key);
+  };
 
   function pager(target, page, total, size, change) {
     target.replaceChildren();

@@ -30,7 +30,7 @@ const data = [
   result(13, "away", [entry(21, "Выездной Томич", "  г.ТОМСК  "), entry(22, "Выездной тест", "г Томск"),
     entry(23, "Выездной пример", "город Томск"), entry(1, "Чужой победитель", "Уфа"),
     entry(2, "Без города", null), entry(3, "Не тот город", "Томск-7"),
-    entry(4, "Выездной регион скрыт", "Томская область"), entry(5, "Выездная смешанная скрыта", "Томск / Омск")],
+    entry(9, "Выездной регион", "Томская область"), entry(5, "Выездная смешанная скрыта", "Томск / Омск")],
     {result_text: "Скрытый текст", other_participants: "Скрытое имя"}),
   result(14, null, [], {competition_date: "2016-10-10", result_text: "Архивный протокол", other_participants: "Архивов"}),
   result(15, "away", [entry(4, "Непубличный участник", "Самара")]),
@@ -59,6 +59,36 @@ try {
       const stub = { eq() { return this; }, order() { return this; },
         select(q) { window.fixtureQuery = q; return this; }, data: rows };
       if (location.search === "?offline") { stub.data = null; stub.error = {message: "offline fixture"}; }
+      if (location.search === "?medals") {
+        stub.data = rows.filter(row => row.id === 11 || row.id === 13);
+        stub.data[1] = {...stub.data[1], entries:[...stub.data[1].entries,
+          {...stub.data[1].entries[0], place:3, participant_name:"Призовой пример", age_category:"Юниоры"},
+          {...stub.data[1].entries[0], place:2, participant_name:"Призовая команда", competition_format:"team", age_category:"Юниоры"},
+          {...stub.data[1].entries[0], place:1, participant_city:"Томск / Омск", participant_name:"Смешанная призовая", age_category:"Взрослые", competition_format:"team"},
+          {...stub.data[1].entries[0], place:8, participant_name:"Восьмое место", age_category:"Взрослые", competition_format:"team"},
+          {...stub.data[1].entries[0], place:2, participant_city:null, participant_name:"Неизвестный призёр"},
+          {...stub.data[1].entries[0], place:1, participant_city:"Томская область", participant_name:"Региональный призёр"}]};
+      }
+      if (location.search === "?legacy") {
+        const item = (id, scope, city, origin, place, extra={}) => ({
+          ...rows[1],id,title:"Архив "+id,event_id:null,event:null,result_scope:scope,city,
+          entries:[{...rows[1].entries[0],place,participant_city:origin,participant_name:"Архивная запись "+id}],
+          ...extra
+        });
+        stub.data = [
+          item(101,null,"Уфа","Томская область",1),
+          item(102,null,"","Томск",2,{event_id:102,event:{id:102,location:"г. Новосибирск, ул. Гаранина, 2",start_date:"2026-10-10",date_precision:"exact"}}),
+          item(103,"ffto","Уфа","Томская область",1),
+          item(104,null,"","Томск",1,{title:"Уфа — только название"}),
+          item(105,null,"Новосибирск","Томск / Омск",1),
+          item(106,null,"Новосибирск",null,1),
+          item(107,null,"Новосибирск","Омск",1),
+          item(108,null,"Новосибирск","Томская область",8),
+          item(109,null,"", "Томск",1,{event_id:109,event:{id:109,location:"площадка Новосибирск",start_date:"2026-10-10",date_precision:"exact"}}),
+          item(110,null,"Омск","Томск",1,{event_id:110,event:{id:110,location:"Новосибирск",start_date:"2026-10-10",date_precision:"exact"}}),
+          item(111,null,"Новосибирск","Томская область",9)
+        ];
+      }
       window.supabase = {createClient: () => ({from: () => stub})};
     }, data);
     await page.route("**/*", async r => {
@@ -90,8 +120,9 @@ try {
     assert.equal(await grouped.getByRole("link", {name: "Карточка соревнований"}).getAttribute("href"), "/calendar/event/?id=1");
     assert.match(await page.evaluate(() => window.fixtureQuery), /participant_city/);
     assert.match(await page.evaluate(() => window.fixtureQuery), /result_scope/);
-    assert(!/Чужой победитель|Без города|Скрытый текст|Скрытое имя|Не тот город|Непубличный участник|Выездной регион скрыт|Выездная смешанная скрыта/.test(await list.textContent()));
-    assert.equal(await list.locator("#result-13 .result-section .result-city-tomsk").count(), 3);
+    assert(!/Чужой победитель|Без города|Скрытый текст|Скрытое имя|Не тот город|Непубличный участник|Выездная смешанная скрыта/.test(await list.textContent()));
+    assert.equal(await list.locator("#result-13 .result-section .result-city-tomsk").count(), 4);
+    assert.match(await list.textContent(), /Выездной регион/);
     const originFilter = page.getByLabel("Регион участника");
     const more = page.locator("#results-extra-filters");
     assert.equal(await more.evaluate(el => el.open), false);
@@ -106,7 +137,7 @@ try {
     assert.deepEqual(await list.locator("#result-19 .result-section b").allTextContents(), [
       "Старт сезона", "Спортсмен из области", "Смешанная региональная", "Смешанная городская"
     ]);
-    assert(!/Выездной регион скрыт|Выездная смешанная скрыта/.test(await list.textContent()));
+    assert(!/Выездная смешанная скрыта/.test(await list.textContent()));
     assert.equal(await list.locator(".result-section[open]").count(), 0);
     await chips.getByRole("button", {name:"Снять фильтр «Регион: Томская область»"}).click();
     assert.equal(await quickTomsk.getAttribute("aria-pressed"), "false");
@@ -225,6 +256,51 @@ try {
     assert.equal(await season.inputValue(), "all");
     assert.match(page.url(), /season=all/);
     assert.equal(await chips.getByRole("button", {name:/Снять фильтр «Сезон:/}).count(), 0);
+    await page.goto(origin + "/results/?medals");
+    await page.waitForFunction(() => document.querySelectorAll("#result-13 .result-section").length === 4);
+    const medalGroups=list.locator("#result-13 .result-section[open]");
+    assert.equal(await medalGroups.count(),4);
+    assert.match(await medalGroups.allTextContents().then(x=>x.join(" ")),/Региональный призёр/);
+    assert.match(await medalGroups.allTextContents().then(x=>x.join(" ")),/Восьмое место/);
+    assert.equal(await list.locator('[data-result-section="result-11"][open]').count(),0);
+    assert.doesNotMatch(await list.textContent(), /Смешанная призовая|Неизвестный призёр/);
+    const juniorPersonal=list.locator("#result-13 .result-format-group").filter({has:page.getByRole("heading",{name:"Личные зачёты",exact:true})}).locator(".result-section").filter({has:page.locator("summary").filter({hasText:"Юниоры"})});
+    assert.equal(await juniorPersonal.evaluate(el=>el.open),true);
+    // Check synchronously in the same task as native click (before any timer).
+    const recordedClose = await juniorPersonal.locator("summary").evaluate(summary => {
+      summary.click();
+      return history.state?.fftoResultsView?.closedSections?.some(s=>s.endsWith("Личные зачёты") && s.includes("Юниоры"));
+    });
+    assert.equal(recordedClose,true);
+    await page.reload();
+    await page.waitForFunction(() => document.querySelectorAll("#result-13 .result-section").length === 4);
+    assert.equal(await medalGroups.count(),3);
+    assert.equal(await juniorPersonal.evaluate(el=>el.open),false);
+    await juniorPersonal.locator("summary").press("Space");
+    assert.equal(await juniorPersonal.evaluate(el=>el.open),true);
+    await juniorPersonal.locator("summary").click();
+    await page.reload(); // immediate pointer activation: no wait or sleep
+    await page.waitForFunction(() => document.querySelectorAll("#result-13 .result-section").length === 4);
+    assert.equal(await juniorPersonal.evaluate(el=>el.open),false);
+    await search.fill("Восьмое место");
+    assert.equal(await medalGroups.locator(".result-place").innerText(),"8-е место");
+    await search.fill("");
+    assert.equal(await medalGroups.count(),4);
+    await page.goto(origin + "/results/?legacy");
+    await page.waitForFunction(() => document.querySelectorAll(".result-tournament").length === 11);
+    assert.deepEqual(await list.locator(".result-section[open]").evaluateAll(nodes=>nodes.map(el=>el.dataset.resultSection)),["result-101","result-102","result-108"]);
+    assert.match(await list.textContent(),/Томск \/ Омск/);
+    assert.match(await list.textContent(),/Архивная запись 106/);
+    assert.match(await list.textContent(),/Архивная запись 107/);
+    assert.equal(await list.locator("#result-101 .result-scope-note").count(),0);
+    await list.locator('[data-result-section="result-101"] > summary').press("Enter");
+    await page.reload();
+    await page.waitForFunction(() => document.querySelectorAll(".result-tournament").length === 11);
+    assert.deepEqual(await list.locator(".result-section[open]").evaluateAll(nodes=>nodes.map(el=>el.dataset.resultSection)),["result-102","result-108"]);
+    await search.fill("Архивная запись 105");
+    assert.equal(await list.locator('.result-section[open]').count(),1);
+    await search.fill("");
+    assert.equal(await list.locator('.result-section[open]').count(),3);
     await page.goto(origin + "/results/?offline");
     await page.waitForFunction(()=>document.querySelector("#results-count").textContent.includes("Не удалось загрузить"));
     assert.equal(await page.locator("#results-list article, #results-list li").count(),0);

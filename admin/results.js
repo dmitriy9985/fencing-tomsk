@@ -178,7 +178,7 @@
     });
     const meta = api.createElement("div", { className: "record-status-line" });
     meta.append(api.createElement("span", { className: "tag", text:
-      item.result_scope === "away" ? "Выездное · только город Томск" : item.result_scope === "ffto" ? "ФФТО · все участники" : "Архив" }));
+      item.result_scope === "away" ? "Выездное · Томск и Томская область" : item.result_scope === "ffto" ? "ФФТО · все участники" : "Архив" }));
     meta.append(api.createElement("span", { className: "tag", text: seasonText(sports.forResult(withEvent(item))) }));
     if (item.category) meta.append(api.createElement("span", { className: "tag", text: item.category }));
     if (item.protocol_url) meta.append(api.createElement("span", { className: "tag", text: "Есть протокол" }));

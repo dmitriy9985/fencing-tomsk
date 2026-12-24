@@ -93,7 +93,9 @@ try {
     const origins = new Map([[2, "Томская область"], [4, "Томская область / Иркутская область"]]);
     await upload(Array.from({length:300},(_,i)=>(i===1||i===2?3:i+1)+";Участник "+i+";"+(origins.get(i) || (i%2?"Томск":"Омск"))).join("\n"),
       "Место;Участник;Город / регион\n");
-    await expect(page.locator("#results-import-output")).toContainText("видны: 150");
+    await expect(page.locator("#results-import-output")).toContainText("видны: 151");
+    assert.equal(await page.evaluate(()=>window.FFTOResultEditor.isTomsk("ТОМСКАЯ   ОБЛАСТЬ")),true);
+    assert.equal(await page.evaluate(()=>window.FFTOResultEditor.isTomsk("Томск / Томская область")),false);
     await expect(page.locator("#results-import-output li").filter({hasText: "Участник 4"})).toContainText("Томская область / Иркутская область · личные · только для администратора");
     await page.click("#results-import-output button:last-child");
     await expect(page.locator("#results-import-output")).toContainText("Участник 10");
@@ -115,7 +117,7 @@ try {
     assert.deepEqual(call.args.p_entries.slice(0,5).map(x=>x.participant_city),
       ["Омск","Томск","Томская область","Томск","Томская область / Иркутская область"]);
     assert.deepEqual(errors,[]);
-    console.log(`OK admin: ${width}px, calendar/results seasons, filters and previews; import errors, 300 preview/150 visible, paging, true ranks and single save`);
+    console.log(`OK admin: ${width}px, calendar/results seasons, filters and previews; import errors, 300 preview/151 visible, paging, true ranks and single save`);
     await page.close();
   }
 } finally {await browser.close();}

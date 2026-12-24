@@ -27,17 +27,30 @@
   const currentSeason = seasonsApi?.current() || "all";
   const stateKey = "ffto:results:return:v1";
   // A return in this tab restores only UI context, never changes published data.
-  function rememberView() {
+  function rememberView(pendingToggle = null) {
     try {
+      const openSections = [], closedSections = [];
+      for (const node of container.querySelectorAll("details[data-result-section]")) {
+        // Native summary activation toggles after click propagation. Persist its
+        // intended value immediately, so a reload before the next task is safe.
+        const open = node === pendingToggle ? !node.open : node.open;
+        (open ? openSections : closedSections).push(sectionKey(node));
+      }
       const view = {
         search: search.value, season: seasonSelect.value, region: citySelect.value,
         weapon: weaponSelect.value, age: ageSelect.value, format: formatSelect.value,
         expanded: extraFilters.open, scroll: Math.max(0, window.scrollY),
-        openSections: [...container.querySelectorAll("details[data-result-section][open]")].map(node => [node.dataset.resultSection,node.querySelector("summary")?.textContent || ""].join("|"))
+        openSections, closedSections
       };
       history.replaceState({...history.state, fftoResultsView: view}, "");
       sessionStorage.setItem(stateKey, JSON.stringify(view));
     } catch { /* Optional, private mode can block storage. */ }
+  }
+  function sectionKey(node) {
+    return [legacySectionKey(node), node.closest(".result-format-group")?.querySelector("h4")?.textContent || ""].join("|");
+  }
+  function legacySectionKey(node) {
+    return [node.dataset.resultSection,node.querySelector("summary")?.textContent || ""].join("|");
   }
   function restoreView() {
     try {
@@ -82,7 +95,17 @@
     updateSeasonUrl(currentSeason, true);
     renderResults();
   });
-  window.addEventListener("pagehide", rememberView);
+  window.addEventListener("pagehide", () => rememberView());
+  container.addEventListener("click", event => {
+    const summary = event.target.closest("details[data-result-section] > summary");
+    if (!summary || event.defaultPrevented || event.button !== 0) return;
+    const interactive = event.target.closest("a[href],button,input,select,textarea,label,[contenteditable]:not([contenteditable='false'])");
+    if (interactive && summary.contains(interactive)) return;
+    rememberView(summary.parentElement);
+    // Reconcile with the actual native toggle after propagation; do not prevent
+    // the default so pointer, touch and keyboard activation behave naturally.
+    setTimeout(rememberView, 0);
+  });
   document.addEventListener("click", event => {
     if (event.target.closest("a[href]") && !filters.hidden) rememberView();
   }, true);
@@ -156,8 +179,10 @@
     renderResults();
     if (previous) {
       const open = new Set(Array.isArray(previous.openSections) ? previous.openSections : []);
+      const closed = new Set(Array.isArray(previous.closedSections) ? previous.closedSections : []);
       for (const node of container.querySelectorAll("details[data-result-section]")) {
-        if (open.has([node.dataset.resultSection,node.querySelector("summary")?.textContent || ""].join("|"))) node.open = true;
+        if (open.has(sectionKey(node)) || open.has(legacySectionKey(node))) node.open = true;
+        else if (closed.has(sectionKey(node))) node.open = false;
       }
       requestAnimationFrame(() => requestAnimationFrame(() =>
         window.scrollTo({top: Number.isFinite(previous.scroll) ? previous.scroll : 0, behavior:"instant"})));
@@ -237,15 +262,22 @@
   function normalizeResult(item) {
     const away = item.result_scope === "away";
     const entries = (Array.isArray(item.entries) ? item.entries : [])
-      .filter((entry) => !away || isTomskCity(entry.participant_city))
+      .filter((entry) => !away || regionsApi.isTomskOrigin(entry.participant_city))
       .map((entry) => ({ ...entry, originGroups: regionsApi.groups(entry.participant_city) }));
     entries.sort(comparePlaces);
     const normalized = { ...item, entries, season: seasonsApi.forResult(item), seasonBounds: seasonsApi.boundsForResult(item) };
     return away ? { ...normalized, result_text: "", other_participants: "" } : normalized;
   }
 
-  function isTomskCity(value) {
-    return /^(?:г\.\s*|г\s+|город\s+)?томск$/iu.test(String(value || "").trim());
+  // Existing unclassified archives retain their original public rows. Only for
+  // default accordion state use a confirmed outside-region city; this does not
+  // infer organizer scope or alter result visibility. Explicit scope takes precedence.
+  function autoExpandAway(item) {
+    if (item.result_scope === "away") return true;
+    if (item.result_scope != null) return false;
+    const city = String(item.city || "").trim() || String(item.event?.location || "").split(",")[0].trim();
+    const key = searchKey(city).replace(/^(?:г\.\s*|г\s+|город\s+)/u, "");
+    return key === "уфа" || key === "новосибирск";
   }
 
   function searchKey(value) {
@@ -274,10 +306,6 @@
     };
   }
 
-  // The regional mark is visual only. Away protocols use the exact city predicate above.
-  function isTomskOrigin(value) {
-    return isTomskCity(value) || searchKey(value) === "томская область";
-  }
 
   function populateFilters() {
     availableSeasons = [...new Set(results.map((item) => item.season))];
@@ -438,7 +466,7 @@
     if ((scope === "ffto" || scope === "away") && items.every((item) => item.result_scope === scope)) {
       const note = document.createElement("p");
       note.className = "result-scope-note";
-      note.textContent = scope === "away" ? "Выездные соревнования · Результаты Томска" : "Соревнования ФФТО · Все участники";
+      note.textContent = scope === "away" ? "Выездные соревнования · Результаты Томской области" : "Соревнования ФФТО · Все участники";
       header.append(note);
     }
     if (standalone) article.id = `result-${items[0].id}`;
@@ -450,7 +478,7 @@
     for (const item of visible) {
       const groups = groupEntries(item.entries);
       const id = `result-${item.id}`;
-      for (const group of groups.values()) resultGroups.push({ id, entries: group });
+      for (const group of groups.values()) resultGroups.push({ id, entries: group, away: autoExpandAway(item) });
 
       const otherParticipants = getOtherParticipants(item);
       if (!groups.size || otherParticipants.length > 0) {
@@ -478,10 +506,14 @@
       const heading = document.createElement("h4");
       heading.textContent = title;
       column.append(heading);
-      for (const { id, entries } of groups) {
+      for (const { id, entries, away } of groups) {
         const first = entries[0];
         const description = [first.weapon || "Оружие не указано", first.age_category || "Возрастная категория не указана"].join(" · ");
-        column.append(createResultSection(id, description, createPlaces(entries, query, matchesName), !standalone && !anchors.has(id), Boolean(query), entries.length));
+        // Explicit away scope or audited legacy geography may open only a confirmed
+        // Tomsk city/region place from 1 to 8. Mixed, unknown and foreign labels never qualify.
+        const tomskTopEight = away && entries.some(entry => regionsApi.isTomskOrigin(entry.participant_city)
+          && [1, 2, 3, 4, 5, 6, 7, 8].includes(Number(entry.place)));
+        column.append(createResultSection(id, description, createPlaces(entries, query, matchesName), !standalone && !anchors.has(id), Boolean(query) || tomskTopEight, entries.length));
         anchors.add(id);
       }
       formatGroups.append(column);
@@ -681,7 +713,7 @@
       if (entry.participant_city) {
         const city = document.createElement("span");
         city.className = "result-entry-city";
-        if (isTomskOrigin(entry.participant_city)) city.classList.add("result-city-tomsk");
+        if (regionsApi.isTomskOrigin(entry.participant_city)) city.classList.add("result-city-tomsk");
         city.textContent = entry.participant_city;
         content.append(city);
       }

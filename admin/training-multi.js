@@ -7,6 +7,7 @@
     const preview=form.querySelector('[data-multi-preview]'),submit=form.querySelector('[data-multi-submit]'),statusButton=form.querySelector('[data-multi-status]'),closeButton=form.querySelector('[data-multi-close]'),items=form.querySelector('[data-multi-items]'),summary=form.querySelector('[data-multi-summary]'),error=form.querySelector('[data-multi-error]'),reason=form.elements.reason;
     const chosen=new Map();let operation=[],busy=false,trigger=null;
     const labels={idle:'Требуется предпросмотр',ready:'Готово к подтверждению',conflict:'Конфликт — нужен новый предпросмотр',uncertain:'Сохранение не подтверждено — сначала проверить статус',saved:'Сохранено'};
+    const word=(n,forms)=>n%100>=11&&n%100<=14?forms[2]:n%10===1?forms[0]:n%10>=2&&n%10<=4?forms[1]:forms[2];
     const delivery={saved:'Без нового уведомления',queued:'В очереди MAX',sent:'Отправлено',error:'Ошибка MAX',unknown:'Доставка не подтверждена — повторная отправка запрещена',expired:'Срок отправки истёк',superseded:'Уведомление заменено',unchecked:'Статус MAX не проверен'};
     function syncSelection() {
       const count=chosen.size;selectedLabel.textContent=count?`Выбрано дат: ${count}. `+[...chosen.keys()].sort().map(schedule.dayLabel).join('; '):'Даты не выбраны.';
@@ -29,11 +30,12 @@
         if(x.state==='saved')box.append(schedule.element('p',delivery[x.delivery||'unchecked']||delivery.unchecked));
         if(x.error)box.append(schedule.element('p',x.error));
         if(x.expected){box.append(schedule.element('p',`Занятий: ${x.count}. Уведомлений: ${x.noticeCount}. Уже начались: ${x.started}. Уже отменены: ${x.cancelled}. Перенесены на другую дату: ${x.movedOut}.`));
-          if(x.deadline)box.append(schedule.element('p',`Восстановление возможно до ${String(x.deadline).replace('T',' ').slice(0,16)} (Томск), если занятия не изменятся.`));
+          if(x.deadline&&x.state!=='saved')box.append(schedule.element('p',`Восстановление возможно до ${String(x.deadline).replace('T',' ').slice(0,16)} (Томск), если занятия не изменятся.`));
           const details=schedule.element('details');details.append(schedule.element('summary',x.noticeCount?'Точный текст MAX (постановка в очередь)':'Текст; новое уведомление не планируется'),schedule.element('pre',x.message,'training-message'));box.append(details);
         }return box;}));
-      submit.disabled=busy||!ready.length||unknown.length>0;submit.textContent=`Подтвердить ${ready.length} дат · ${ready.reduce((n,x)=>n+x.noticeCount,0)} уведомлений`;
-      preview.disabled=busy||!operation.some(x=>x.state==='idle'||x.state==='conflict'||x.state==='ready');statusButton.disabled=busy||!operation.some(x=>x.state==='saved'||x.state==='uncertain');
+      submit.disabled=busy||!ready.length||unknown.length>0;const notices=ready.reduce((n,x)=>n+x.noticeCount,0);
+      submit.textContent=`Подтвердить: ${ready.length} ${word(ready.length,["дата","даты","дат"])} · ${notices} ${word(notices,["уведомление","уведомления","уведомлений"])}`;
+      preview.disabled=busy||!operation.some(x=>x.state==='idle'||x.state==='conflict'||x.state==='ready');statusButton.disabled=busy||!operation.some(x=>x.attempted||x.state==='saved'||x.state==='uncertain');
       reason.disabled=busy||operation.some(x=>x.state==='saved'||x.state==='uncertain');closeButton.disabled=busy;
       syncSelection();
     }
@@ -42,7 +44,7 @@
     function close(){if(dialog.open&&!busy){dialog.close();syncSelection();}}
     function reset(){if(busy)return;close();chosen.clear();operation=[];syncSelection();}
     function clear(){if(busy||operation.some(x=>x.state==='uncertain'))return;operation=[];chosen.clear();reason.value='';error.textContent='';syncSelection();}
-    async function reconcile(){const targets=operation.filter(x=>x.state==='saved'||x.state==='uncertain');if(!targets.length)return;
+    async function reconcile(){const targets=operation.filter(x=>x.attempted||x.state==='saved'||x.state==='uncertain');if(!targets.length)return;
       const response=await api.getClient().rpc('training_day_request_status',{p_requests:targets.map(x=>x.request)});
       if(response.error||!Array.isArray(response.data)){error.textContent='Сверка статуса недоступна. Не повторяйте неопределённое действие.';return;}
       for(const x of targets){const row=response.data.find(r=>r.request_id===x.request);if(!row)continue;
@@ -58,6 +60,7 @@
       }finally{setBusy(false);}}
     async function apply(event){event.preventDefault();if(busy||submit.disabled||!api.getUser())return;error.textContent='';setBusy(true);
       try{for(const x of operation.filter(x=>x.state==='ready')){
+        x.attempted=true;
         try{const r=await api.getClient().rpc('training_day_change',args(x,true));if(r.error)throw r.error;if(!r.data?.saved)throw Error('Сохранение не подтверждено.');x.state='saved';x.delivery=r.data.repeated?'unchecked':r.data.queued?'queued':'saved';x.error='';}
         catch(e){x.state=['40001','22023','42501'].includes(e.code)?'conflict':'uncertain';x.error=e.message||'Сохранение не подтверждено.';if(x.state==='conflict')x.expected=null;}}
         await reconcile();await refresh();

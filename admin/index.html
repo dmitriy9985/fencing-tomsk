@@ -8,7 +8,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://niyxpscxjqundylwzycv.supabase.co wss://niyxpscxjqundylwzycv.supabase.co; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>Управление сайтом — Федерация фехтования Томской области</title>
   <link rel="icon" type="image/png" sizes="16x16" href="../images/logo/logoffto-16.png"><link rel="icon" type="image/png" sizes="32x32" href="../images/logo/logoffto.png?v=3.1">
-  <link rel="stylesheet" href="admin.css?v=training-a8-1">
+  <link rel="stylesheet" href="admin.css?v=a8-a9-1">
   <link rel="stylesheet" href="../js/news-blocks.css?v=roster-1">
   <link rel="stylesheet" href="../js/news-cover.css?v=2">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js" integrity="sha384-sLWJsCmP+Z4Qn+HgF7Hi64Djta4fZMu0fcgi3uUL3GFV/ubx2G86LPOuMf7+ZIyX" crossorigin="anonymous"></script>
@@ -28,7 +28,7 @@
   <script defer src="calendar.js?v=admin-t2"></script>
   <script defer src="../js/results-import.js?v=regions-1"></script><script defer src="results-batch.js?v=a2-guarded"></script><script defer src="results.js?v=a2-guarded"></script>
   <script defer src="gallery.js?v=admin-t2"></script>
-  <script defer src="home.js?v=admin-t2"></script>
+  <script defer src="home.js?v=a9-1"></script>
   <script defer src="../js/news-blocks.js?v=roster-1"></script><script defer src="news-block-editor.js?v=admin-t2"></script>
   <script defer src="admin.js?v=admin-t2"></script>
 </head>
@@ -671,34 +671,59 @@
           <section class="admin-section" data-admin-section="home" aria-labelledby="home-section-title" hidden>
             <div class="section-heading"><div><p class="eyebrow">Основной контент</p><h2 id="home-section-title">Главная</h2></div></div>
             <section class="panel editor-panel home-editor-panel">
-              <div class="editor-layout">
-                <form id="home-form" class="form-stack">
-                  <p class="form-section-title">Главный экран</p>
-                  <label>Надзаголовок<input id="home-hero-kicker" type="text" maxlength="120"></label>
-                  <label>Заголовок<input id="home-hero-title" type="text" maxlength="200"></label>
-                  <label>Подзаголовок<textarea id="home-hero-subtitle" maxlength="700" rows="5"></textarea></label>
-                  <label>Главное изображение<input id="home-hero-image" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"><small>Оставьте поле пустым, чтобы сохранить текущее изображение. Исходный файл — до 10 МБ.</small></label>
-                  <p class="form-section-title">О федерации</p>
-                  <label>Заголовок раздела<input id="home-about-title" type="text" maxlength="200"></label>
-                  <label>Текст раздела<textarea id="home-about-text" maxlength="5000" rows="9"></textarea></label>
-                  <div class="form-actions">
-                    <button id="home-save-button" class="button button-primary" type="submit">Сохранить</button>
-                    <button id="home-cancel-button" class="button button-secondary" type="button">Отмена</button>
+              <form id="home-form" class="form-stack">
+                <p class="form-section-title">Главный экран</p>
+                <label>Надзаголовок<input id="home-hero-kicker" type="text" maxlength="120"></label>
+                <label>Заголовок<input id="home-hero-title" type="text" maxlength="200"></label>
+                <label>Подзаголовок<textarea id="home-hero-subtitle" maxlength="700" rows="5"></textarea><small>Поддерживается существующее форматирование Markdown.</small></label>
+                <label>Главное изображение<input id="home-hero-image" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"><small>Оставьте поле пустым, чтобы сохранить текущее изображение. Исходный файл — до 10 МБ.</small></label>
+                <label>Описание фотографии / подпись<textarea id="home-hero-alt" maxlength="300" rows="2"></textarea><small>Единое существующее поле: видимая подпись и текстовое описание изображения для доступности. Указывайте проверенные сведения.</small></label>
+                <p id="home-current-caption" class="muted" aria-live="polite"></p>
+                <label id="home-image-review-label" class="checkbox-label" hidden><input type="checkbox" id="home-image-reviewed"><span><b>Проверил подпись и соответствие новой фотографии</b><small>При выборе нового файла или изменении подписи необходимо подтвердить заново.</small></span></label>
+                <p class="form-section-title">О федерации</p>
+                <label>Заголовок раздела<input id="home-about-title" type="text" maxlength="200"></label>
+                <label>Текст раздела<textarea id="home-about-text" maxlength="5000" rows="9"></textarea><small>Разметка Markdown отображается как на действующем сайте.</small></label>
+                <section class="home-comparison" aria-labelledby="home-comparison-title">
+                  <h3 id="home-comparison-title">Сравнение перед сохранением</h3>
+                  <div id="home-change-list" aria-live="polite"></div>
+                </section>
+                <section class="home-full-preview" aria-labelledby="home-preview-title-heading">
+                  <h3 id="home-preview-title-heading">Предпросмотр обоих блоков</h3>
+                  <p class="muted">Та же разметка и оформление сайта. Ширина экрана задаётся точно, изображение предпросмотра при необходимости масштабируется для окна. Ссылки неактивны, ничего не публикуется.</p>
+                  <div class="home-preview-toolbar" role="group" aria-label="Версия для сравнения">
+                    <button type="button" class="button button-secondary button-small" id="home-preview-before" aria-pressed="false">Было</button>
+                    <button type="button" class="button button-secondary button-small" id="home-preview-after" aria-pressed="true">Стало</button>
+                    <label>Ширина<select id="home-preview-viewport"><option value="1440">ПК — 1440</option><option value="390">Телефон — 390</option><option value="320">Телефон — 320</option></select></label>
                   </div>
-                </form>
-                <aside class="preview-wrap">
-                  <p class="preview-label">Предпросмотр hero-блока</p>
-                  <article class="hero-preview">
-                    <img id="home-preview-image" alt="" hidden>
-                    <div id="home-preview-image-placeholder" class="hero-preview-placeholder">Главное изображение</div>
-                    <div class="hero-preview-overlay"></div>
-                    <div class="hero-preview-content">
-                      <p id="home-preview-kicker">Надзаголовок</p>
-                      <h3 id="home-preview-title">Заголовок главного экрана</h3>
-                      <span id="home-preview-subtitle">Подзаголовок появится здесь.</span>
-                    </div>
-                  </article>
-                </aside>
+                  <p id="home-preview-status" role="status">Загружаем предпросмотр…</p>
+                  <div id="home-preview-stage"><iframe id="home-preview-frame" title="Предпросмотр главного экрана и раздела о федерации" src="/admin/home-preview.html?v=a9-1" tabindex="-1"></iframe></div>
+                </section>
+                <p class="home-live-warning"><b>Важно:</b> сохранение изменит опубликованную главную напрямую. Отложенная публикация не создаётся.</p>
+                <div class="form-actions">
+                  <button id="home-save-button" class="button button-primary" type="submit" disabled>Сохранить</button>
+                  <button id="home-cancel-button" class="button button-secondary" type="button">Отмена</button>
+                </div>
+              </form>
+            </section>
+            <section class="panel home-reference-map" aria-labelledby="home-reference-title">
+              <h3 id="home-reference-title">Что и где менять</h3>
+              <p>Проверена структура исходников 25.12.2026. Это карта редактируемости, а не проверка достоверности всех опубликованных сведений. Владельца данных требуется подтвердить федерации. Статические поля не редактируются через формы до отдельной согласованной миграции.</p>
+              <div class="home-reference-grid">
+                <article><h4>Тренеры</h4><p><span class="tag">Статический источник</span> <code>coaches/index.html</code>, <code>images/coaches/</code>.</p><p>Имена, полномочия и фото: подтверждение федерации и законное основание; будущий единый реестр без дублирования. Сейчас — заметка для проверки.</p></article>
+                <article><h4>Организации и площадки</h4><p><span class="tag">Статический источник</span> <code>organizations/index.html</code>, ссылки из тренеров и записи.</p><p>Подтверждает ответственное лицо площадки/федерации. Сначала согласуйте T3 связи и идентификаторы, затем отдельная миграция.</p></article>
+                <article><h4>Контакты</h4><p><span class="tag">Статический источник</span> <code>contacts/index.html</code>, шапка/подвал и ссылки других страниц.</p><p>Проверяет федерация; не создавайте дубликаты. До канонического справочника — отдельная правка источника после согласования.</p></article>
+                <article><h4>Документы</h4><p><span class="tag">Частично редактируется</span> Публичные материалы соревнований — «Календарь» и «Результаты» (существующие ссылки). Общие страницы/политика статические.</p><p>Подтверждает организатор или федерация; сверка общих связей в T3. Не копировать закрытые или неподтверждённые документы.</p></article>
+                <article><h4>Экипировка</h4><p><span class="tag">Статический источник</span> <code>equipment/index.html</code>, <code>images/equipment/</code>.</p><p>Технические сведения сверяет тренер/федерация; фото только с основанием. Сначала заметка, затем согласованная публикация.</p></article>
+                <article><h4>Регулярное расписание</h4><p><span class="tag">Существующая база</span> <code>training_slots</code>, <code>training_exceptions</code>; статический резерв <code>js/training-schedule.js</code>.</p><p>«Тренировки» меняют только исключения. Регулярную сетку — после T6, с датой действия, площадкой, проверкой уже созданных исключений. Подтверждает ответственный за расписание.</p></article>
+              </div>
+              <h4>Заметка о возможном изменении</h4>
+              <p class="muted">Только локальный текст для ручного согласования. Не вводите личные данные, телефоны спортсменов, закрытые ссылки или пароли. Заметка не передаётся в базу, не изменяет сайт и не создаёт заявку.</p>
+              <div id="home-reference-request" class="form-stack">
+                <label>Раздел<select id="home-reference-area"><option>Тренеры</option><option>Организации и площадки</option><option>Контакты</option><option>Документы</option><option>Экипировка</option><option>Регулярное расписание</option></select></label>
+                <label>Что проверить / изменить<textarea id="home-reference-change" maxlength="300" rows="2" placeholder="Например, проверить актуальность времени занятий"></textarea></label>
+                <label>Публичный источник или ответственная роль<input id="home-reference-source" maxlength="200" placeholder="Например, подтверждение организации"></label>
+                <div class="form-actions"><button type="button" class="button button-secondary" id="home-reference-generate">Сформировать заметку</button><button type="button" class="button button-secondary" id="home-reference-copy" disabled>Копировать заметку</button></div>
+                <label>Текст заметки<textarea id="home-reference-note" readonly rows="5"></textarea></label><p id="home-reference-status" role="status"></p>
               </div>
             </section>
           </section>

@@ -8,6 +8,7 @@ on:
       - 'admin/**'
       - 'styles.css'
       - 'js/site-content.js'
+      - 'js/home-content.js'
       - 'js/sports-season.js'
       - 'js/results-page.js'
       - 'js/results-layout.css'
@@ -30,6 +31,8 @@ on:
       - 'tests/training-multi-day.test.mjs'
       - 'tests/results-organizer-preview.test.mjs'
       - 'supabase/admin-safety.sql'
+      - 'supabase/admin-home-review.sql'
+      - 'tests/home-review-a9.test.mjs'
       - 'tests/admin-safety.test.mjs'
       - 'tests/browser/**'
       - '.github/workflows/calendar-browser.yml'
@@ -99,6 +102,8 @@ jobs:
           T2_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/results-safety-t2.mjs
           A8_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/training-a8-recovery.mjs
           node tests/browser/admin-safety.mjs
+          node --test tests/home-review-a9.test.mjs
+          node tests/browser/home-review-a9.mjs
       - name: Check public UX and forms in isolated browsers
         if: env.QA_TARGET == 'fixture'
         run: |

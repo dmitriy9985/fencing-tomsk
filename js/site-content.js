@@ -77,35 +77,7 @@
       return;
     }
 
-    const content = result.data;
-    setText("#hero-kicker", content.hero_kicker);
-    setHeroTitle(content.hero_title);
-    document.querySelector("#hero-subtitle").innerHTML = window.FFTOMarkdown.inline(content.hero_subtitle);
-    setText("#about-title", content.about_title);
-    document.querySelector("#about-text").innerHTML = window.FFTOMarkdown.render(content.about_text, { firstHeading: 3 });
-
-    if (content.hero_image_url && content.hero_image_url.trim()) {
-      const image = document.querySelector("#hero-image");
-      const fallbackSource = image.getAttribute("src");
-      const fallbackSet = image.getAttribute("srcset");
-      const fallbackAlt = image.alt;
-      const caption = document.querySelector("#hero-photo-caption");
-      const fallbackCaption = caption?.textContent;
-      const resolvedUrl = resolveUrl(content.hero_image_url);
-
-      if (resolvedUrl) {
-        image.addEventListener("error", () => {
-          image.src = fallbackSource;
-          if (fallbackSet) image.srcset = fallbackSet;
-          image.alt = fallbackAlt;
-          if (caption) caption.textContent = fallbackCaption;
-        }, { once: true });
-        image.removeAttribute("srcset");
-        image.src = resolvedUrl;
-        image.alt = content.hero_image_alt || "Главное изображение Федерации фехтования Томской области";
-        if (caption) caption.textContent = content.hero_image_alt?.trim() || "Фото федерации";
-      }
-    }
+    window.FFTOHomeContent.render(document,result.data,resolveUrl);
   }
 
   async function loadNews() {
@@ -1081,14 +1053,7 @@
     setText("#about-text", "Контент раздела пока не опубликован.");
   }
 
-  function setHeroTitle(value) {
-    const title = String(value || "").trim();
-    const match = title.match(/^(.*?)\s+(в\s+Томске)$/i);
-    const primary = document.querySelector("#hero-title-primary");
-    const secondary = document.querySelector("#hero-title-secondary");
-    primary.textContent = match ? match[1] : title;
-    secondary.textContent = match ? match[2] : "";
-  }
+  function setHeroTitle(value) { window.FFTOHomeContent.title(document,value); }
 
   function setText(selector, value) {
     const element = document.querySelector(selector);

@@ -1,228 +1,51 @@
-(function () {
+(function(){
   "use strict";
-
-  const sectionName = "home";
-  const bucket = "site-images";
-  const api = window.SiteAdmin;
-  const elements = {
-    form: document.getElementById("home-form"),
-    kicker: document.getElementById("home-hero-kicker"),
-    title: document.getElementById("home-hero-title"),
-    subtitle: document.getElementById("home-hero-subtitle"),
-    image: document.getElementById("home-hero-image"),
-    aboutTitle: document.getElementById("home-about-title"),
-    aboutText: document.getElementById("home-about-text"),
-    save: document.getElementById("home-save-button"),
-    cancel: document.getElementById("home-cancel-button"),
-    previewImage: document.getElementById("home-preview-image"),
-    previewPlaceholder: document.getElementById("home-preview-image-placeholder"),
-    previewKicker: document.getElementById("home-preview-kicker"),
-    previewTitle: document.getElementById("home-preview-title"),
-    previewSubtitle: document.getElementById("home-preview-subtitle")
-  };
-
-  let content = null;
-  let loaded = false;
-  let working = false;
-  let previewObjectUrl = "";
-
-  bindEvents();
-  api.registerSection(sectionName, { activate, reset, discardChanges });
-
-  function bindEvents() {
-    elements.form.addEventListener("submit", saveContent);
-    elements.cancel.addEventListener("click", cancelChanges);
-    elements.form.addEventListener("input", () => {
-      api.setDirty(sectionName, true);
-      updatePreview();
-    });
-    elements.image.addEventListener("change", handleImageChange);
-    elements.previewImage.addEventListener("error", () => setPreviewImage(""));
+  const sectionName="home",bucket="site-images",api=window.SiteAdmin,get=id=>document.getElementById(id);
+  const form=get("home-form"),file=get("home-hero-image"),review=get("home-image-reviewed"),reviewLabel=get("home-image-review-label"),save=get("home-save-button"),cancel=get("home-cancel-button"),frame=get("home-preview-frame"),stage=get("home-preview-stage"),viewport=get("home-preview-viewport"),before=get("home-preview-before"),after=get("home-preview-after"),status=get("home-preview-status"),changes=get("home-change-list"),currentCaption=get("home-current-caption");
+  const fields={hero_kicker:[get("home-hero-kicker"),"Надзаголовок"],hero_title:[get("home-hero-title"),"Заголовок"],hero_subtitle:[get("home-hero-subtitle"),"Подзаголовок"],hero_image_alt:[get("home-hero-alt"),"Описание фотографии / подпись"],about_title:[get("home-about-title"),"Заголовок о федерации"],about_text:[get("home-about-text"),"Текст о федерации"]};
+  let content=null,loaded=false,working=false,previewObjectUrl="",fileDecoded=false,previewReady=false,previewMode="after",previewHeight=600,fallbackCaption="";
+  const selectedFile=()=>file.files?.[0]||null;
+  const formValues=()=>Object.fromEntries(Object.entries(fields).map(([key,[input]])=>[key,input.value.trim()]));
+  const draftContent=()=>({...content,...formValues(),hero_image_url:previewObjectUrl||content?.hero_image_url||""});
+  const oldCaption=()=>content?.hero_image_alt?.trim()|| (content?.hero_image_url?.trim()?"Фото федерации":fallbackCaption);
+  function available(){const chosen=selectedFile(),changed=chosen||Object.entries(formValues()).some(([key,value])=>value!==String(content?.[key]||"").trim());reviewLabel.hidden=!chosen;review.disabled=working||!chosen||!fileDecoded;save.disabled=working||!content||!previewReady||!changed||Boolean(save.dataset.t2Resolved)||(chosen&&(!fileDecoded||!review.checked||!fields.hero_image_alt[0].value.trim()));}
+  function resize(){const w=Number(viewport.value)||390, max=stage.clientWidth;if(!max)return;const scale=Math.min(1,max/w);frame.style.width=w+"px";frame.style.height=Math.max(1,previewHeight)+"px";frame.style.transform=`scale(${scale})`;stage.style.height=Math.ceil(previewHeight*scale)+"px";}
+  function compare(){
+    changes.replaceChildren();if(!content)return;
+    function append(label,oldValue,newValue){const box=document.createElement("article");box.className="home-change-item";const heading=document.createElement("strong");heading.textContent=label;const pair=document.createElement("div");pair.className="home-change-pair";for(const [title,value] of [["Было",oldValue],["Стало",newValue]]){const p=document.createElement("p"),b=document.createElement("b");b.textContent=title;p.append(b,document.createTextNode(value||"(пусто)"));pair.append(p);}box.append(heading,pair);changes.append(box);}
+    for(const [key,[input,label]] of Object.entries(fields)){const old=String(content[key]||"").trim(),next=input.value.trim();if(old!==next)append(label,key==="hero_image_alt"?oldCaption():old,next);}
+    if(selectedFile())append("Главное изображение","Опубликованный кадр",selectedFile().name);
+    if(!changes.children.length)changes.textContent="Изменений пока нет.";
+    currentCaption.textContent=oldCaption()?"Текущая опубликованная подпись: "+oldCaption():"Текущая подпись не записана; смотрите вкладку «Было».";
   }
-
-  async function activate() {
-    if (!loaded) {
-      await loadContent();
-    }
-  }
-
-  async function loadContent() {
-    if (!api.getClient()) {
-      return;
-    }
-    setWorking(true, elements.save, "Загружаем…");
-    try {
-      const { data, error } = await api.getClient()
-        .from("home_content")
-        .select("id,hero_kicker,hero_title,hero_subtitle,hero_image_url,hero_image_path,about_title,about_text,created_at,updated_at")
-        .eq("id", 1)
-        .single();
-      if (error) {
-        throw error;
-      }
-      content = data;
-      loaded = true;
-      populateForm();
-    } catch (error) {
-      api.showMessage(api.readableError(error, "Не удалось загрузить содержимое главной страницы."), "error");
-    } finally {
-      setWorking(false, elements.save, "Сохранить");
-    }
-  }
-
-  function populateForm() {
-    api.stopDraft(sectionName);
-    elements.form.reset();
-    elements.kicker.value = content && content.hero_kicker ? content.hero_kicker : "";
-    elements.title.value = content && content.hero_title ? content.hero_title : "";
-    elements.subtitle.value = content && content.hero_subtitle ? content.hero_subtitle : "";
-    elements.aboutTitle.value = content && content.about_title ? content.about_title : "";
-    elements.aboutText.value = content && content.about_text ? content.about_text : "";
-    clearPreviewObjectUrl();
-    setPreviewImage(content && content.hero_image_url ? safeImageUrl(content.hero_image_url) : "");
-    api.setDirty(sectionName, false);
-    updatePreview();
-    api.bindDraft(sectionName,"1",elements.form,{version:content?.updated_at??null,operationScope:"home:home_content:1",restore:()=>updatePreview()});
-  }
-
-  function handleImageChange() {
-    clearPreviewObjectUrl();
-    const file = elements.image.files && elements.image.files[0];
-    if (!file) {
-      setPreviewImage(content && content.hero_image_url ? safeImageUrl(content.hero_image_url) : "");
-      updatePreview();
-      return;
-    }
-    const validationError = api.validateImage(file);
-    if (validationError) {
-      elements.image.value = "";
-      setPreviewImage(content && content.hero_image_url ? safeImageUrl(content.hero_image_url) : "");
-      api.showMessage(validationError, "error");
-      return;
-    }
-    previewObjectUrl = URL.createObjectURL(file);
-    setPreviewImage(previewObjectUrl);
-    api.setDirty(sectionName, true);
-  }
-
-  function updatePreview() {
-    elements.previewKicker.textContent = elements.kicker.value.trim() || "Надзаголовок";
-    elements.previewTitle.textContent = elements.title.value.trim() || "Заголовок главного экрана";
-    elements.previewSubtitle.textContent = elements.subtitle.value.trim() || "Подзаголовок появится здесь.";
-  }
-
-  function setPreviewImage(source) {
-    if (source) {
-      elements.previewImage.src = source;
-      elements.previewImage.hidden = false;
-      elements.previewPlaceholder.hidden = true;
-    } else {
-      elements.previewImage.removeAttribute("src");
-      elements.previewImage.hidden = true;
-      elements.previewPlaceholder.hidden = false;
-    }
-  }
-
-  async function saveContent(event) {
-    event.preventDefault();
-    if (working || !content || !elements.form.reportValidity()) {
-      return;
-    }
-    const selectedFile = elements.image.files && elements.image.files[0];
-    if (selectedFile) {
-      const validationError = api.validateImage(selectedFile);
-      if (validationError) {
-        api.showMessage(validationError, "error");
-        return;
-      }
-    }
-
-    setWorking(true, elements.save, "Сохраняем…");
-    api.hideMessage();
-    let imageUrl=content.hero_image_url||"",imagePath=content.hero_image_path||null;
-    let payload;
-    try{
-      if(selectedFile){
-        const upload=await api.uploadAsset(bucket,"home",selectedFile,"hero-image");imagePath=upload.path;imageUrl=upload.url;
-      }
-      payload = {
-        hero_kicker: elements.kicker.value.trim(),
-        hero_title: elements.title.value.trim(),
-        hero_subtitle: elements.subtitle.value.trim(),
-        hero_image_url: imageUrl,
-        hero_image_path: imagePath,
-        about_title: elements.aboutTitle.value.trim(),
-        about_text: elements.aboutText.value.trim()
-      };
-      const saved=await api.saveRevision(sectionName,"home_content",content,payload);
-      const oldPath=content.hero_image_path;
-      content={...content,...payload,updated_at:saved.updated_at};
-      api.clearDraft(sectionName);
-      api.setDirty(sectionName,false);populateForm();
-      api.showMessage(oldPath&&oldPath!==imagePath?"Главная сохранена; прежнее изображение оставлено до проверки ссылок.":"Содержимое главной сохранено.","success");
-    }catch(error){
-      if(!(await api.showConflict(error,"home_content",1,payload,elements.form)))api.showMessage(api.readableError(error,"Не удалось сохранить содержимое главной. Правки остались в форме."),"error");
-    } finally {
-      setWorking(false, elements.save, "Сохранить");
-    }
-  }
-
-  function cancelChanges() {
-    if (!api.confirmDiscard(sectionName)) {
-      return;
-    }
-    populateForm();
-  }
-
-  function discardChanges() {
-    if (content) {
-      populateForm();
-    } else {
-      elements.form.reset();
-      clearPreviewObjectUrl();
-      setPreviewImage("");
-      updatePreview();
-      api.setDirty(sectionName, false);
-    }
-  }
-
-  function clearPreviewObjectUrl() {
-    if (previewObjectUrl) {
-      URL.revokeObjectURL(previewObjectUrl);
-      previewObjectUrl = "";
-    }
-  }
-
-  function safeImageUrl(value) {
-    if (!value) {
-      return "";
-    }
-    try {
-      const url = new URL(value, document.baseURI);
-      return ["https:", "http:", "blob:", "data:"].includes(url.protocol) ? url.href : "";
-    } catch (error) {
-      return "";
-    }
-  }
-
-  function setWorking(value, button, busyText) {
-    working = value;
-    api.setSectionBusy(sectionName, value);
-    elements.form.querySelectorAll("button, input, textarea").forEach((control) => {
-      control.disabled = value;
-    });
-    button.textContent = value ? busyText : "Сохранить";
-  }
-
-  function reset() {
-    api.stopDraft(sectionName);
-    content = null;
-    loaded = false;
-    working = false;
-    clearPreviewObjectUrl();
-    elements.form.reset();
-    setPreviewImage("");
-    updatePreview();
-    api.setDirty(sectionName, false);
-  }
+  function updatePreview(){compare();available();if(!previewReady||!content)return;frame.contentWindow.postMessage({type:"ffto-home-preview",content:previewMode==="before"?content:draftContent()},location.origin);resize();}
+  function switchMode(mode){previewMode=mode;before.setAttribute("aria-pressed",String(mode==="before"));after.setAttribute("aria-pressed",String(mode==="after"));updatePreview();}
+  window.addEventListener("message",event=>{if(event.source!==frame.contentWindow||event.origin!==location.origin)return;const d=event.data;if(d?.type==="ffto-home-preview-ready"){previewReady=true;fallbackCaption=d.fallbackCaption||"";status.textContent="Предпросмотр готов.";updatePreview();}else if(d?.type==="ffto-home-preview-height"&&Number.isFinite(d.height)&&d.height>0&&d.height<=50000){previewHeight=d.height;status.textContent=d.overflow?"Предпросмотр готов. Внимание: часть текста не помещается на выбранной ширине — проверьте формулировку.":"Предпросмотр готов.";resize();}else if(d?.type==="ffto-home-preview-error"){previewReady=false;status.textContent="Предпросмотр недоступен — загрузите страницу заново.";available();}});
+  frame.addEventListener("load",()=>frame.contentWindow.postMessage({type:"ffto-home-preview-init"},location.origin));
+  frame.contentWindow?.postMessage({type:"ffto-home-preview-init"},location.origin);
+  new ResizeObserver(resize).observe(stage);viewport.addEventListener("change",resize);before.addEventListener("click",()=>switchMode("before"));after.addEventListener("click",()=>switchMode("after"));
+  form.addEventListener("submit",saveContent);cancel.addEventListener("click",cancelChanges);
+  form.addEventListener("input",event=>{if(event.target===viewport)return;if(event.target===fields.hero_image_alt[0])review.checked=false;api.setDirty(sectionName,true);updatePreview();});
+  file.addEventListener("change",handleImageChange);review.addEventListener("change",available);
+  const refArea=get("home-reference-area"),refChange=get("home-reference-change"),refSource=get("home-reference-source"),refNote=get("home-reference-note"),refStatus=get("home-reference-status"),refCopy=get("home-reference-copy");
+  function clearReferenceNote(){refNote.value="";refCopy.disabled=true;refStatus.textContent="";}
+  for(const control of [refArea,refChange,refSource])control.addEventListener("input",clearReferenceNote);
+  get("home-reference-generate").addEventListener("click",()=>{if(!refChange.value.trim()){refStatus.textContent="Укажите, что нужно проверить.";return;}refNote.value=["Предложение к справочной информации ФФТО",`Раздел: ${refArea.value}`,`Проверить: ${refChange.value.trim()}`,`Источник / роль: ${refSource.value.trim()||"требуется подтверждение"}`,"Статус: не опубликовано, требуется ручное согласование."].join("\n");refCopy.disabled=false;refStatus.textContent="Сформировано только в текущей форме.";});
+  refCopy.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(refNote.value);refStatus.textContent="Заметка скопирована.";}catch{refNote.select();refStatus.textContent="Текст выделен; скопируйте вручную.";}});
+  api.registerSection(sectionName,{activate,reset,discardChanges});
+  async function activate(){if(!loaded)await loadContent();else updatePreview();}
+  async function loadContent(){if(!api.getClient())return;setWorking(true,"Загружаем…");try{const {data,error}=await api.getClient().from("home_content").select("id,hero_kicker,hero_title,hero_subtitle,hero_image_url,hero_image_path,hero_image_alt,about_title,about_text,created_at,updated_at").eq("id",1).single();if(error)throw error;content=data;loaded=true;populateForm();}catch(error){api.showMessage(api.readableError(error,"Не удалось загрузить содержимое главной страницы."),"error");}finally{setWorking(false,"Сохранить");}}
+  function populateForm(){api.stopDraft(sectionName);form.reset();viewport.value=innerWidth<=340?"320":innerWidth<=500?"390":"1440";for(const [key,[input]] of Object.entries(fields))input.value=content?.[key]||"";clearPreviewObjectUrl();review.checked=false;api.setDirty(sectionName,false);switchMode("after");api.bindDraft(sectionName,"1",form,{version:content?.updated_at??null,operationScope:"home:home_content:1",exclude:["home-image-reviewed","home-preview-viewport"],restore:()=>{review.checked=false;switchMode("after");}});}
+  function handleImageChange(){clearPreviewObjectUrl();review.checked=false;const chosen=selectedFile();if(chosen){const invalid=api.validateImage(chosen);if(invalid){file.value="";api.showMessage(invalid,"error");}else{previewObjectUrl=URL.createObjectURL(chosen);api.setDirty(sectionName,true);const probe=new Image();probe.onload=()=>{if(selectedFile()===chosen){fileDecoded=true;available();}};probe.onerror=()=>{if(selectedFile()===chosen){file.value="";clearPreviewObjectUrl();api.showMessage("Не удалось прочитать файл изображения.","error");updatePreview();}};probe.src=previewObjectUrl;}}switchMode("after");}
+  async function saveContent(event){event.preventDefault();if(save.disabled||working||!content||!form.reportValidity())return;const chosen=selectedFile();if(chosen){const invalid=api.validateImage(chosen);if(invalid||!fileDecoded||!review.checked||!fields.hero_image_alt[0].value.trim()){api.showMessage(invalid||"Проверьте описание новой фотографии.","error");return;}}
+    const values=formValues();setWorking(true,"Сохраняем…");api.hideMessage();let payload;
+    try{let imageUrl=content.hero_image_url||"",imagePath=content.hero_image_path||null;if(chosen){const uploaded=await api.uploadAsset(bucket,"home",chosen,"hero-image");imagePath=uploaded.path;imageUrl=uploaded.url;}
+      payload={...values,hero_image_url:imageUrl,hero_image_path:imagePath,...(chosen?{hero_image_reviewed:true}:{})};
+      const saved=await api.saveRevision(sectionName,"home_content",content,payload);const oldPath=content.hero_image_path;content={...content,...values,hero_image_url:imageUrl,hero_image_path:imagePath,updated_at:saved.updated_at};api.clearDraft(sectionName);api.setDirty(sectionName,false);populateForm();api.showMessage(oldPath&&oldPath!==imagePath?"Главная сохранена; прежнее изображение оставлено до проверки ссылок.":"Содержимое главной сохранено.","success");
+    }catch(error){if(!(await api.showConflict(error,"home_content",1,payload,form)))api.showMessage(api.readableError(error,"Не удалось сохранить содержимое главной. Правки остались в форме."),"error");}finally{setWorking(false,"Сохранить");}}
+  function cancelChanges(){if(api.confirmDiscard(sectionName))populateForm();}
+  function discardChanges(){if(content)populateForm();else{form.reset();clearPreviewObjectUrl();review.checked=false;api.setDirty(sectionName,false);updatePreview();}}
+  function clearPreviewObjectUrl(){fileDecoded=false;if(previewObjectUrl){URL.revokeObjectURL(previewObjectUrl);previewObjectUrl="";}}
+  function setWorking(value,text){working=value;api.setSectionBusy(sectionName,value);form.querySelectorAll("button,input,textarea,select").forEach(control=>{control.disabled=value;});save.textContent=text;available();}
+  function reset(){api.stopDraft(sectionName);refArea.selectedIndex=0;refChange.value="";refSource.value="";clearReferenceNote();content=null;loaded=false;working=false;clearPreviewObjectUrl();form.reset();review.checked=false;changes.replaceChildren();api.setDirty(sectionName,false);available();}
 })();

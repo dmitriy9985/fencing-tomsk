@@ -1538,3 +1538,22 @@ input[type="file"] {
 .training-multi-choice input { width:20px; height:20px; padding:0; scroll-margin-block:150px 24px; }
 #training-multi-selected { overflow-wrap:anywhere; }
 #training-multi-dialog [data-multi-items] > section { overflow-wrap:anywhere; }
+/* A9 home editor: actual public block preview in a responsive, isolated viewport. */
+.home-editor-panel { min-width: 0; }
+.home-comparison, .home-full-preview { min-width: 0; padding-top: 10px; border-top: 1px solid var(--border); }
+.home-change-item { min-width:0; margin: 8px 0; background:#f6f8fc; border:1px solid var(--border); padding:10px; border-radius:10px; overflow-wrap:anywhere; }
+.home-change-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:6px; }
+.home-change-pair p { margin:0; white-space:pre-wrap; }
+.home-change-pair b { display:block; color:var(--muted); font-size:12px; }
+.home-preview-toolbar { display:flex; align-items:end; flex-wrap:wrap; gap:8px; margin-bottom:8px; }
+.home-preview-toolbar [aria-pressed="true"] { background:var(--navy); color:#fff; }
+.home-preview-toolbar label { min-width:130px; flex:1; max-width:200px; }
+#home-preview-stage { position:relative; max-width:100%; overflow:hidden; border:1px solid var(--border); border-radius:10px; background:#fff; }
+#home-preview-frame { display:block; position:absolute; top:0; left:0; border:0; transform-origin:top left; background:#fff; }
+.home-live-warning { padding:12px; border-radius:10px; background:var(--warning-bg); color:var(--text); }
+@media(max-width:500px){.home-change-pair { grid-template-columns:1fr; }}
+.home-reference-map { margin-top:20px; min-width:0; }
+.home-reference-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr)); gap:12px; margin:16px 0; }
+.home-reference-grid article { padding:12px; border:1px solid var(--border); border-radius:10px; overflow-wrap:anywhere; }
+.home-reference-grid h4 { margin:0 0 8px; color:var(--navy); }
+.home-reference-grid p { margin:7px 0; line-height:1.45; }

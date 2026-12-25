@@ -446,3 +446,7 @@ PR №91, production `5e9b23e4`, CI 51620540443 и Pages 51620901836 успеш�
 ### 25.12.2026 — T6/A8 локальная независимая реализация
 
 Новый worktree от `a9a59cc`, 78/78 тестов, Chromium 2+4 ширины, точный mock MAX и per-date idempotency, migration rollback+inverse. [Отчёт и границы T2](FFTO_ROADMAP_T6_A8_2026-12-25.md). Не интегрировано, не опубликовано.
+
+### 25.12.2026 — A1+A2+A8+A9 совместная локальная проверка
+
+Владелец подтвердил A1+A2+A8. Checkbox correction `35be8a7` 4 ширины; A9 integrated real RPC/fixture storage 4 ширины, полный набор 81/81. Синтетический rollback/inverse exact после A1/A2/A8; [интеграционный отчёт](FFTO_ROADMAP_A9_INTEGRATED_2026-12-25.md). T3 не смешан; временный preview остановлен.

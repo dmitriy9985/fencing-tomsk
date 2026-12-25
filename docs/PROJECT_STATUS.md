@@ -2,6 +2,10 @@
 
 Обновлено 25 декабря 2026 года по Томску.
 
+## 25.12.2026 — T0 завершён, T1/A1 в работе локально
+
+От чистого `0035493` (совпадающий код production `ba9bab2`), новый worktree `local/ffto-roadmap-t0-t1-20261225`. [База и контракты T0](FFTO_ROADMAP_T0_T1_2026-12-25.md): 14 тестов PASS, один XLSX skip, 4 public + 2 editor browser widths PASS; 403 строки, 12 протоколов, 17 событий read-only. Никаких записей production, Work/Codex/публикации.
+
 ## 25.12.2026 — T0 базовая сверка завершена, T1 в работе
 
 Локальная ветка `local/ffto-roadmap-t0-t1-20261225` от `0035493`, parent/live `ba9bab2`, production fingerprint совпал. 76/76 Node/PGlite/XLSX, источники и договоры в [T0](FFTO_ROADMAP_T0_2026-12-25.md). Только локальная разработка, ни одной рабочей записи и MAX, без Work/Codex. Следом A1.

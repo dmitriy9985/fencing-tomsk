@@ -34,6 +34,8 @@ on:
       - 'supabase/admin-home-review.sql'
       - 'tests/home-review-a9.test.mjs'
       - 'supabase/tournament-workspace.sql'
+      - 'supabase/protocol-versions.sql'
+      - 'tests/protocol-revisions.test.mjs'
       - 'tests/tournament-workspace.test.mjs'
       - 'tests/admin-safety.test.mjs'
       - 'tests/browser/**'
@@ -95,7 +97,7 @@ jobs:
       - name: Check organizer and archive visibility in isolated PGlite and admin UI
         if: env.QA_TARGET == 'fixture'
         run: |
-          node --test tests/results-organizer-preview.test.mjs tests/admin-safety.test.mjs tests/tournament-workspace.test.mjs
+          node --test tests/results-organizer-preview.test.mjs tests/admin-safety.test.mjs tests/tournament-workspace.test.mjs tests/protocol-revisions.test.mjs
           PORT=8885 T2_TEST_FAULTS=1 T3_TEST_FAULTS=1 node tests/browser/t2-preview-server.mjs > "$RUNNER_TEMP/roadmap-fixture.log" 2>&1 &
           fixture_pid=$!
           trap 'kill "$fixture_pid" 2>/dev/null || true' EXIT
@@ -106,6 +108,7 @@ jobs:
           A8_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/training-a8-toggle.mjs
           A9_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/home-a9-integrated.mjs
           T3_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/tournament-workspace.mjs
+          T4_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/protocol-revisions.mjs
           node tests/browser/admin-safety.mjs
           node --test tests/home-review-a9.test.mjs
           node tests/browser/home-review-a9.mjs

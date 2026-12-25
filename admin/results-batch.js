@@ -31,10 +31,11 @@
   function setup({entries, scope, append, onChange=()=>{}}) {
     const file = get("results-import-file"), output = get("results-import-output");
     const apply = get("results-import-apply"), cancel = get("results-import-cancel");
-    let ticket = 0, matrix = null, page = 0, pending = false, fileName="";
+    let ticket = 0, matrix = null, page = 0, pending = false, fileName="",pdfSelected=false;
+    const pdfFields=get("results-import-pdf-fields"),pdfText=get("results-import-pdf-text"),pdfApproval=get("results-import-pdf-approval");
     function clear(notify=false) {
       ticket++; matrix = null; pending = false; page = 0; fileName="";
-      file.value = ""; apply.hidden = cancel.hidden = true; output.replaceChildren();
+      file.value = "";pdfSelected=false;if(pdfFields)pdfFields.hidden=true;if(pdfText)pdfText.value="";if(pdfApproval)pdfApproval.checked=false; apply.hidden = cancel.hidden = true; output.replaceChildren();
       if(notify)onChange();
     }
     function compute() {
@@ -71,11 +72,16 @@
     }
     file.addEventListener("change", async () => {
       const selected = file.files[0], generation = ++ticket;
-      page = 0; matrix = null; pending = Boolean(selected); fileName=selected?.name||""; apply.hidden = true; cancel.hidden = !selected;
+      page = 0; matrix = null; pdfSelected=false;if(pdfFields)pdfFields.hidden=true;if(pdfText)pdfText.value="";if(pdfApproval)pdfApproval.checked=false;pending = Boolean(selected); fileName=/\.pdf$/i.test(selected?.name||"")?"PDF":selected?.name||""; apply.hidden = true; cancel.hidden = !selected;
       onChange();
       output.textContent = selected ? "Читаем файл на этом устройстве…" : "";
       if (!selected) return;
       try {
+        if(/\.pdf$/i.test(selected.name)&&window.FFTOProtocolRevision&&pdfFields){
+          await window.FFTOProtocolRevision.source(selected);
+          if(generation!==ticket)return;
+          pdfSelected=true;pdfFields.hidden=false;output.textContent="Проверьте локальный текст PDF; файл на сервер не отправляется.";return;
+        }
         const value = await window.FFTOResultImport.read(selected);
         if (generation !== ticket) return;
         matrix = value; render(); onChange();
@@ -83,6 +89,12 @@
         if (generation === ticket) output.textContent = "Импорт не выполнен: " + e.message;
       }
     });
+    get("results-import-pdf-check")?.addEventListener("click",()=>{
+      if(!pdfSelected||!pdfApproval?.checked){output.textContent="Подтвердите допустимость источника; PDF не обработан.";return;}
+      try{matrix=window.FFTOProtocolRevision.pdfText(pdfText.value).matrix;render();onChange();}
+      catch(e){matrix=null;apply.hidden=true;output.textContent=e.message;}
+    });
+    pdfText?.addEventListener("input",()=>{if(pdfSelected){matrix=null;apply.hidden=true;}});
     apply.addEventListener("click", () => {
       if (!matrix) return;
       const {rows, errors} = compute();

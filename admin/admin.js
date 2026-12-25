@@ -336,9 +336,9 @@
   }
 
   function renderNewsEventContext(event){
-    elements.newsForm.querySelector(".t3-context")?.remove();
+    elements.newsForm.querySelector(".t3-news-event-context")?.remove();
     if(!event)return;
-    const panel=document.createElement("div");panel.className="t3-context";
+    const panel=document.createElement("div");panel.className="t3-context t3-news-event-context";
     panel.append(document.createTextNode("Новая новость будет связана с турниром: "+event.title+". Дата новости остаётся отдельной."));
     const p=document.createElement("p"),a=document.createElement("a");a.href="#tournament/"+event.id;a.textContent="Материалы турнира";p.append(a);panel.append(p);
     elements.newsForm.prepend(panel);
@@ -382,6 +382,32 @@
     elements.editorPanel.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
+  async function renderProtocolNotice(item){
+    const box=document.getElementById("news-protocol-warning");
+    if(!box)return;box.hidden=true;box.replaceChildren();
+    try{
+      const client=window.SiteAdmin.getClient();
+      const [direct,eventLinks]=await Promise.all([
+        client.from("competition_results").select("id,title").eq("news_id",item.id),
+        client.from("competition_event_news").select("event_id").eq("news_id",item.id)
+      ]);
+      if(direct.error||eventLinks.error)throw direct.error||eventLinks.error;
+      const byId=new Map((direct.data||[]).map(r=>[r.id,r]));
+      const events=[...new Set((eventLinks.data||[]).map(l=>l.event_id))];
+      if(events.length){const related=await client.from("competition_results").select("id,title").in("event_id",events);
+        if(related.error)throw related.error;for(const r of related.data||[])byId.set(r.id,r);}
+      const results=[...byId.values()];
+      if(editingItem?.id!==item.id||!results.length)return;
+      const {data:versions,error:versionError}=await client.from("competition_result_protocol_versions").select("id,result_id,version_no,confirmed_at").in("result_id",results.map(r=>r.id)).order("version_no",{ascending:false});
+      if(versionError)throw versionError;if(editingItem?.id!==item.id)return;
+      const latest=new Map();for(const v of versions||[])if(!latest.has(v.result_id))latest.set(v.result_id,v);
+      if(!latest.size)return;
+      const title=document.createElement("strong");title.textContent="Проверьте расхождения с исправленными протоколами";box.append(title);
+      const note=document.createElement("p");note.textContent="Авторский текст не изменён автоматически. Сверьте указанные результаты перед следующей публикацией.";box.append(note);
+      for(const result of results){const v=latest.get(result.id);if(!v)continue;const link=document.createElement("a");link.href="#results/"+result.id;link.textContent=result.title+" · версия "+v.version_no;const p=document.createElement("p");p.append(link);box.append(p);}
+      box.hidden=false;
+    }catch{if(editingItem?.id===item.id){box.textContent="Проверка исправленных протоколов недоступна; при изменении новости сверяйте официальный источник.";box.hidden=false;}}
+  }
   async function openEditForm(id) {
     if (!elements.editorPanel.hidden && !window.SiteAdmin.confirmDiscard("news")) {
       return;
@@ -393,7 +419,7 @@
     }
 
     window.SiteAdmin.stopDraft("news");
-    editingItem = item;newsEventContext=null;renderNewsEventContext(null);
+    editingItem = item;newsEventContext=null;renderNewsEventContext(null);void renderProtocolNotice(item);
     resetAdditionalPhotos();
     elements.newsForm.reset();
     elements.title.value = item.title || "";
@@ -448,7 +474,7 @@
       return;
     }
     window.SiteAdmin.stopDraft("news");
-    editingItem = null;newsEventContext=null;renderNewsEventContext(null);
+    editingItem = null;newsEventContext=null;renderNewsEventContext(null);const warning=document.getElementById("news-protocol-warning");if(warning){warning.hidden=true;warning.replaceChildren();}
     resetAdditionalPhotos();
     elements.editorPanel.hidden = true;
     elements.newsForm.reset();

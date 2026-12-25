@@ -45,3 +45,5 @@
   .t3-dashboard-actions{max-width:100%}
 }
 @media(max-width:360px){.admin-nav#admin-sections-nav.t3-nav-open{grid-template-columns:1fr}.t3-row{padding:10px}.t3-mobile-nav .button{font-size:12px}}
+
+.protocol-cell-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:.5rem;margin:.75rem 0}.protocol-cell-row label{min-width:0}.protocol-cell-row input,.protocol-diff select{width:100%;min-width:0}.protocol-diff article{padding:.75rem 0;border-bottom:1px solid var(--border-color,#ddd);overflow-wrap:anywhere}.protocol-diff p{margin:.25rem 0}

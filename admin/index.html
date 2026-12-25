@@ -9,7 +9,7 @@
   <title>Управление сайтом — Федерация фехтования Томской области</title>
   <link rel="icon" type="image/png" sizes="16x16" href="../images/logo/logoffto-16.png"><link rel="icon" type="image/png" sizes="32x32" href="../images/logo/logoffto.png?v=3.1">
   <link rel="stylesheet" href="admin.css?v=a8-a9-t3-1">
-  <link rel="stylesheet" href="workspace.css?v=t3">
+  <link rel="stylesheet" href="workspace.css?v=t4">
   <link rel="stylesheet" href="../js/news-blocks.css?v=roster-1">
   <link rel="stylesheet" href="../js/news-cover.css?v=2">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js" integrity="sha384-sLWJsCmP+Z4Qn+HgF7Hi64Djta4fZMu0fcgi3uUL3GFV/ubx2G86LPOuMf7+ZIyX" crossorigin="anonymous"></script>
@@ -28,7 +28,7 @@
   <script defer src="training.js?v=training-a8-t3-1"></script>
   <script defer src="../js/sports-season.js?v=event-status-1"></script><script defer src="calendar-filter.js?v=event-status-1"></script>
   <script defer src="calendar.js?v=t3"></script>
-  <script defer src="../js/results-import.js?v=regions-1"></script><script defer src="results-batch.js?v=a2-guarded"></script><script defer src="results.js?v=t3"></script>
+  <script defer src="../js/results-import.js?v=t4"></script><script defer src="results-batch.js?v=t4"></script><script defer src="../js/protocol-revision.js?v=t4"></script><script defer src="protocol-revision.js?v=t4"></script><script defer src="results.js?v=t4"></script>
   <script defer src="gallery.js?v=t3"></script>
   <script defer src="home.js?v=a9-1"></script>
   <script defer src="../js/news-blocks.js?v=roster-1"></script><script defer src="news-block-editor.js?v=admin-t2"></script>
@@ -129,6 +129,7 @@
 
               <div class="editor-layout">
                 <form id="news-form" class="form-stack">
+                  <aside id="news-protocol-warning" class="t3-context" role="status" hidden></aside>
                   <label>
                     Заголовок
                     <input id="news-title" type="text" maxlength="200" required>
@@ -554,13 +555,26 @@
                       <div><h3 id="results-entries-title">Участники и места</h3><p>Добавьте личные или командные результаты. Места ниже третьего также поддерживаются.</p></div>
                       <button id="results-add-entry" class="button button-secondary button-small" type="button">+ Добавить результат</button>
                     </div>
-                    <fieldset class="results-import"><legend>Импорт из Excel или CSV</legend>
+                    <fieldset class="results-import"><legend>Импорт из Excel, CSV или PDF</legend>
                       <p>Один лист .xlsx без формул или CSV в UTF-8. До 2 МиБ и 1000 строк. Обязательные колонки: Место, Участник, Город / регион (старое название «Город» также работает). Можно добавить Оружие, Возрастная категория, Формат и Состав.</p>
                       <p><a href="results-import-template.csv?v=regions-1" download>Скачать пример CSV</a></p>
-                      <label>Файл протокола<input type="file" id="results-import-file" accept=".xlsx,.csv"></label>
+                      <label>Файл протокола<input type="file" id="results-import-file" accept=".xlsx,.csv,.pdf"></label>
+                      <div id="results-import-pdf-fields" hidden><p>PDF обрабатывается только локально: извлеките текст на устройстве, проверьте колонки и вставьте таблицу с Tab и маркерами --- PAGE 1 ---. Для неоднозначного документа заполните строки вручную.</p>
+                        <label class="checkbox-label"><input type="checkbox" id="results-import-pdf-approval"><span>Источник разрешён к обработке; новых закрытых персональных данных нет.</span></label>
+                        <label>Проверенный текст PDF<textarea id="results-import-pdf-text" rows="5" autocomplete="off"></textarea></label>
+                        <button type="button" id="results-import-pdf-check" class="button button-secondary">Проверить PDF-текст</button></div>
                       <div id="results-import-output" aria-live="polite"></div>
                       <div class="results-editor-nav"><button type="button" class="button button-secondary" id="results-import-apply" hidden>Добавить проверенные строки в форму</button>
                       <button type="button" class="button button-secondary" id="results-import-cancel" hidden>Отменить импорт</button></div>
+                    </fieldset>
+                    <fieldset id="protocol-revision-panel" class="results-import" hidden><legend>Исправленная версия протокола</legend>
+                      <p>Сравнение с уже сохранёнными строками. Отсутствующие участники остаются в протоколе, спорные совпадения проверяются вручную. Исходный файл не загружается на сервер.</p>
+                      <label class="checkbox-label"><input type="checkbox" id="protocol-revision-approval"><span>Источник разрешён к обработке в текущем контуре; не содержит новых закрытых персональных данных.</span></label>
+                      <label>Исправленный файл CSV, XLSX или PDF<input type="file" id="protocol-revision-file" accept=".csv,.xlsx,.pdf"></label>
+                      <div id="protocol-pdf-fields" hidden><p>Извлеките текст PDF локально. Используйте табуляцию между проверенными столбцами и маркеры --- PAGE 1 --- между страницами. Если текст неоднозначен, сверяйте ячейки вручную.</p><label>Проверенный текст PDF<textarea id="protocol-pdf-text" rows="6" autocomplete="off"></textarea></label><button type="button" class="button button-secondary" id="protocol-revision-check">Проверить текст</button></div>
+                      <div id="protocol-revision-output" aria-live="polite"></div>
+                      <div class="results-editor-nav"><button type="button" class="button button-secondary" id="protocol-revision-apply" hidden>Применить проверенные изменения в форму</button><button type="button" class="button button-secondary" id="protocol-revision-cancel">Отменить сравнение</button></div>
+                      <details><summary>История подтверждённых версий</summary><div id="protocol-revision-history"></div></details>
                     </fieldset>
                     <p>Указывайте город или регион так, как он указан в протоколе. Если указано несколько мест, сохраните их через «/», не заменяя регион городом.</p>
                     <label>Найти в протоколе<input id="results-entry-search" type="search" placeholder="Участник, команда, город или регион"></label>

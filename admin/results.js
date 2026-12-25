@@ -60,6 +60,12 @@
       renderEntryEditor(); updatePreview(); api.setDirty(sectionName, true);
     }
   });
+  const correction=window.FFTOProtocolEditor?.setup({
+    item:()=>editingItem,entries:()=>formEntries,
+    isClean:()=>Boolean(editingItem)&&!removedEntryIds.size&&JSON.stringify(formEntries.map(window.FFTOProtocolRevision.row))===JSON.stringify(editingItem.entries.map(window.FFTOProtocolRevision.row)),
+    apply:rows=>{formEntries=rows.map(createFormEntry);entrySearch.value="";entryPage=0;renderEntryEditor();updatePreview();api.setDirty(sectionName,true);},
+    onChange:()=>{if(!elements.editor.hidden){api.setDirty(sectionName,true);updatePreview();}}
+  })||{reset(){},load(){},restore(){},snapshot(){return null;},metadata(){return null;},hasPending(){return false;},valid(){return true;}};
   entrySearch.addEventListener("input", () => { entryPage = 0; renderEntryEditor(); });
   scope.addEventListener("change", () => batch.render());
   scopeConfirm.addEventListener("change", updateSaveAvailability);
@@ -270,6 +276,7 @@
     syncOrganizer(false);
     formEntries = item.entries.map((entry) => createFormEntry(entry));
     renderEntryEditor();
+    correction.load();
     elements.editorTitle.textContent = "Изменение результата";
     elements.editor.hidden = false;
     api.setDirty(sectionName, false);
@@ -292,9 +299,9 @@
       version:editingItem?.updated_at??null,
       operationScope:"result:"+(editingItem?.id??"new"),
       // Never restore a checked archive confirmation or a cached token: re-review T1.
-      exclude:["results-scope-confirm"],
+      exclude:["results-scope-confirm","protocol-revision-approval","protocol-pdf-text","results-import-pdf-approval","results-import-pdf-text"],
       capture:()=>({entries:structuredClone(formEntries),removed:[...removedEntryIds],page:entryPage,
-        search:entrySearch.value,batch:batch.snapshot()}),
+        search:entrySearch.value,batch:batch.snapshot(),correction:correction.snapshot()}),
       restore:d=>{
         if(!d)return;
         if(Array.isArray(d.entries)){
@@ -303,7 +310,7 @@
         }
         entrySearch.value=d.search||"";entryPage=Number(d.page)||0;
         syncOrganizer(false);clearScopePreview();renderEntryEditor();
-        batch.restore(d.batch);updatePreview();
+        batch.restore(d.batch);correction.restore(d.correction);updatePreview();
       }
     });
   }
@@ -319,7 +326,7 @@
     clearScopePreview();
     const history = document.getElementById("results-legacy-history");
     history.hidden=true; history.open=false; history.querySelector("div").replaceChildren();
-    entryPage = 0; entrySearch.value = ""; batch.clear();
+    entryPage = 0; entrySearch.value = ""; batch.clear();correction.reset();
     const archived = Boolean(editingItem && !editingItem.result_scope);
     scope.required = !archived;
     scope.options[0].disabled = !archived;
@@ -606,6 +613,8 @@
       elements.protocol.setCustomValidity("");
       return;
     }
+    if (!correction.valid()) {api.showMessage("Строки после сверки изменились. Восстановите проверенные значения или отмените форму и повторите сравнение.", "error");return;}
+    if (correction.hasPending()) {api.showMessage("Завершите или отмените сравнение протокола.", "error"); return;}
     if (batch.hasPending()) {api.showMessage("Добавьте проверенные строки или отмените импорт перед сохранением.", "error"); return;}
     if (!scope.value && formEntries.some(e => e.id == null || editingItem?.entries.some(old =>
       old.id === e.id && (old.participant_name !== e.participant_name.trim() || (old.participant_city || "") !== e.participant_city.trim())))) {
@@ -627,8 +636,9 @@
     const args=buildScopeArgs();
     const confirmed=scopePreview.requires_confirmation ? scopePreview.confirmation_token : null;
     const operationScope="result:"+(editingItem?.id??"new");
-    const operationPayload={...args,p_expected_updated_at:editingItem?.updated_at??null,p_scope_confirmation:confirmed};
-    const pending=api.hasExactPendingOperation?.(operationScope,"result",operationPayload);
+    const metadata=correction.metadata(),operation=metadata?"protocol_revision":"result";
+    const operationPayload={...args,p_expected_updated_at:editingItem?.updated_at??null,p_scope_confirmation:confirmed,...(metadata||{})};
+    const pending=api.hasExactPendingOperation?.(operationScope,operation,operationPayload);
     const hiddenMembers=formEntries.filter(x=>x.competition_format!=="team"&&x.team_members.trim());
     if(!pending&&hiddenMembers.length&&!window.confirm("В личный формат не будут записаны составы команд в "+hiddenMembers.length+" строках. Локальная копия останется в этой вкладке. Продолжить?"))return;
     setWorking(true, elements.save, "Сохраняем…");
@@ -647,14 +657,14 @@
       }
       // Exact replay can return the committed receipt before re-running the T1 guard;
       // if no receipt exists, the guarded server function still recomputes confirmation.
-      const result=await api.saveOperation(operationScope,"result",operationPayload);
+      const result=await api.saveOperation(operationScope,operation,operationPayload);
       if(tournamentOrigin)returnEvent=operationPayload.p_result.event_id||tournamentOrigin;
       if(hiddenMembers.length)api.writeLocal("result-format-backup:"+result.id,{entries:hiddenMembers.map(e=>({id:e.id,participant_name:e.participant_name,team_members:e.team_members}))});
       else api.clearDraft(sectionName);
       api.setDirty(sectionName, false);
       discardChanges();
       await loadAll();
-      api.showMessage("Результат сохранён.", "success");
+      api.showMessage(result.duplicate_source?"Этот файл уже подтверждён: повторная запись не сделана.":metadata?"Исправление сохранено. Проверьте связанные новости; авторский текст не изменён.":"Результат сохранён.", "success");
     } catch (error) {
       if(error.code==="PT409"){
         scopeConfirm.checked=false;clearScopePreview();scheduleScopePreview();
@@ -714,7 +724,7 @@
       await api.deleteRevision(sectionName,"competition_results",item);
       if(editingItem?.id===item.id){api.clearDraft(sectionName);discardChanges();}
       await loadAll();api.showMessage("Результат удалён.","success");
-    }catch(error){api.showMessage(api.readableError(error,"Не удалось удалить результат."),"error");}
+    }catch(error){api.showMessage(api.readableError(error,"Не удалось удалить результат. Протокол с историей исправлений необходимо снять с публикации, история не удаляется."),"error");}
     finally{setWorking(false);}
   }
 

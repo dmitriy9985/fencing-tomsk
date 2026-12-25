@@ -65,13 +65,45 @@ await db.exec(routerBefore.definition);await db.exec("grant insert,update on pub
 const restoredRouter=(await db.query(`select pg_get_functiondef(oid) definition,proacl from pg_proc where oid='public.admin_revision_write(text,bigint,timestamptz,jsonb,boolean)'::regprocedure`)).rows[0];
 if(await allSnapshot()!==beforeA9||JSON.stringify(restoredRouter)!==JSON.stringify(routerBefore)||await homeACL()!==aclBefore||await priorTraining()!==a8Guard)throw Error("A9 inverse mismatch");
 await db.exec(a9);if(await allSnapshot()!==beforeA9||await priorTraining()!==a8Guard)throw Error("A9 re-application mismatched baseline");
+// Sequential T3 after A9. The only prior guard intentionally replaced is the
+// A2 receipt wrapper; home routing/ACL and all other prior guards remain exact.
+const proc=async(name)=>JSON.stringify((await db.query("select pg_get_functiondef(oid) definition,proacl from pg_proc where oid=$1::regprocedure",[name])).rows[0]);
+const beforeWrapper=await proc("public.save_admin_operation(uuid,timestamptz,text,jsonb)"),beforeHomeRouter=await proc("public.admin_revision_write(text,bigint,timestamptz,jsonb,boolean)"),beforeHomeHelper=await proc("public.admin_home_revision_write(bigint,timestamptz,jsonb,boolean)"),beforeHomeACL=await homeACL();
+const oldZone=(await db.query(`select pg_get_constraintdef(oid) definition from pg_constraint where conrelid='public.competition_events'::regclass and conname='competition_events_times_zone'`)).rows[0]?.definition;
+const t3Stable=async()=>{const snapshot=JSON.parse(await allSnapshot());snapshot.training.guards=snapshot.training.guards.filter(x=>!x.name.includes("save_admin_operation("));return JSON.stringify(snapshot);};
+const beforeT3=await t3Stable(),t3=await sql("tournament-workspace.sql");
+const sameT3Prior=async()=>await t3Stable()===beforeT3&&await proc("public.admin_revision_write(text,bigint,timestamptz,jsonb,boolean)")===beforeHomeRouter&&await proc("public.admin_home_revision_write(bigint,timestamptz,jsonb,boolean)")===beforeHomeHelper&&await homeACL()===beforeHomeACL&&await priorTraining()===a8Guard;
+await db.exec(t3.replace(/commit;\s*$/, "rollback;"));if(!await sameT3Prior()||await proc("public.save_admin_operation(uuid,timestamptz,text,jsonb)")!==beforeWrapper||(await db.query("select to_regclass('public.competition_event_news') is null v")).rows[0].v!==true)throw Error("T3 rollback mismatch");
+await db.exec(t3);if(!await sameT3Prior()||(await db.query("select count(*)::int n from competition_event_news")).rows[0].n!==0)throw Error("T3 migration rewrote data or older guards");
+const newWrapper=await proc("public.save_admin_operation(uuid,timestamptz,text,jsonb)");if(!newWrapper.includes("event_link")||!newWrapper.includes("public.admin_revision_write"))throw Error("T3 receipt wrapper missing expected delegation");
+// Pre-write inverse on this empty synthetic junction only; never used for real data.
+await db.exec(JSON.parse(beforeWrapper).definition);
+await db.exec(`drop trigger t3_news_link_revision on public.competition_event_news; drop trigger t3_partner_link_revision on public.competition_event_partners; drop trigger t3_album_link_revision on public.gallery_albums;
+ drop trigger t3_schedule_zone_guard on public.competition_events; drop function public.t3_link_revision(); drop function public.t3_schedule_zone_guard();
+ drop function public.admin_event_material_link(bigint,timestamptz,text,bigint,timestamptz,boolean); drop table public.competition_event_news;
+ alter table public.competition_events drop constraint competition_events_times_zone; ${oldZone?"alter table public.competition_events add constraint competition_events_times_zone "+oldZone+";":""}`);
+if(!await sameT3Prior()||await proc("public.save_admin_operation(uuid,timestamptz,text,jsonb)")!==beforeWrapper)throw Error("T3 pre-write inverse mismatch");
+await db.exec(t3);if(!await sameT3Prior()||await proc("public.save_admin_operation(uuid,timestamptz,text,jsonb)")!==newWrapper)throw Error("T3 reapplication mismatch");
+const acl=(await db.query(`select relrowsecurity,has_table_privilege('anon','public.competition_event_news','SELECT') anon_read,has_table_privilege('authenticated','public.competition_event_news','SELECT') auth_read,has_table_privilege('authenticated','public.home_content','UPDATE') home_write from pg_class where oid='public.competition_event_news'::regclass`)).rows[0];
+if(!acl.relrowsecurity||acl.anon_read||!acl.auth_read||acl.home_write)throw Error("T3/A9 grants or RLS mismatch");
+await db.exec("set role anon");try{await db.query("select * from public.competition_event_news");throw Error("T3 anon allowed");}catch(e){if(e.code!=="42501")throw e;}finally{await db.exec("reset role");}
+await db.query("select set_config('request.jwt.claim.sub',$1,false)",["00000000-0000-4000-8000-000000000099"]);await db.exec("set role authenticated");
+try{if((await db.query("select count(*)::int n from public.competition_event_news")).rows[0].n!==0)throw Error("T3 non-admin RLS failed");}finally{await db.exec("reset role");}
+// Synthetic workspace materials, only after all migration identity checks.
+await db.exec(`update competition_events set schedule='[{"date":"2026-12-22","category":"Учебная группа","start_time":"10:30"}]',time_zone='Asia/Tomsk' where id=103;
+ insert into competition_partners(name,logo_path) values('Учебный партнёр','${admin}/logos/demo.png');
+ insert into competition_event_partners(event_id,partner_id) values(102,1),(103,1);
+ insert into competition_event_news(event_id,news_id) select 103,id from news where title='Учебная новость'`);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)",["00000000-0000-4000-8000-000000000099"]);await db.exec("set role authenticated");
+try{if((await db.query("select count(*)::int n from public.competition_event_news")).rows[0].n!==0)throw Error("T3 junction leaked seeded links");}finally{await db.exec("reset role");}
+
 await db.query("select set_config('request.jwt.claim.sub',$1,false)",[admin]);await db.exec("set role authenticated");
 const rows=async(q,args=[]) => (await db.query(q,args)).rows;
 const port=Number(process.env.PORT||8885);if(!Number.isInteger(port)||port<1024||port>65535)throw Error("invalid port");
 const origin="http://127.0.0.1:"+port,media=new Map();
 const synthetics=["news-images","gallery-images","site-images","partner-logos"];
 const jsAssets=new Set(["editor-markdown.js","competition-schedule.js","competition-partners.js","cover-position.js","sports-season.js","results-import.js","results-regions.js","news-blocks.js","training-schedule.js","home-content.js"]);
-const adminAssets=new Set(["shared.js","text-format.js","partners.js","cover-crop.js","calendar.js","calendar-filter.js","results-batch.js","results.js","gallery.js","home.js","news-block-editor.js","admin.js","admin.css","results-import-template.csv","training.js","training-multi.js","home-preview.js"]);
+const adminAssets=new Set(["shared.js","text-format.js","partners.js","cover-crop.js","calendar.js","calendar-filter.js","results-batch.js","results.js","gallery.js","home.js","news-block-editor.js","admin.js","admin.css","results-import-template.csv","training.js","training-multi.js","home-preview.js","workspace.js","workspace.css"]);
 const mime={".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".html":"text/html; charset=utf-8",".png":"image/png",".webp":"image/webp",".csv":"text/csv; charset=utf-8",".svg":"image/svg+xml"};
 const csp="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'self'; frame-ancestors 'none'";
 const pixel=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==","base64");
@@ -97,7 +129,7 @@ const server=http.createServer((req,res)=>{
     const table=url.searchParams.get("table");let data;
     if(table==="competition_results")data=(await rows(`select to_jsonb(r)||jsonb_build_object('entries',coalesce((select jsonb_agg(to_jsonb(e) order by e.sort_order,e.id) from competition_result_entries e where e.competition_result_id=r.id),'[]'),'history',coalesce((select jsonb_agg(to_jsonb(h)) from competition_result_text_history h where h.competition_result_id=r.id),'[]')) data from competition_results r order by r.competition_date desc`)).map(x=>x.data);
     else if(table==="competition_partners")data=(await rows("select to_jsonb(p)||jsonb_build_object('events',coalesce((select jsonb_agg(jsonb_build_object('event_id',ep.event_id)) from competition_event_partners ep where ep.partner_id=p.id),'[]')) data from competition_partners p")).map(x=>x.data);
-    else if(["admin_users","news","news_photos","competition_events","gallery_albums","gallery_photos","home_content","competition_event_partners","training_slots","training_exceptions"].includes(table))
+    else if(["admin_users","news","news_photos","competition_events","gallery_albums","gallery_photos","home_content","competition_event_partners","competition_event_news","training_slots","training_exceptions"].includes(table))
       data=(await rows("select to_jsonb(t) data from public."+table+" t")).map(x=>x.data);
     else return send(404,{data:null,error:{message:"Раздел недоступен на локальном стенде"}});
     if(table==="home_content")data=data.map(homeRead);
@@ -120,7 +152,7 @@ const server=http.createServer((req,res)=>{
     return send(200,{data,error:null});
    }
    if(req.method==="POST"&&p==="/api/fault"){
-    if(!allowedPost||process.env.T2_TEST_FAULTS!=="1")return send(403,{error:"disabled"});
+    if(!allowedPost||process.env.T2_TEST_FAULTS!=="1"&&process.env.T3_TEST_FAULTS!=="1")return send(403,{error:"disabled"});
     const {mode}=JSON.parse(await bytes(req));if(mode==="lost-result")lostResult=true;else if(mode==="lost-training")lostTraining=true;else return send(400,{error:"invalid fault"});return send(200,{ok:true});
    }
    if(p==="/api/storage"||p==="/fixture-media"){
@@ -146,7 +178,7 @@ const server=http.createServer((req,res)=>{
     return send(405,{error:"Storage delete unavailable"});
    }
    if(req.method!=="GET"&&req.method!=="HEAD")return send(405,{error:"method denied"});
-   if(p==="/"){res.writeHead(302,{Location:"/admin/#results"});return res.end();}
+   if(p==="/"){res.writeHead(302,{Location:"/admin/#desk"});return res.end();}
    if(p==="/admin/"||p==="/admin/index.html"){
     let html=await readFile(path.join(root,"admin/index.html"),"utf8");
     html=html.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/,"").replace(/<script[^>]+src="([^"]+)"[^>]*><\/script>/g,(tag,src)=>{
@@ -154,8 +186,8 @@ const server=http.createServer((req,res)=>{
      if(src.startsWith("https://cdn.jsdelivr.net/npm/@supabase"))return '<script defer src="/fixture-client.js"></script>';
      if(base==="supabase-config.js")return "";
      return adminAssets.has(base)||jsAssets.has(base)?tag:"";
-    }).replace('<main class="admin-main">','<main class="admin-main"><p class="message" role="status">ЛОКАЛЬНЫЙ СТЕНД A1+A2+A8+A9 — только синтетические данные. Не выбирайте реальные фото/ПД. Сброс при перезапуске; рабочая БД, сайт, MAX и настоящая публикация отключены; статусы только имитация.</p>')
-    .replace('href="../">Открыть сайт','href="/admin/#results">Локальный стенд').replace('href="../" aria-label="Перейти на основной сайт"','href="/admin/#results" aria-label="Локальный стенд"');
+    }).replace('<main class="admin-main">','<main class="admin-main"><p class="message" role="status">ЛОКАЛЬНЫЙ СТЕНД A1+A2+A3+A7+A8+A9 — только синтетические данные. Не выбирайте реальные фото/ПД. Сброс при перезапуске; рабочая БД, сайт, MAX и настоящая публикация отключены; статусы только имитация.</p>')
+    .replace('href="../">Открыть сайт','href="/admin/#desk">Локальный стенд').replace('href="../" aria-label="Перейти на основной сайт"','href="/admin/#desk" aria-label="Локальный стенд"');
     return send(200,html,mime[".html"]);
    }
    if(p==="/admin/home-preview.html")return send(200,await readFile(path.join(root,"admin/home-preview.html")),mime[".html"]);
@@ -176,5 +208,5 @@ const server=http.createServer((req,res)=>{
  };
  queue=queue.then(run,run);
 });
-server.listen(port,"127.0.0.1",()=>console.log("T2 isolated preview: "+origin+"/admin/#results"));
+server.listen(port,"127.0.0.1",()=>console.log("Combined isolated preview: "+origin+"/admin/#desk"));
 const stop=()=>server.close(async()=>{await db.close();process.exit(0);});process.on("SIGINT",stop);process.on("SIGTERM",stop);

@@ -2,6 +2,10 @@
 
 Обновлено 26 декабря 2026 года по Томску.
 
+## 26.12.2026 — T8, единый локальный кандидат A1–A9
+
+[Финальная traceability, тесты, SQL и предпросмотр](FFTO_ROADMAP_T8_FINAL_2026-12-26.md). От be507e3 + T5 4a81e48, новая ветка local/ffto-roadmap-final-20261226. 87/87 Node/PGlite/XLSX без skip, actual 4 widths A1/A2/A8/A9/T3/T4 и T5 screen/protocol warning; private draft/media full 3 widths, полный legacy browser регресс PASS. A1+A2+A8 приняты владельцем, checkbox toggle сохранён; все 9 доступны в одном synthetic стенде http://127.0.0.1:8895/admin/#desk (PID 86786, launchctl, loopback, config404/fault403). Runtime 084e6ab, текущая точка — commit с записью. Production данные/код/MAX/Work/Codex не изменялись; T5 закрытые данные/фото real gates disabled, будущий actual backup/restore, правовой допуск, CI/real Storage/PostgREST/MAX, физический iPhone и deploy отдельно. A9 справочная карта, не full CRUD. После проверки остановить только этот preview.
+
 ## 26.12.2026 — T4/A4 интегрирован с A1+A2+A3+A7+A8+A9 локально
 
 От `0d566c50417984736c66be58b3e86affffe931f4` и standalone `b717a21`, отдельный `local/ffto-roadmap-a1-a2-a3-a4-a7-a8-a9-20261225`. Проверенная runtime точка `4760223`, текущая — коммит с этой записью. [Интеграционный отчёт T4, T5/T8 контракт](FFTO_ROADMAP_T4_INTEGRATED_2026-12-26.md). 85/85 Node/PGlite/XLSX, actual 4 widths каждого A1/A2/A8 recovery/toggle/A9/T3/T4, полные public/legacy browser tests PASS. T4 append-only минимальный diff/история и ручная сверка, дедуп SHA/receipt, exact A1 away visibility, news warning; PDF/OCR local only (synthetic 3→З: ручная сверка обязательна). Общая SQL sequence A1→A2→A8→A9→T3→T4 snapshot equality, rollback/inverse/reapply PASS. A8 owner toggle и A9/T3 guards byte-identical. T5 A5/A6 ещё отдельно, T8 later; privacy/legal gates, phased static CRUD, production backup/restore/PostgREST/live MAX/physical iPhone/deploy не выполнены. Temp 8896 остановлен, owner preview нет; чужие worktrees/процессы не тронуты. No production/Work/Codex/push.

@@ -96,3 +96,8 @@ Production команды специально не автоматизирова
 ## Приложение T5/A5+A6
 
 [NEWS_MEDIA_DRAFTS_T5.md](NEWS_MEDIA_DRAFTS_T5.md): после T4 `protocol-versions.sql` — `news-protocol-acknowledgements.sql` с единым T4 receipt hook, отдельная `news-private-drafts.sql` с disabled gate. Backup/isolated restore фактической схемы, ACL, news/results/link/history/receipt и новых private таблиц после записи только на отдельное разрешение; T5 inverse до первой записи проверен. Не перезаписывать живые данные после новых операций, сохранять историю и исправлять вперёд. Реальные закрытые черновики/неопубликованные фото и новые Storage workflows строго default-off до отдельного подтверждения российского/соответствующего контура, правовой модели и отказобезопасной private→public выдачи; существующий публичный bucket не обеспечивает скрытость orphan при сбое. Реальные файлы, секреты и ПД не выводить в логи/Git.
+
+
+### T8: единый интеграционный кандидат, не разрешение публикации
+
+См. [FFTO_ROADMAP_T8_FINAL_2026-12-26.md](FFTO_ROADMAP_T8_FINAL_2026-12-26.md). Проверен порядок A1→A2→A8→A9→T3→T4→news-private-drafts.sql (disabled)→news-protocol-acknowledgements.sql. Историческая training схема только в clean fixture. T5 rollback/inverse/reapply и старый wrapper/ACL сохранены; inverse исключительно до первой записи и на проверенной копии. Actual backup/restore и правовой допуск перед реальным выпуском отдельно, синтетический стенд не доказывает production-ready. Не включать real draft/media gates.

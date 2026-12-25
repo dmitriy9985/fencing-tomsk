@@ -1,0 +1,23 @@
+// Actual A9 entry against the loopback A1+A2+A8+A9 PGlite/fixture-storage API.
+import assert from 'node:assert/strict';
+const {chromium,expect}=await import(process.env.PLAYWRIGHT_TEST_MODULE||'playwright/test');
+const origin=process.env.A9_FIXTURE_URL||'http://127.0.0.1:8885';assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+$/);
+const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==','base64');
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE,args:['--disable-background-networking']});
+try{for(const width of [1440,768,390,320]){
+ const opts={viewport:{width,height:950},hasTouch:width<500,isMobile:width<500},context=await browser.newContext(opts),errors=[],external=[],writes=[],frameRequests=[];
+ await context.route('**/*',r=>{if(new URL(r.request().url()).origin!==origin){external.push(r.request().url());return r.abort();}return r.continue();});
+ const setup=async()=>{const p=await context.newPage();p.on('pageerror',e=>errors.push(e.message));p.on('dialog',d=>d.accept());p.on('request',r=>{if(r.method()==='POST'&&r.url().endsWith('/api/rpc')){const body=r.postDataJSON();if(body.name==='save_admin_operation')writes.push(body.args);}try{if(r.frame().url().includes('/admin/home-preview.html')&&(r.method()!=='GET'||/\/api\/fixture|\/api\/rpc|\/api\/storage/.test(r.url())))frameRequests.push(r.url());}catch{}});await p.goto(origin+'/admin/#home');await expect(p.locator('#home-preview-status')).toHaveText('Предпросмотр готов.');await expect(p.locator('#home-hero-alt')).not.toHaveValue('');return p;};
+ const p=await setup(),stale=await setup();const f=p.frameLocator('#home-preview-frame');
+ const old=(await (await p.request.get(origin+'/api/fixture?table=home_content')).json()).data[0];await expect(f.locator('#hero-photo-caption')).toHaveText(old.hero_image_alt);
+ await p.fill('#home-hero-title','Учебное фехтование в Томске');await p.fill('#home-about-text','**Учебный текст** '+width);await expect(f.locator('#about-text strong')).toHaveText('Учебный текст');
+ await p.click('#home-preview-before');await expect(f.locator('#hero-photo-caption')).toHaveText(old.hero_image_alt);await p.click('#home-preview-after');
+ await p.locator('#home-hero-image').setInputFiles({name:'synthetic-'+width+'.png',mimeType:'image/png',buffer:png});await expect(p.locator('#home-save-button')).toBeDisabled();
+ await p.fill('#home-hero-alt','Синтетическое проверенное фото '+width);await expect(p.locator('#home-image-reviewed')).not.toBeChecked();await p.locator('#home-image-reviewed').check();await expect(p.locator('#home-save-button')).toBeEnabled();await expect(f.locator('#hero-photo-caption')).toHaveText('Синтетическое проверенное фото '+width);assert.equal(writes.length,0);
+ await p.click('#home-save-button');await expect(p.locator('#message')).toContainText(/Главная сохранена|Содержимое главной сохранено/);
+ const data=(await (await p.request.get(origin+'/api/fixture?table=home_content')).json()).data[0];assert.equal(data.hero_image_alt,'Синтетическое проверенное фото '+width);assert.equal(data.hero_image_url.startsWith(origin+'/fixture-media?'),true);assert.equal(data.hero_image_path.startsWith('00000000-0000-4000-8000-000000000001/home/'),true);assert.notEqual(data.updated_at,old.updated_at);assert.equal(data.about_eyebrow,old.about_eyebrow);assert.equal((await p.request.get(data.hero_image_url)).status(),200);
+ await expect(f.locator('#hero-photo-caption')).toHaveText(data.hero_image_alt);assert.equal(writes.length,1);assert.equal(writes[0].p_operation,'revision');assert.equal(writes[0].p_payload.fields.hero_image_reviewed,true);
+ await stale.fill('#home-hero-alt','Устаревшая локальная правка '+width);await stale.click('#home-save-button');await expect(stale.locator('.t2-conflict')).toContainText(data.hero_image_alt);await expect(stale.locator('#home-hero-alt')).toHaveValue('Устаревшая локальная правка '+width);const current=(await (await p.request.get(origin+'/api/fixture?table=home_content')).json()).data[0];assert.deepEqual(current,data);
+ await expect(p.locator('.home-reference-grid article')).toHaveCount(6);await p.fill('#home-reference-change','Синтетическая заметка');await p.click('#home-reference-generate');await expect(p.locator('#home-reference-note')).toHaveValue(/не опубликовано/);assert.equal(writes.length,2);
+ assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.deepEqual(frameRequests,[]);assert.deepEqual(external,[]);assert.deepEqual(errors,[]);console.log(`PASS A1+A2+A8+A9 actual localhost ${width}: real CAS/receipt and storage row, preview, stale retained, reference note no write`);await context.close();
+}}finally{await browser.close();}

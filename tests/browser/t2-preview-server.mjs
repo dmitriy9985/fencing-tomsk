@@ -54,22 +54,40 @@ await db.exec(a8);if(JSON.stringify(await trainingSnapshot())!==beforeA8)throw E
 await db.exec(await sql("training-notification-format.sql"));await db.exec("drop function public.training_day_request_status(uuid[])");
 if(JSON.stringify(await trainingSnapshot())!==beforeA8||await priorTraining()!==priorTrainingRPC)throw Error("A8 pre-write inverse changed data, prior RPC or ACL");
 await db.exec(a8);if(JSON.stringify(await trainingSnapshot())!==beforeA8)throw Error("A8 re-application changed fixture data");
+// Ordered regression of A9 after A1, A2 and A8. No data changes are permitted.
+const allSnapshot=async()=>JSON.stringify({training:await trainingSnapshot(),other:(await db.query(`select (select to_jsonb(x) from home_content x where id=1) home,(select jsonb_agg(to_jsonb(x) order by id) from competition_partners x) partners,(select jsonb_agg(to_jsonb(x) order by event_id,partner_id) from competition_event_partners x) links,(select jsonb_agg(to_jsonb(x) order by bucket_id,name) from storage.objects x) objects,(select jsonb_agg(to_jsonb(x) order by actor,request_id) from ffto_admin_internal.admin_operation_receipts x) receipts,(select jsonb_agg(to_jsonb(x) order by bucket,path) from ffto_admin_internal.admin_retired_assets x) retired,(select jsonb_agg(to_jsonb(x) order by id) from ffto_training_private.wake_count x) wakes`)).rows[0]});
+const routerBefore=(await db.query(`select pg_get_functiondef(oid) definition,proacl from pg_proc where oid='public.admin_revision_write(text,bigint,timestamptz,jsonb,boolean)'::regprocedure`)).rows[0];
+const homeACL=async()=>JSON.stringify((await db.query(`select relacl from pg_class where oid='public.home_content'::regclass`)).rows[0]);
+const beforeA9=await allSnapshot(),aclBefore=await homeACL(),a9=await sql("admin-home-review.sql"),a8Guard=await priorTraining();
+await db.exec(a9.replace(/commit;\s*$/, "rollback;"));if(await allSnapshot()!==beforeA9||await homeACL()!==aclBefore)throw Error("A9 rollback changed data or ACL");
+await db.exec(a9);if(await allSnapshot()!==beforeA9||await priorTraining()!==a8Guard)throw Error("A9 migration changed fixture data or A8 guard");
+await db.exec(routerBefore.definition);await db.exec("grant insert,update on public.home_content to authenticated; drop function public.admin_home_revision_write(bigint,timestamptz,jsonb,boolean)");
+const restoredRouter=(await db.query(`select pg_get_functiondef(oid) definition,proacl from pg_proc where oid='public.admin_revision_write(text,bigint,timestamptz,jsonb,boolean)'::regprocedure`)).rows[0];
+if(await allSnapshot()!==beforeA9||JSON.stringify(restoredRouter)!==JSON.stringify(routerBefore)||await homeACL()!==aclBefore||await priorTraining()!==a8Guard)throw Error("A9 inverse mismatch");
+await db.exec(a9);if(await allSnapshot()!==beforeA9||await priorTraining()!==a8Guard)throw Error("A9 re-application mismatched baseline");
 await db.query("select set_config('request.jwt.claim.sub',$1,false)",[admin]);await db.exec("set role authenticated");
 const rows=async(q,args=[]) => (await db.query(q,args)).rows;
 const port=Number(process.env.PORT||8885);if(!Number.isInteger(port)||port<1024||port>65535)throw Error("invalid port");
 const origin="http://127.0.0.1:"+port,media=new Map();
 const synthetics=["news-images","gallery-images","site-images","partner-logos"];
-const jsAssets=new Set(["editor-markdown.js","competition-schedule.js","competition-partners.js","cover-position.js","sports-season.js","results-import.js","results-regions.js","news-blocks.js","training-schedule.js"]);
-const adminAssets=new Set(["shared.js","text-format.js","partners.js","cover-crop.js","calendar.js","calendar-filter.js","results-batch.js","results.js","gallery.js","home.js","news-block-editor.js","admin.js","admin.css","results-import-template.csv","training.js","training-multi.js"]);
-const mime={".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".html":"text/html; charset=utf-8",".png":"image/png",".webp":"image/webp",".csv":"text/csv; charset=utf-8"};
-const csp="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const jsAssets=new Set(["editor-markdown.js","competition-schedule.js","competition-partners.js","cover-position.js","sports-season.js","results-import.js","results-regions.js","news-blocks.js","training-schedule.js","home-content.js"]);
+const adminAssets=new Set(["shared.js","text-format.js","partners.js","cover-crop.js","calendar.js","calendar-filter.js","results-batch.js","results.js","gallery.js","home.js","news-block-editor.js","admin.js","admin.css","results-import-template.csv","training.js","training-multi.js","home-preview.js"]);
+const mime={".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".html":"text/html; charset=utf-8",".png":"image/png",".webp":"image/webp",".csv":"text/csv; charset=utf-8",".svg":"image/svg+xml"};
+const csp="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'self'; frame-ancestors 'none'";
 const pixel=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==","base64");
 let lostResult=false,lostTraining=false,queue=Promise.resolve();
 async function bytes(req,max=2_000_000){let chunks=[],n=0;for await(const chunk of req){n+=chunk.length;if(n>max)throw Error("fixture request too large");chunks.push(chunk);}return Buffer.concat(chunks);}
 const dataOf=async(q,args)=> (await rows(q,args))[0]?.data;
+// Fixture-only adapter: production A9 still validates the actual storage public URL and object.
+// The browser receives loopback URLs exclusively; no synthetic hostname can be contacted.
+const fixtureHomeURL=path=>origin+"/fixture-media?"+new URLSearchParams({bucket:"site-images",path});
+const canonicalHomeURL=path=>"https://fixture-project.supabase.co/storage/v1/object/public/site-images/"+path;
+function homePayload(payload){const fields=payload?.table==="home_content"&&payload.fields,path=fields?.hero_image_path;if(path&&fields.hero_image_url===fixtureHomeURL(path)&&media.has("site-images/"+path))return {...payload,fields:{...fields,hero_image_url:canonicalHomeURL(path)}};return payload;}
+function homeRead(row){return row.hero_image_path&&row.hero_image_url===canonicalHomeURL(row.hero_image_path)?{...row,hero_image_url:fixtureHomeURL(row.hero_image_path)}:row;}
+
 const server=http.createServer((req,res)=>{
  const run=async()=>{
-  res.setHeader("Content-Security-Policy",csp);res.setHeader("Cache-Control","no-store");res.setHeader("X-Robots-Tag","noindex,nofollow");res.setHeader("Referrer-Policy","no-referrer");res.setHeader("X-Content-Type-Options","nosniff");
+  res.setHeader("Content-Security-Policy",req.url?.split("?")[0]==="/admin/home-preview.html"?csp.replace("frame-ancestors 'none'","frame-ancestors 'self'"):csp);res.setHeader("Cache-Control","no-store");res.setHeader("X-Robots-Tag","noindex,nofollow");res.setHeader("Referrer-Policy","no-referrer");res.setHeader("X-Content-Type-Options","nosniff");
   const send=(status,body,type="application/json; charset=utf-8")=>{res.writeHead(status,{"Content-Type":type});res.end(type.startsWith("application/json")?JSON.stringify(body):body);};
   if(req.headers.host!=="127.0.0.1:"+port)return send(403,{error:"loopback only"});
   const url=new URL(req.url,origin),p=url.pathname;
@@ -82,6 +100,7 @@ const server=http.createServer((req,res)=>{
     else if(["admin_users","news","news_photos","competition_events","gallery_albums","gallery_photos","home_content","competition_event_partners","training_slots","training_exceptions"].includes(table))
       data=(await rows("select to_jsonb(t) data from public."+table+" t")).map(x=>x.data);
     else return send(404,{data:null,error:{message:"Раздел недоступен на локальном стенде"}});
+    if(table==="home_content")data=data.map(homeRead);
     return send(200,{data,error:null});
    }
    if(req.method==="POST"&&p==="/api/rpc"){
@@ -89,7 +108,7 @@ const server=http.createServer((req,res)=>{
     const {name,args}=JSON.parse(await bytes(req));let data;
     if(name==="preview_competition_result_scope")data=await dataOf("select public.preview_competition_result_scope($1,$2::jsonb,$3::jsonb,$4::bigint[]) data",[args.p_id,JSON.stringify(args.p_result),JSON.stringify(args.p_entries),args.p_removed_ids]);
     else if(["save_admin_operation","admin_operation_receipt"].includes(name)){
-      data=await dataOf("select public."+name+"($1,$2,$3,$4::jsonb) data",[args.p_request_id,args.p_started_at,args.p_operation,JSON.stringify(args.p_payload)]);
+      data=await dataOf("select public."+name+"($1,$2,$3,$4::jsonb) data",[args.p_request_id,args.p_started_at,args.p_operation,JSON.stringify(homePayload(args.p_payload))]);
       if(lostResult&&name==="save_admin_operation"&&args.p_operation==="result"){lostResult=false;return send(200,{data:null,error:{message:"Имитация: ответ потерян после успешной локальной записи"}});}
     }else if(name==="training_day_change"){
       data=await dataOf("select public.training_day_change($1,$2,$3,$4::jsonb,$5::uuid) data",[args.p_day,args.p_action,args.p_reason,args.p_expected==null?null:JSON.stringify(args.p_expected),args.p_request??null]);
@@ -114,7 +133,11 @@ const server=http.createServer((req,res)=>{
       if(!allowedPost)return send(403,{error:"origin denied"});const type=req.headers["content-type"];
       if(!["image/png","image/jpeg","image/webp"].includes(type))return send(400,{error:{message:"fixture image only"}});
       if(media.has(key))return send(200,{error:{message:"Объект уже существует"}});
-      const data=await bytes(req,5*1024*1024);media.set(key,{data,type});return send(200,{data:{path:name}});
+      const data=await bytes(req,5*1024*1024);
+      if(bucket==="site-images"){
+       await db.exec("reset role");try{await db.query("insert into storage.objects(bucket_id,name) values($1,$2)",[bucket,name]);}finally{await db.exec("set role authenticated");}
+      }
+      media.set(key,{data,type});return send(200,{data:{path:name}});
     }
     if(req.method==="GET"){
       const search=url.searchParams.get("search")||"";
@@ -131,13 +154,22 @@ const server=http.createServer((req,res)=>{
      if(src.startsWith("https://cdn.jsdelivr.net/npm/@supabase"))return '<script defer src="/fixture-client.js"></script>';
      if(base==="supabase-config.js")return "";
      return adminAssets.has(base)||jsAssets.has(base)?tag:"";
-    }).replace('<main class="admin-main">','<main class="admin-main"><p class="message" role="status">ЛОКАЛЬНЫЙ СТЕНД A1+A2+A8 — только синтетические данные. Не выбирайте реальные фото/ПД. Сброс при перезапуске; рабочая БД, сайт, MAX и настоящая публикация отключены; статусы только имитация.</p>')
+    }).replace('<main class="admin-main">','<main class="admin-main"><p class="message" role="status">ЛОКАЛЬНЫЙ СТЕНД A1+A2+A8+A9 — только синтетические данные. Не выбирайте реальные фото/ПД. Сброс при перезапуске; рабочая БД, сайт, MAX и настоящая публикация отключены; статусы только имитация.</p>')
     .replace('href="../">Открыть сайт','href="/admin/#results">Локальный стенд').replace('href="../" aria-label="Перейти на основной сайт"','href="/admin/#results" aria-label="Локальный стенд"');
     return send(200,html,mime[".html"]);
    }
+   if(p==="/admin/home-preview.html")return send(200,await readFile(path.join(root,"admin/home-preview.html")),mime[".html"]);
+   if(p==="/index.html"){
+      // Only the two public template blocks, no scripts/config, unrelated actual content or network.
+      const publicHTML=await readFile(path.join(root,"index.html"),"utf8");
+      const blocks=[/\<section class="home-hero"[\s\S]*?<\/section>/,/<section class="section wrap about-split"[\s\S]*?<\/section>/].map(re=>publicHTML.match(re)?.[0]);
+      if(blocks.some(x=>!x))return send(500,{error:"fixture template missing"});
+      return send(200,'<!doctype html><html lang="ru"><body>'+blocks.join('')+'</body></html>',mime[".html"]);
+   }
+   if(p==="/images/life/master-skiy-fencing-20261214.webp")return send(200,pixel,"image/png");
    if(p==="/fixture-client.js")return send(200,await readFile(new URL("./t2-preview-client.js",import.meta.url)),mime[".js"]);
    if(p==="/fixture-image.png")return send(200,pixel,"image/png");
-   const base=path.posix.basename(p),allowed=(p==="/admin/"+base&&adminAssets.has(base))||(p==="/js/"+base&&(jsAssets.has(base)||["news-blocks.css","news-cover.css"].includes(base)))||p==="/training/training.css"||/^\/images\/logo\/logoffto(?:-16)?\.png$/.test(p)||p==="/images/logo/ffto-emblem-tgpu-144.webp";
+   const base=path.posix.basename(p),allowed=(p==="/admin/"+base&&adminAssets.has(base))||(p==="/js/"+base&&(jsAssets.has(base)||["news-blocks.css","news-cover.css","event-phase.css","ux-navigation.css","final-news-home.css"].includes(base)))||p==="/styles.css"||p==="/training/training.css"||p==="/images/icons/arrow-right.svg"||/^\/images\/logo\/logoffto(?:-16)?\.png$/.test(p)||/^\/images\/logo\/ffto-emblem-tgpu-(144|480|640)\.webp$/.test(p);
    if(!allowed)return send(404,{error:"fixture resource unavailable"});
    return send(200,await readFile(path.join(root,p)),mime[path.extname(p)]||"application/octet-stream");
   }catch(e){return send(200,{data:null,error:{message:e.message,code:e.code||"FIXTURE"}});}

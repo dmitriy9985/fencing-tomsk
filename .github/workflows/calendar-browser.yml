@@ -101,6 +101,7 @@ jobs:
           A1_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/results-organizer-a1.mjs
           T2_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/results-safety-t2.mjs
           A8_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/training-a8-recovery.mjs
+          A9_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/home-a9-integrated.mjs
           node tests/browser/admin-safety.mjs
           node --test tests/home-review-a9.test.mjs
           node tests/browser/home-review-a9.mjs

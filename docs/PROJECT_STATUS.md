@@ -2,6 +2,10 @@
 
 Обновлено 25 декабря 2026 года по Томску.
 
+## 25.12.2026 — локальная интеграция A1+A2+A8
+
+P0 `26431e9` принят владельцем локально; короткая подсказка A1 `9d262ac`, A8 перенесён от `279d42f`, интегрирован с A2 журналом. 79/79 тестов, 0 пропусков, HTTP/browser A1+A8 recovery 4 ширины и старые регрессии. Последняя проверенная runtime `34ce919`, отказ storage `5ad037f`. [Отчёт, порядок backup/restore и отката](FFTO_ROADMAP_A8_INTEGRATED_2026-12-25.md). Изолированный пользовательский предпросмотр http://127.0.0.1:8887/admin/#training, process label com.ffto.local.roadmap-a8-20261225. Никаких production, MAX, push/deploy, Work/Codex. Текущий коммит фиксирует локальную точку.
+
 ## 25.12.2026 — объединённый A1+A2, owner согласовал локальный пакет
 
 От exact T1 `a9a59cc` и самостоятельного T2 `8aa9a63`, интеграционная точка `da058e9`, отдельная ветка `local/ffto-roadmap-t2-integrated-20261225`. Защищённый результат через T1 scope confirmation + T2 CAS/receipt: два переключения формата не стирают состав; локальный черновик сохраняет импорт и строки, архивный checkbox не восстанавливается; при неизвестном исходе повтор с тем же UUID без дубля. Typed публикация CAS, опубликованная запись не удаляется до снятия публикации. Все 403 архивные строки production не изменялись; тесты только synthetic. Полный Node/PGlite/XLSX 78/78, 0 skip; исходный пропуск XLSX был условием env, сценарий реально пройден. A1 и T2 results по 4 widths, общий admin и news editor по 3, legacy results editor 2, calendar editor 2, public results 4 / calendar seasons 3 PASS. [T2 контракт и проверки](ADMIN_SAFETY_T2.md), [практический runbook backup/restore/A1→A2/rollback](ADMIN_SAFETY_RELEASE_RUNBOOK.md). Owner preview `http://127.0.0.1:8885/admin/#results`, временный job `com.ffto.local.roadmap-a2-20261225` PID 76849, только loopback и синтетика; T1 8884 PID 74863 не затронут. Продакшн backup/restore/SQL/Storage, push/deploy, Work/Codex не запускались. Следующая стадия требует отдельного разрешения backup и изолированного восстановления фактической копии. Текущая точка — локальный коммит с этой записью.

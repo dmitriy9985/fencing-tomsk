@@ -37,6 +37,7 @@ try {
       const individual = { slot_id: "morning-2", original_date: day, status: "cancelled", revision: 1 };
       let cancelled = false;
       window.SiteAdmin = {
+        readLocal:key=>JSON.parse(sessionStorage.getItem(key)),writeLocal:(key,value)=>{value===null?sessionStorage.removeItem(key):sessionStorage.setItem(key,JSON.stringify(value));return true;},
         registerSection(_, section) { window.trainingSection = section; },
         getUser: () => ({ id: "fictional-admin" }),
         setSectionBusy() {},

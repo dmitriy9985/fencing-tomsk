@@ -46,10 +46,14 @@ await db.exec(await sql("admin-safety.sql"));
 for(const name of ["training-schedule.sql"])await db.exec(await sql(name));
 await db.exec(await readFile(new URL("../fixtures/training-max.sql",import.meta.url),"utf8"));
 for(const name of ["training-day-actions.sql","training-notification-format.sql"])await db.exec(await sql(name));
-const trainingSnapshot=async()=>(await db.query(`select (select jsonb_agg(to_jsonb(x) order by id) from training_slots x) slots,(select jsonb_agg(to_jsonb(x) order by slot_id,original_date) from training_exceptions x) exceptions,(select jsonb_agg(to_jsonb(x) order by id) from ffto_training_private.training_day_batches x)batches,(select jsonb_agg(to_jsonb(x) order by id) from ffto_training_private.max_notifications x)queue,(select count(*) from competition_result_entries) entries`)).rows[0];
-const beforeA8=JSON.stringify(await trainingSnapshot()),a8=await sql("training-multi-day-preview.sql");
+const trainingSnapshot=async()=>(await db.query(`select (select jsonb_agg(to_jsonb(x) order by id) from training_slots x) slots,(select jsonb_agg(to_jsonb(x) order by slot_id,original_date) from training_exceptions x) exceptions,(select jsonb_agg(to_jsonb(x) order by id) from ffto_training_private.training_day_batches x)batches,(select jsonb_agg(to_jsonb(x) order by id) from ffto_training_private.max_notifications x)queue,(select jsonb_agg(to_jsonb(x) order by id) from competition_result_entries x) entries,(select jsonb_agg(to_jsonb(x) order by id) from competition_results x) results,(select jsonb_agg(to_jsonb(x) order by id) from competition_events x) events,(select jsonb_agg(to_jsonb(x) order by id) from news x) news,(select jsonb_agg(to_jsonb(x) order by id) from gallery_albums x) albums,(select jsonb_agg(to_jsonb(x) order by id) from gallery_photos x) photos,(select jsonb_agg(jsonb_build_object('name',p.oid::regprocedure::text,'definition',pg_get_functiondef(p.oid),'acl',p.proacl) order by p.oid) from pg_proc p where p.proname in ('save_competition_result','save_admin_operation','admin_operation_receipt','preview_competition_result_scope')) guards`)).rows[0];
+const priorTraining=async()=>JSON.stringify((await db.query(`select pg_get_functiondef(oid) definition,proacl from pg_proc where oid='ffto_training_private.training_day_change(date,text,text,jsonb,uuid)'::regprocedure`)).rows[0]);
+const beforeA8=JSON.stringify(await trainingSnapshot()),priorTrainingRPC=await priorTraining(),a8=await sql("training-multi-day-preview.sql");
 await db.exec(a8.replace(/commit;\s*$/, "rollback;"));if(JSON.stringify(await trainingSnapshot())!==beforeA8)throw Error("A8 rollback changed fixture data");
 await db.exec(a8);if(JSON.stringify(await trainingSnapshot())!==beforeA8)throw Error("A8 migration changed fixture data");
+await db.exec(await sql("training-notification-format.sql"));await db.exec("drop function public.training_day_request_status(uuid[])");
+if(JSON.stringify(await trainingSnapshot())!==beforeA8||await priorTraining()!==priorTrainingRPC)throw Error("A8 pre-write inverse changed data, prior RPC or ACL");
+await db.exec(a8);if(JSON.stringify(await trainingSnapshot())!==beforeA8)throw Error("A8 re-application changed fixture data");
 await db.query("select set_config('request.jwt.claim.sub',$1,false)",[admin]);await db.exec("set role authenticated");
 const rows=async(q,args=[]) => (await db.query(q,args)).rows;
 const port=Number(process.env.PORT||8885);if(!Number.isInteger(port)||port<1024||port>65535)throw Error("invalid port");
@@ -88,10 +92,10 @@ const server=http.createServer((req,res)=>{
       data=await dataOf("select public."+name+"($1,$2,$3,$4::jsonb) data",[args.p_request_id,args.p_started_at,args.p_operation,JSON.stringify(args.p_payload)]);
       if(lostResult&&name==="save_admin_operation"&&args.p_operation==="result"){lostResult=false;return send(200,{data:null,error:{message:"Имитация: ответ потерян после успешной локальной записи"}});}
     }else if(name==="training_day_change"){
-      data=await dataOf("select public.training_day_change($1,$2,$3,$4::jsonb,$5::uuid) data",[args.p_day,args.p_action,args.p_reason,JSON.stringify(args.p_expected??null),args.p_request??null]);
+      data=await dataOf("select public.training_day_change($1,$2,$3,$4::jsonb,$5::uuid) data",[args.p_day,args.p_action,args.p_reason,args.p_expected==null?null:JSON.stringify(args.p_expected),args.p_request??null]);
       if(lostTraining&&args.p_request){lostTraining=false;return send(200,{data:null,error:{message:"Имитация: ответ потерян после успешной локальной отмены"}});}
-    }else if(name==="training_day_batches")data=await rows("select * from public.training_day_batches($1,$2)",[args.p_from,args.p_to]);
-    else if(name==="training_day_request_status")data=await rows("select * from public.training_day_request_status($1::uuid[])",[args.p_requests]);
+    }else if(name==="training_day_batches")data=await rows("select day::text,members,restorable from public.training_day_batches($1,$2)",[args.p_from,args.p_to]);
+    else if(name==="training_day_request_status")data=await rows("select request_id,day::text,action,saved,delivery from public.training_day_request_status($1::uuid[])",[args.p_requests]);
     else if(name==="change_training")data=await dataOf("select public.change_training($1,$2,$3,$4,$5,$6,$7) data",[args.p_slot_id,args.p_original_date,args.p_action??args.p_status,args.p_revision,args.p_moved_date??null,args.p_moved_time??null,args.p_reason??null]);
     else return send(403,{data:null,error:{message:"Операция недоступна на локальном стенде"}});
     return send(200,{data,error:null});

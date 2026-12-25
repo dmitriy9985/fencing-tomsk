@@ -97,6 +97,7 @@ jobs:
           curl --retry 15 --retry-delay 1 --retry-connrefused --fail --silent 'http://127.0.0.1:8885/admin/' > /dev/null
           A1_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/results-organizer-a1.mjs
           T2_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/results-safety-t2.mjs
+          A8_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/training-a8-recovery.mjs
           node tests/browser/admin-safety.mjs
       - name: Check public UX and forms in isolated browsers
         if: env.QA_TARGET == 'fixture'

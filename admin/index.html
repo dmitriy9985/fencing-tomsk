@@ -679,6 +679,7 @@
                 <label>Главное изображение<input id="home-hero-image" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"><small>Оставьте поле пустым, чтобы сохранить текущее изображение. Исходный файл — до 10 МБ.</small></label>
                 <label>Описание фотографии / подпись<textarea id="home-hero-alt" maxlength="300" rows="2"></textarea><small>Единое существующее поле: видимая подпись и текстовое описание изображения для доступности. Указывайте проверенные сведения.</small></label>
                 <p id="home-current-caption" class="muted" aria-live="polite"></p>
+                <label id="home-use-fallback-label" class="checkbox-label" hidden><input type="checkbox" id="home-use-fallback"><span><b>Использовать текущий статический кадр с новой подписью</b><small>Это явно сохраняет ссылку на уже существующее изображение без загрузки. Без выбора прежний статический кадр и его подпись не меняются.</small></span></label>
                 <label id="home-image-review-label" class="checkbox-label" hidden><input type="checkbox" id="home-image-reviewed"><span><b>Проверил подпись и соответствие новой фотографии</b><small>При выборе нового файла или изменении подписи необходимо подтвердить заново.</small></span></label>
                 <p class="form-section-title">О федерации</p>
                 <label>Заголовок раздела<input id="home-about-title" type="text" maxlength="200"></label>

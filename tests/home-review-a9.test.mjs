@@ -21,6 +21,10 @@ test('A9: reviewed existing photo description via A2 receipt/CAS, no direct bypa
  const before=await snap(),oldDef=(await db.query("select pg_get_functiondef('public.admin_revision_write(text,bigint,timestamptz,jsonb,boolean)'::regprocedure) d")).rows[0].d;
  const migration=await load('admin-home-review.sql');await db.exec(migration.replace(/commit;\s*$/,'rollback;'));assert.deepEqual(await snap(),before);assert.equal((await db.query("select pg_get_functiondef('public.admin_revision_write(text,bigint,timestamptz,jsonb,boolean)'::regprocedure) d")).rows[0].d,oldDef);assert.equal((await db.query("select has_table_privilege('authenticated','public.home_content','UPDATE') v")).rows[0].v,true);
  await db.exec(migration);assert.deepEqual(await snap(),before);assert.equal((await db.query("select has_table_privilege('authenticated','public.home_content','UPDATE') v")).rows[0].v,false);
+ // Exact pre-write inverse rehearsal: old router and grants, no record changes.
+ await db.exec(oldDef);await db.exec('grant insert,update on public.home_content to authenticated; drop function public.admin_home_revision_write(bigint,timestamptz,jsonb,boolean)');
+ assert.deepEqual(await snap(),before);assert.equal((await db.query("select pg_get_functiondef('public.admin_revision_write(text,bigint,timestamptz,jsonb,boolean)'::regprocedure) d")).rows[0].d,oldDef);
+ await db.exec(migration);assert.deepEqual(await snap(),before);
  async function as(role,id,fn){await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id||'']);await db.exec('set role '+role);try{return await fn();}finally{await db.exec('reset role');}}
  const admin=fn=>as('authenticated',actor,fn),admin2=fn=>as('authenticated',other,fn);
  const request=(fields,version=before.updated_at,table='home_content',id=1)=>({uuid:randomUUID(),start:new Date().toISOString(),payload:{table,id,expected:version,fields,delete:false}});
@@ -38,6 +42,23 @@ test('A9: reviewed existing photo description via A2 receipt/CAS, no direct bypa
  assert.equal((await db.query("select count(*)::int n from storage.objects where bucket_id='site-images'")).rows[0].n,2);
  assert.equal((await db.query("select count(*)::int n from ffto_admin_internal.admin_retired_assets where bucket='site-images' and path=$1",[oldPath])).rows[0].n,1);
  assert.equal((await as('anon',null,()=>db.query('select hero_image_alt from home_content'))).rows[0].hero_image_alt,'Новое описание');
+ // Legacy empty image URL must remain untouched; explicit selection can record only the actual checked-in fallback.
+ await db.exec("update home_content set hero_image_url='',hero_image_path=null,hero_image_alt='Legacy stale' where id=1");
+ const staticBefore=await snap();const fallback='/images/life/master-skiy-fencing-20261214.webp';
+ await assert.rejects(admin(()=>save(request({hero_image_alt:'New text'},staticBefore.updated_at))),{code:'22023'});
+ await assert.rejects(admin(()=>save(request({hero_image_url:'/images/other.png',hero_image_path:null,hero_image_alt:'New text',hero_image_reviewed:true},staticBefore.updated_at))),{code:'22023'});
+ await assert.rejects(admin(()=>save(request({hero_image_url:fallback,hero_image_path:null,hero_image_alt:'New text'},staticBefore.updated_at))),{code:'22023'});
+ assert.deepEqual(await snap(),staticBefore);
+ const staticSaved=await admin(()=>save(request({hero_image_url:fallback,hero_image_path:null,hero_image_alt:'Explicit static caption',hero_image_reviewed:true},staticBefore.updated_at)));
+ assert.equal((await snap()).hero_image_url,fallback);assert.equal((await snap()).hero_image_alt,'Explicit static caption');assert.equal((await snap()).hero_image_path,null);assert.deepEqual(staticSaved.retired_paths,[]);
  // Non-home revision dispatch remains the exact previous A2 behavior.
  const gallery=await admin(()=>save(request({title:'Синтетический альбом',published:false},null,'gallery_albums',null)));assert(gallery.id);
+});
+
+test('A9 preview styles match real public template and fallback asset is exactly current checked-in source',async()=>{
+ const home=await readFile(new URL('../index.html',import.meta.url),'utf8'),preview=await readFile(new URL('../admin/home-preview.html',import.meta.url),'utf8');
+ const links=html=>[...html.matchAll(/<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"/g)].map(m=>m[1]);
+ assert.deepEqual(links(preview),links(home));
+ const fallback=home.match(/id="hero-image" src="([^"]+)"/)[1];assert.equal(fallback,'/images/life/master-skiy-fencing-20261214.webp');assert((await readFile(new URL('..'+fallback,import.meta.url))).length>0);
+ assert(!/supabase-js|supabase-config|site-content\.js/.test(preview));
 });

@@ -20,12 +20,14 @@ begin
   if p_fields->'hero_image_reviewed' is distinct from 'true'::jsonb or not(p_fields?'hero_image_alt')
    or nullif(btrim(new_home.hero_image_alt),'') is null then
     raise exception 'Подтвердите описание новой фотографии' using errcode='22023';end if;
-  -- Only a new raster uploaded via existing public site-images workflow; no new external URL or bucket.
-  if new_home.hero_image_path is null or new_home.hero_image_path !~ ('^'||actor::text||'/home/[0-9a-z-]+\.(jpg|jpeg|png|webp)$')
+  -- Exact checked-in fallback may be explicitly recorded without upload. Legacy empty URLs stay unchanged.
+  if not(nullif(btrim(old_home.hero_image_url),'') is null and old_home.hero_image_path is null and new_home.hero_image_path is null and new_home.hero_image_url='/images/life/master-skiy-fencing-20261214.webp') and (new_home.hero_image_path is null or new_home.hero_image_path !~ ('^'||actor::text||'/home/[0-9a-z-]+\.(jpg|jpeg|png|webp)$')
    or new_home.hero_image_url is null or new_home.hero_image_url !~ '^https://[a-z0-9-]+\.supabase\.co/storage/v1/object/public/site-images/'
    or right(new_home.hero_image_url,length('/storage/v1/object/public/site-images/'||new_home.hero_image_path)) is distinct from '/storage/v1/object/public/site-images/'||new_home.hero_image_path
-   or not exists(select 1 from storage.objects where bucket_id='site-images' and name=new_home.hero_image_path) then
+   or not exists(select 1 from storage.objects where bucket_id='site-images' and name=new_home.hero_image_path)) then
     raise exception 'Новое изображение должно быть загружено в существующее хранилище сайта' using errcode='22023';end if;
+ elsif nullif(btrim(old_home.hero_image_url),'') is null and new_home.hero_image_alt is distinct from old_home.hero_image_alt then
+  raise exception 'Явно выберите текущий кадр или загрузите новое изображение для изменения подписи' using errcode='22023';
  end if;
  update public.home_content set hero_kicker=new_home.hero_kicker,hero_title=new_home.hero_title,hero_subtitle=new_home.hero_subtitle,
   hero_image_url=new_home.hero_image_url,hero_image_path=new_home.hero_image_path,hero_image_alt=new_home.hero_image_alt,

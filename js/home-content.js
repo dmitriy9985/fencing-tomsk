@@ -14,7 +14,7 @@
     const description=String(content.hero_image_alt||"").trim();
     const source=content.hero_image_url?.trim()?resolveUrl(content.hero_image_url):"";
     if(source){image.onerror=reset;image.removeAttribute("srcset");image.src=source;image.alt=description||"Главное изображение Федерации фехтования Томской области";if(caption)caption.textContent=description||"Фото федерации";}
-    else{reset();if(!content.hero_image_url?.trim()&&description){image.alt=description;if(caption)caption.textContent=description;}}
+    else reset();
   }
   window.FFTOHomeContent={render,title};
 })();

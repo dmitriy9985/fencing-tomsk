@@ -439,3 +439,7 @@ PR №91, production `5e9b23e4`, CI 51620540443 и Pages 51620901836 успеш�
 ### 25.12.2026 — локальный T1/A1 завершён
 
 От `0035493`, предыдущая проверенная точка `abe2def`. Новая migration локально, точная серверная видимость и confirmation token, 77/77 unit/PGlite/XLSX, Chromium 4/2/4 widths. Preview только loopback и synthetic data. Production `ba9bab2` не изменён. [Отчёт и rollback](FFTO_ROADMAP_T0_T1_2026-12-25.md).
+
+### 25.12.2026 — T6/A8 локальная независимая реализация
+
+Новый worktree от `a9a59cc`, 78/78 тестов, Chromium 2+4 ширины, точный mock MAX и per-date idempotency, migration rollback+inverse. [Отчёт и границы T2](FFTO_ROADMAP_T6_A8_2026-12-25.md). Не интегрировано, не опубликовано.

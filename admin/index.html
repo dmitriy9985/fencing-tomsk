@@ -8,7 +8,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://niyxpscxjqundylwzycv.supabase.co wss://niyxpscxjqundylwzycv.supabase.co; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>Управление сайтом — Федерация фехтования Томской области</title>
   <link rel="icon" type="image/png" sizes="16x16" href="../images/logo/logoffto-16.png"><link rel="icon" type="image/png" sizes="32x32" href="../images/logo/logoffto.png?v=3.1">
-  <link rel="stylesheet" href="admin.css?v=a8-a9-t3-1">
+  <link rel="stylesheet" href="admin.css?v=a8-a9-t5-1">
   <link rel="stylesheet" href="workspace.css?v=t4">
   <link rel="stylesheet" href="../js/news-blocks.css?v=roster-1">
   <link rel="stylesheet" href="../js/news-cover.css?v=2">
@@ -31,8 +31,10 @@
   <script defer src="../js/results-import.js?v=t4"></script><script defer src="results-batch.js?v=t4"></script><script defer src="../js/protocol-revision.js?v=t4"></script><script defer src="protocol-revision.js?v=t4"></script><script defer src="results.js?v=t4"></script>
   <script defer src="gallery.js?v=t3"></script>
   <script defer src="home.js?v=a9-1"></script>
-  <script defer src="../js/news-blocks.js?v=roster-1"></script><script defer src="news-block-editor.js?v=admin-t2"></script>
-  <script defer src="admin.js?v=t4"></script>
+  <script defer src="../js/news-blocks.js?v=roster-1"></script><script defer src="news-block-editor.js?v=t5-2"></script>
+  <script defer src="news-private-draft.js?v=t5-2"></script>
+  <script defer src="news-media-selection.js?v=t5-2"></script>
+  <script defer src="admin.js?v=t5-2"></script>
 </head>
 <body>
   <header class="admin-header">
@@ -127,6 +129,12 @@
                 <button id="close-editor-button" class="icon-button" type="button" aria-label="Закрыть редактор">×</button>
               </div>
 
+              <div id="news-draft-tools" class="news-draft-tools" hidden>
+                <div class="news-draft-buttons"><button type="button" class="button button-secondary" data-draft-save>Черновик</button><button type="button" class="button button-secondary" data-draft-preview>Просмотр</button><button type="button" class="button button-secondary" data-draft-history>Версии</button><button type="button" class="button button-secondary" data-draft-published hidden>Сравнить с публикацией</button></div>
+                <p data-draft-status role="status">На устройстве</p>
+                <details><summary>Хранение на доверенном устройстве</summary><label class="checkbox-label"><input type="checkbox" data-draft-trusted><span>Хранить черновик до 7 дней, очистить при выходе.</span></label></details>
+                <div data-draft-review aria-live="polite"></div>
+              </div>
               <div class="editor-layout">
                 <form id="news-form" class="form-stack">
                   <aside id="news-protocol-warning" class="t3-context" role="status" hidden></aside>
@@ -166,6 +174,15 @@
                       <textarea id="news-content" data-text-format="Полный текст" maxlength="20000" rows="8" required></textarea>
                     </label>
                   </div>
+                  <section id="news-media-sheet" class="news-media-sheet" hidden aria-label="Единая подборка фотографий">
+                    <h3>Единая подборка фотографий</h3><p>Выберите до 20 кадров один раз. До подтверждения доступности для публикации файлы остаются на устройстве.</p>
+                    <label>Фотографии<input type="file" multiple data-media-pick accept=".jpg,.jpeg,.png,.webp,.heic,.heif,image/jpeg,image/png,image/webp,image/heic,image/heif"></label>
+                    <label>Альбом<select data-media-album><option value="">Выберите существующий альбом</option></select></label>
+                    <div class="news-media-common"><label>Общий автор<input type="text" maxlength="150" data-media-author></label><label>Общий шаблон подписи<input type="text" maxlength="300" data-media-caption></label><button type="button" class="button button-secondary" data-media-common>Применить к разрешённым</button></div>
+                    <p data-media-status role="status"></p><div data-media-grid class="news-media-grid"></div>
+                    <div class="form-actions"><button type="button" class="button button-secondary" data-media-news>Применить к новости</button><button type="button" class="button button-primary" data-media-gallery>Опубликовать выбранное в альбоме</button></div>
+                    <p class="muted">Обложки и порядок независимы. Обложка альбома становится первым снимком. Кадрирование обложки новости — ниже, обложки альбома — в подборке. Публикация альбома не публикует новость.</p>
+                  </section>
                   <p class="form-section-title">Главное фото</p>
                   <label>
                     Обложка новости

@@ -113,6 +113,7 @@
       return losses;
     }
     function referencesPath(path){return blocks.some(x=>x.type==="photos"&&x.paths?.includes(path));}
+    function removePath(path){if(unsupported!==null)return false;let changedPath=false;for(const b of blocks){if(b.type==="photos"&&b.paths?.includes(path)){b.paths=b.paths.filter(x=>x!==path);changedPath=true;}}if(changedPath){renderMode();changed("Фото исключено из блоков по отзыву разрешения.");}return true;}
     function getPreview() {
       const current = get();
       if (!current || unsupported !== null) return null;
@@ -368,7 +369,7 @@
       return part;
     }
 
-    return { set, get, getPreview, setPhotos, snapshot, restore, hiddenRisk, referencesPath };
+    return { set, get, getPreview, setPhotos, snapshot, restore, hiddenRisk, referencesPath, removePath };
   }
 
   window.FFTONewsBlockEditor = { mount };

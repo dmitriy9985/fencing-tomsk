@@ -1,0 +1,25 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
+const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');
+const admin='11111111-1111-1111-1111-111111111111',other='22222222-2222-2222-2222-222222222222',ordinary='33333333-3333-3333-3333-333333333333';
+test('A6 private draft gate, CAS, exact retry, history, isolation, no public writes',async t=>{
+ const db=new PGlite();t.after(()=>db.close());await db.exec(`create role anon;create role authenticated;create schema auth;create schema ffto_admin_internal;create function auth.uid() returns uuid language sql as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;create table public.admin_users(user_id uuid primary key);insert into public.admin_users values('${admin}'),('${other}');create table public.news(id bigint primary key,title text);insert into public.news values(1,'Синтетическая опубликованная новость');`);
+ const migration=await readFile(new URL('../supabase/news-private-drafts.sql',import.meta.url),'utf8');await db.exec(migration.replace(/commit;\s*$/,'rollback;'));assert.equal((await db.query("select to_regclass('ffto_admin_internal.news_draft_versions') is null absent")).rows[0].absent,true);await db.exec(migration);
+ const as=async(role,user,fn)=>{await db.query("select set_config('request.jwt.claim.sub',$1,false)",[user||'']);await db.exec('set role '+role);try{return await fn();}finally{await db.exec('reset role');}};
+ const read=(key='new',rev=null)=>db.query('select public.news_draft_read($1,$2) d',[key,rev]).then(r=>r.rows[0].d);
+ const save=(req,v,snapshot,base=null)=>db.query('select public.news_draft_save($1,$2,$3,$4,$5::jsonb) d',['new',v,req,base,JSON.stringify(snapshot)]).then(r=>r.rows[0].d);
+ const draft={fields:[['news-title','Синтетическая без обложки']],extra:{blocks:{active:true,blocks:[{type:'text',text:'Текст черновика'}]}},position:0};
+ await assert.rejects(as('authenticated',admin,()=>read()),{code:'42501'});await db.exec('update ffto_admin_internal.news_draft_control set enabled=true');
+ await assert.rejects(as('anon','',()=>read()),{code:'42501'});await assert.rejects(as('authenticated',ordinary,()=>read()),{code:'42501'});
+ const first=randomUUID(),second=randomUUID();const a=await as('authenticated',admin,()=>save(first,0,draft));assert.equal(a.revision,1);assert.equal((await as('authenticated',admin,()=>save(first,0,draft))).repeated,true);
+ await assert.rejects(as('authenticated',admin,()=>save(first,0,{...draft,position:1})),{code:'22023'});await assert.rejects(as('authenticated',admin,()=>save(second,0,draft)),{code:'PT409'});
+ assert.equal((await as('authenticated',other,()=>read())).head,0);await as('authenticated',other,()=>save(first,0,{...draft,position:2}));
+ assert.equal((await as('authenticated',admin,()=>save(second,1,{...draft,position:1}))).revision,2);
+ const history=await as('authenticated',admin,()=>read('new',1));assert.equal(history.head,2);assert.equal(history.revision,1);assert.deepEqual(history.snapshot,draft);assert.equal(history.versions.length,2);
+ await assert.rejects(as('authenticated',admin,()=>save(randomUUID(),2,{...draft,extra:{file:'data:image/png;base64,abc'}})),{code:'22023'});
+ await assert.rejects(as('authenticated',admin,()=>db.query('select * from ffto_admin_internal.news_draft_versions')),{code:'42501'});
+ assert.deepEqual((await db.query('select * from public.news')).rows,[{id:1,title:'Синтетическая опубликованная новость'}]);
+ await db.exec('update ffto_admin_internal.news_draft_control set enabled=false');await assert.rejects(as('authenticated',admin,()=>read()),{code:'42501'});assert.equal((await db.query('select count(*)::int n from ffto_admin_internal.news_draft_versions')).rows[0].n,3);
+});

@@ -68,12 +68,13 @@
   let newsCoverFitSchema = false;
   let newsPhotosReady = false;
   let retiredPhotoIds = [];
-  let recoveredLocalPhotos = [];
+  let recoveredLocalPhotos = [], recoveredCoverNeeded=false, unifiedCover=null, unifiedCoverHash=null, unifiedCoverPath=null, lastNewsFocus=null;
+  let draftController=null, mediaSelection=null;
   const blockRoot = document.getElementById("news-block-editor");
   const blockEditor = blockRoot && window.FFTONewsBlockEditor?.mount({
     root: blockRoot,
     onChange() {
-      if (!elements.editorPanel.hidden) window.SiteAdmin.setDirty("news", true);
+      if (!elements.editorPanel.hidden) { window.SiteAdmin.setDirty("news", true); draftController?.changed(); }
       updatePreview();
     }
   });
@@ -94,6 +95,8 @@
 
   window.SiteAdmin.registerSection("news", { activate:loadNews,openRoute:openNewsRoute,discardChanges: () => closeEditor(true) });
   bindEvents();
+  draftController=window.FFTONewsPrivateDraft?.setup({root:document.getElementById("news-draft-tools"),form:elements.newsForm,panel:elements.editorPanel,api:window.SiteAdmin,capture:capturePrivateNewsDraft,restore:restorePrivateNewsDraft,canEdit:()=>!busy,isPublished:()=>Boolean(editingItem?.published),publishedSnapshot:()=>editingItem?{title:editingItem.title,summary:editingItem.summary,content:editingItem.content,blocks:editingItem.content_blocks,cover_fit:editingItem.cover_fit}:null});
+  mediaSelection=window.FFTONewsMediaSelection?.setup({root:document.getElementById("news-media-sheet"),api:window.SiteAdmin,applyToNews:applyUnifiedMedia,revokeFromNews:revokeUnifiedMedia,isBusy:()=>busy});
   start();
 
   async function start() {
@@ -137,6 +140,7 @@
     elements.closeEditorButton.addEventListener("click", () => closeEditor(false));
     elements.cancelButton.addEventListener("click", () => closeEditor(false));
     elements.newsForm.addEventListener("submit", saveNews);
+    elements.newsForm.addEventListener("focusin",e=>{lastNewsFocus=e.target;});
 
     [elements.title, elements.date, elements.summary, elements.content, elements.published]
       .forEach((field) => field.addEventListener("input", () => {
@@ -150,7 +154,7 @@
       applyCoverPreview();
       if (!elements.editorPanel.hidden) window.SiteAdmin.setDirty("news", true);
     });
-    elements.image.addEventListener("change", handlePreviewImage);
+    elements.image.addEventListener("change", () => {unifiedCover=null;unifiedCoverHash=null;unifiedCoverPath=null;handlePreviewImage();});
     elements.additionalImages.addEventListener("change", handleAdditionalImages);
     elements.previewImage.addEventListener("error", () => setPreviewImage(""));
     window.addEventListener("hashchange", updateSectionFromHash);
@@ -221,6 +225,7 @@
     try {
       await client.auth.signOut();
     } finally {
+      draftController?.logout();
       currentUser = null;
       newsItems = [];newsLoadedOk=false;
       closeEditor(true);
@@ -357,6 +362,7 @@
   }
 
   function openCreateForm(_click,event=null) {
+    if(mediaSelection?.isBusy())return;
     if (!elements.editorPanel.hidden && !window.SiteAdmin.confirmDiscard("news")) {
       return;
     }
@@ -370,12 +376,12 @@
     blockEditor?.set(null, "", newsBlockSchema);
     elements.date.value = todayAsInputValue();
     elements.editorTitle.textContent = "Новая новость";
-    elements.imageHelp.textContent = "JPG, JPEG, PNG или WEBP. Для новой новости фотография обязательна. До 10 МБ.";
+    elements.imageHelp.textContent = "JPG, JPEG, PNG или WEBP. Обложка нужна для публикации; приватный черновик можно сохранить без неё. До 10 МБ.";
     clearPreviewObjectUrl();
     setPreviewImage("");
     elements.editorPanel.hidden = false;
     window.SiteAdmin.setDirty("news", false);
-    bindNewsDraft();
+    bindNewsDraft();mediaSelection?.open(event?.id);
     window.FFTOAdminRoute?.remember({section:"news",id:"new",event:event?.id});
     updatePreview();
     elements.title.focus({ preventScroll: true });
@@ -409,6 +415,7 @@
     }catch{if(editingItem?.id===item.id){box.textContent="Проверка исправленных протоколов недоступна; при изменении новости сверяйте официальный источник.";box.hidden=false;}}
   }
   async function openEditForm(id) {
+    if(mediaSelection?.isBusy())return;
     if (!elements.editorPanel.hidden && !window.SiteAdmin.confirmDiscard("news")) {
       return;
     }
@@ -438,41 +445,35 @@
     updatePreview();
     renderAdditionalLoading();
     await loadAdditionalPhotos(item.id);
-    if(editingItem?.id===item.id){bindNewsDraft();window.FFTOAdminRoute?.remember({section:"news",id:item.id});}
+    if(editingItem?.id===item.id){bindNewsDraft();mediaSelection?.open(null);window.FFTOAdminRoute?.remember({section:"news",id:item.id});}
     elements.editorPanel.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  function bindNewsDraft() {
-    window.SiteAdmin.bindDraft("news",editingItem?.id??("new"+(newsEventContext?"@"+newsEventContext.id:"")),elements.newsForm,{
-      version:editingItem?.updated_at??null,operationScope:"news:"+(editingItem?.id??"new"),
-      capture:()=>({blocks:blockEditor?.snapshot(),crop:newsCrop.changed()?newsCrop.value():undefined,removed:[...retiredPhotoIds],photos:additionalPhotos.map(p=>({
-        kind:p.kind,id:p.id,imagePath:p.imagePath,caption:p.caption,altText:p.altText,fileName:p.file?.name
-      }))}),
-      restore:d=>{
-        if(!d)return;
-        blockEditor?.restore(d.blocks);
-        if("crop" in d)newsCrop.restore(d.crop);
-        const byId=new Map(additionalPhotos.map(p=>[String(p.id),p]));
-        if(d.photos){
-          const restored=d.photos.filter(p=>p.kind==="existing").map(p=>{
-            const existing=byId.get(String(p.id));return existing&&{...existing,caption:p.caption,altText:p.altText};
-          }).filter(Boolean);
-          const used=new Set(restored.map(p=>String(p.id)));
-          additionalPhotos=[...restored,...additionalPhotos.filter(p=>p.kind==="existing"&&!used.has(String(p.id))&&!d.removed?.some(id=>String(id)===String(p.id)))];
-          retiredPhotoIds=d.removed||[];
-          const lost=d.photos.filter(p=>p.kind==="new");
-          recoveredLocalPhotos=lost;
-          if(lost.length)showMessage("Снова выберите файлы: "+lost.map(p=>p.fileName).join(", ")+". Подписи и ссылки блоков восстановлены.","error");
-        }
-        renderAdditionalPhotos();updatePreview();
-      }
-    });
+  function newsDraftKey(){return String(editingItem?.id??("new"+(newsEventContext?"@"+newsEventContext.id:"")));}
+  function captureNewsExtras(){return {blocks:blockEditor?.snapshot(),crop:newsCrop.changed()?newsCrop.value():undefined,removed:[...retiredPhotoIds],coverPending:Boolean(unifiedCover||elements.image.files?.[0]||recoveredCoverNeeded),coverFileName:(unifiedCover||elements.image.files?.[0])?.name,photos:additionalPhotos.map(p=>({kind:p.kind,id:p.id,imagePath:p.imagePath,caption:p.caption,altText:p.altText,unifiedHash:p.unifiedHash,fileName:p.file?.name})).concat(recoveredLocalPhotos)};}
+  function restoreNewsExtras(d){
+    if(!d)return;blockEditor?.restore(d.blocks);if("crop" in d)newsCrop.restore(d.crop);
+    recoveredCoverNeeded=Boolean(d.coverPending&&!(unifiedCover||elements.image.files?.[0]));
+    const byId=new Map(additionalPhotos.map(p=>[String(p.id),p]));
+    if(d.photos){additionalPhotos.filter(p=>p.kind==="new"&&p.previewUrl).forEach(p=>URL.revokeObjectURL(p.previewUrl));const restored=d.photos.filter(p=>p.kind==="existing").map(p=>{const existing=byId.get(String(p.id));return existing&&{...existing,caption:p.caption,altText:p.altText};}).filter(Boolean);
+      const used=new Set(restored.map(p=>String(p.id)));additionalPhotos=[...restored,...additionalPhotos.filter(p=>p.kind==="existing"&&!used.has(String(p.id))&&!d.removed?.some(id=>String(id)===String(p.id)))];
+      retiredPhotoIds=d.removed||[];recoveredLocalPhotos=d.photos.filter(p=>p.kind==="new");
+      if(recoveredLocalPhotos.length||recoveredCoverNeeded)showMessage("Файлы не хранятся в черновике. Выберите заново обложку/фото в прежнем порядке; подписи и ссылки блоков восстановлены.","error");
+    }renderAdditionalPhotos();updatePreview();
   }
+  function capturePrivateNewsDraft(){const fields=Array.from(elements.newsForm.elements).filter(x=>x.id&&["news-title","news-date","news-summary","news-content","news-cover-fit","news-block-mode","news-published"].includes(x.id)).map(x=>[x.id,x.type==="checkbox"?x.checked:x.value]);
+    const cards=[...blockRoot.querySelectorAll(".news-block-card")],card=lastNewsFocus?.closest?.(".news-block-card");return {fields,extra:captureNewsExtras(),position:card?cards.indexOf(card):null};}
+  function restorePrivateNewsDraft(snapshot){for(const [id,value] of snapshot.fields||[]){const node=document.getElementById(id);if(!node||!elements.newsForm.contains(node)||!["news-title","news-date","news-summary","news-content","news-cover-fit","news-block-mode","news-published"].includes(id))continue;if(node.type==="checkbox")node.checked=Boolean(value);else node.value=value;}
+    // Restoring a draft is not permission to publish it. Keep current published status and require usual explicit save.
+    elements.published.checked=Boolean(editingItem?.published);restoreNewsExtras(snapshot.extra);applyCoverPreview();updatePreview();if(Number.isInteger(snapshot.position)){const card=blockRoot.querySelectorAll(".news-block-card")[snapshot.position];if(card){card.scrollIntoView({block:"center"});lastNewsFocus=card.querySelector("textarea,input,button");}}}
+  function bindNewsDraft(){window.SiteAdmin.bindDraft("news",newsDraftKey(),elements.newsForm,{version:editingItem?.updated_at??null,operationScope:"news:"+(editingItem?.id??"new"),capture:captureNewsExtras,restore:restoreNewsExtras});draftController?.open(newsDraftKey(),editingItem?.updated_at??null);}
 
   function closeEditor(skipConfirmation) {
+    if(mediaSelection?.isBusy())return;
     if (!skipConfirmation && !window.SiteAdmin.confirmDiscard("news")) {
       return;
     }
+    draftController?.close();mediaSelection?.close();
     window.SiteAdmin.stopDraft("news");
     editingItem = null;newsEventContext=null;renderNewsEventContext(null);const warning=document.getElementById("news-protocol-warning");if(warning){warning.hidden=true;warning.replaceChildren();}
     resetAdditionalPhotos();
@@ -498,7 +499,7 @@
     } else {
       window.FFTOTextPreview(elements.previewFullText, elements.content.value, "Полный текст появится здесь.", 3);
     }
-    elements.previewStatus.textContent = elements.published.checked ? "Опубликовано" : "Черновик";
+    elements.previewStatus.textContent = elements.published.checked ? (editingItem?.published?"Опубликовано · предпросмотр правок":"Будет опубликовано после сохранения") : "Черновик";
     elements.previewStatus.className = elements.published.checked
       ? "status status-published"
       : "status status-draft";
@@ -506,7 +507,7 @@
 
   function handlePreviewImage() {
     clearPreviewObjectUrl();
-    const file = elements.image.files && elements.image.files[0];
+    const file = unifiedCover || (elements.image.files && elements.image.files[0]);
 
     if (!file) {
       setPreviewImage(editingItem ? resolveAdminImageUrl(editingItem.image_url) : "");
@@ -521,6 +522,7 @@
       return;
     }
 
+    recoveredCoverNeeded=false;
     previewObjectUrl = URL.createObjectURL(file);
     setPreviewImage(previewObjectUrl, null);
     window.SiteAdmin.setDirty("news", true);
@@ -538,7 +540,7 @@
     defaults: [50, 27],
     onChange() {
       applyCoverPreview();
-      window.SiteAdmin.setDirty("news", true);
+      window.SiteAdmin.setDirty("news", true);draftController?.changed();
     }
   });
 
@@ -577,7 +579,7 @@
     additionalLoadToken += 1;
     newsPhotosReady = false;
     retiredPhotoIds = [];
-    recoveredLocalPhotos = [];
+    recoveredLocalPhotos = [];recoveredCoverNeeded=false;unifiedCover=null;unifiedCoverHash=null;unifiedCoverPath=null;lastNewsFocus=null;
     additionalPhotos.forEach((photo) => {
       if (photo.kind === "new" && photo.previewUrl) {
         URL.revokeObjectURL(photo.previewUrl);
@@ -657,22 +659,39 @@
       }
     }
 
-    files.forEach((file) => {
-      const old=recoveredLocalPhotos.find(p=>p.fileName===file.name);
+    const anonymous=recoveredLocalPhotos.filter(p=>!p.fileName);
+    if(anonymous.length&&anonymous.length===files.length&&!window.confirm("Связать выбранные файлы с отсутствующими местами черновика в указанном порядке? Проверьте соответствие исходных снимков."))return;
+    if(anonymous.length&&anonymous.length!==files.length){showMessage("Для черновика с другого устройства выберите все отсутствующие фото в прежнем порядке.","error");return;}
+    files.forEach((file,index) => {
+      const old=recoveredLocalPhotos.find(p=>p.fileName===file.name)||anonymous[index];
       if(old)recoveredLocalPhotos=recoveredLocalPhotos.filter(p=>p!==old);
       additionalPhotos.push({
         kind: "new",
         key: `new-${++additionalPhotoKey}`,
-        file,
+        file,unifiedHash:old?.unifiedHash,
         previewUrl: URL.createObjectURL(file),
         imagePath: old?.imagePath || createStoragePath(file.type, "additional"),
         caption: old?.caption || "",
         altText: old?.altText || ""
       });
     });
-    window.SiteAdmin.setDirty("news", true);
+    window.SiteAdmin.setDirty("news", true);draftController?.changed();
     renderAdditionalPhotos();
   }
+
+  function applyUnifiedMedia({cover,photos}){
+    const additions=photos.filter(r=>!additionalPhotos.some(p=>p.unifiedHash===r.hash));
+    if(additionalPhotos.length+additions.length>MAX_ADDITIONAL_PHOTOS)throw Error("В статье не более 10 дополнительных фотографий. Сократите выбор.");
+    if(cover&&unifiedCoverHash!==cover.hash){unifiedCover=new File([cover.file],cover.file.name,{type:cover.file.type,lastModified:cover.file.lastModified});unifiedCoverHash=cover.hash;const k="news-a5-cover:"+newsDraftKey()+":"+cover.hash;unifiedCoverPath=window.SiteAdmin.readLocal(k)||createStoragePath(cover.file.type,"");if(!window.SiteAdmin.writeLocal(k,unifiedCoverPath)){unifiedCover=null;unifiedCoverHash=null;unifiedCoverPath=null;throw Error("Журнал обложки недоступен. Файл не назначен.");}elements.image.value="";handlePreviewImage();}
+    for(const row of additions){const file=new File([row.file],row.file.name,{type:row.file.type,lastModified:row.file.lastModified});const previous=recoveredLocalPhotos.find(p=>p.unifiedHash===row.hash);if(previous)recoveredLocalPhotos=recoveredLocalPhotos.filter(p=>p!==previous);
+      additionalPhotos.push({kind:"new",key:`new-${++additionalPhotoKey}`,file,unifiedHash:row.hash,previewUrl:URL.createObjectURL(file),imagePath:previous?.imagePath||createStoragePath(file.type,"additional"),caption:row.caption,altText:row.alt});}
+    for(const row of photos){const existing=additionalPhotos.find(p=>p.unifiedHash===row.hash);if(existing){existing.caption=row.caption;existing.altText=row.alt;}}
+    const ordered=photos.map(r=>additionalPhotos.find(p=>p.unifiedHash===r.hash)).filter(Boolean);let position=0;additionalPhotos=additionalPhotos.map(p=>ordered.includes(p)?ordered[position++]:p);
+    window.SiteAdmin.setDirty("news",true);draftController?.changed();renderAdditionalPhotos();return "Фото назначены редактору. Разместите их в блоках статьи; файлы не отправлены.";}
+
+  function revokeUnifiedMedia(row){if(unifiedCoverHash===row.hash){unifiedCover=null;unifiedCoverHash=null;unifiedCoverPath=null;clearPreviewObjectUrl();setPreviewImage(editingItem?resolveAdminImageUrl(editingItem.image_url):"");}
+    const denied=additionalPhotos.filter(p=>p.unifiedHash===row.hash);for(const photo of denied){if(blockEditor?.removePath(photo.imagePath)===false){showMessage("Формат блока неизвестен; публикация заблокирована до проверки ссылок.","error");}if(photo.previewUrl)URL.revokeObjectURL(photo.previewUrl);}
+    additionalPhotos=additionalPhotos.filter(p=>p.unifiedHash!==row.hash);window.SiteAdmin.setDirty("news",true);draftController?.changed();renderAdditionalPhotos();}
 
   function renderAdditionalPhotos() {
     if (!elements.additionalPhotos) {
@@ -777,7 +796,7 @@
     const selected = additionalPhotos[index];
     additionalPhotos[index] = additionalPhotos[nextIndex];
     additionalPhotos[nextIndex] = selected;
-    window.SiteAdmin.setDirty("news", true);
+    window.SiteAdmin.setDirty("news", true);draftController?.changed();
     renderAdditionalPhotos();
   }
 
@@ -793,19 +812,22 @@
       retiredPhotoIds.push(photo.id);
     } else URL.revokeObjectURL(photo.previewUrl);
     additionalPhotos=additionalPhotos.filter(item=>item!==photo);
-    window.SiteAdmin.setDirty("news",true);
+    window.SiteAdmin.setDirty("news",true);draftController?.changed();
     renderAdditionalPhotos();
   }
 
   async function saveNews(event) {
     event.preventDefault();
-    if (!client || !currentUser || busy || !elements.newsForm.reportValidity()) {
+    if (!client || !currentUser || busy || mediaSelection?.isBusy() || !elements.newsForm.reportValidity()) {
       return;
     }
 
-    const selectedFile = elements.image.files && elements.image.files[0];
-    if (!editingItem && !selectedFile) {
-      showMessage("Для новой новости выберите фотографию.", "error");
+    const selectedFile = unifiedCover || (elements.image.files && elements.image.files[0]);
+    if(recoveredCoverNeeded&&!selectedFile){showMessage("Выберите обложку заново или отмените восстановленные правки.","error");return;}
+    if(!elements.published.checked&&(unifiedCover||additionalPhotos.some(p=>p.unifiedHash))){showMessage("Фото подборки остаются на устройстве до публикации. Используйте кнопку «Черновик» для текста и структуры.","error");return;}
+    if(editingItem?.published&&elements.published.checked&&!window.confirm("Сохранение изменит опубликованный материал. Проверьте предпросмотр. Продолжить?"))return;
+    if ((!editingItem || !editingItem.image_url) && !selectedFile) {
+      showMessage("Для сохранения новости нужна обложка. Без неё используйте «Черновик».", "error");
       elements.image.focus();
       return;
     }
@@ -867,7 +889,7 @@
     hideMessage();
     try {
       if (selectedFile) {
-        const cover=await window.SiteAdmin.uploadAsset(STORAGE_BUCKET,"",selectedFile,"news-cover");
+        const cover=await window.SiteAdmin.uploadAsset(STORAGE_BUCKET,"",selectedFile,"news-cover",selectedFile===unifiedCover?unifiedCoverPath:null);
         payload.image_path=cover.path;payload.image_url=cover.url;
       }
       const photos = [];

@@ -454,3 +454,7 @@ PR №91, production `5e9b23e4`, CI 51620540443 и Pages 51620901836 успеш�
 ### 25.12.2026 — последовательная интеграция T3 с A1/A2/A8/A9
 
 От `f8dd07b` + standalone `224f17f`; проверено `b8cf4b2`. 83/83, actual 6 сценариев на 4 ширинах, совместная schema rollback/inverse, сохранение owner toggle/недели/UUID. [Отчёт T3 integrated](FFTO_ROADMAP_T3_INTEGRATED_2026-12-25.md). T4/T5 не смешаны, временный 8892 остановлен.
+
+### 26.12.2026 — T4/A4 последовательная интеграция
+
+От `0d566c5` + standalone `b717a21`, runtime `4760223`. 85/85; actual A1/A2/A8 recovery/toggle/A9/T3/T4 4 widths; T4 immutable history/RLS, local PDF manual review, extra OCR 3→З; exact earlier guards/snapshots and rollback/inverse. [Отчёт и T5/T8 контракт](FFTO_ROADMAP_T4_INTEGRATED_2026-12-26.md). T5 не смешан, временный 8896 остановлен.

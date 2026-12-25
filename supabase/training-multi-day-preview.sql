@@ -158,7 +158,8 @@ begin
   end if;
 
   snapshot := jsonb_build_object('day',p_day,'action',p_action,'batch_id',batch.id,'reason',reason_text,
-    'lessons',lessons,'full_day',full_day,'notice_count',notice_count);
+    'lessons',lessons,'full_day',full_day,'notice_count',notice_count,
+    'skipped_started',skipped_started,'skipped_cancelled',skipped_cancelled,'skipped_moved_out',skipped_moved_out);
   if p_request is null then
     return jsonb_build_object('expected',snapshot,'message',message,'count',jsonb_array_length(lessons),
       'notice_count',notice_count,'restore_before',first_start,'skipped_started',skipped_started,'skipped_cancelled',skipped_cancelled,'skipped_moved_out',skipped_moved_out);
@@ -242,7 +243,7 @@ begin
  if p_requests is null or cardinality(p_requests)>31 or array_position(p_requests,null) is not null then
   raise invalid_parameter_value using message='Проверьте идентификаторы запросов.';
  end if;
- return query select ids.id,b.day,case when ids.id=b.id then 'cancel' else 'restore' end,
+ return query select ids.id,b.day,case when b.id is null then null when ids.id=b.id then 'cancel' else 'restore' end,
   b.id is not null,case when b.id is null then 'not_found' when q.id is null then 'saved'
    when q.state in ('pending','sending') then 'queued' when q.state='sent' then 'sent'
    when q.state='unknown' then 'unknown' when q.state in ('expired','superseded') then q.state else 'error' end

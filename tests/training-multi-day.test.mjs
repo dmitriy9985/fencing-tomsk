@@ -16,6 +16,11 @@ test('T6: optional reason, exact per-date counts and partial retry; no MAX, tran
  const before=await snapshot();const migration=await read('../supabase/training-multi-day-preview.sql');const old=(await db.query("select pg_get_functiondef('ffto_training_private.training_day_change(date,text,text,jsonb,uuid)'::regprocedure) d")).rows[0].d;
  await db.exec(migration.replace(/commit;\s*$/,'rollback;'));assert.deepEqual(await snapshot(),before);assert.equal((await db.query("select pg_get_functiondef('ffto_training_private.training_day_change(date,text,text,jsonb,uuid)'::regprocedure) d")).rows[0].d,old);
  await db.exec(migration);assert.deepEqual(await snapshot(),before);
+ // Before any new write, an exact inverse can restore the prior RPC and remove the new read API.
+ await db.exec(await read('../supabase/training-notification-format.sql'));
+ await db.exec('drop function public.training_day_request_status(uuid[])');
+ assert.deepEqual(await snapshot(),before);assert.equal((await db.query("select pg_get_functiondef('ffto_training_private.training_day_change(date,text,text,jsonb,uuid)'::regprocedure) d")).rows[0].d,old);
+ await db.exec(migration);assert.deepEqual(await snapshot(),before);
  const as=async(role,user,fn)=>{await db.query("select set_config('request.jwt.claim.sub',$1,false)",[user||'']);await db.exec('set role '+role);try{return await fn();}finally{await db.exec('reset role');}};
  const editor=fn=>as('authenticated',admin,fn);
  const run=async(day,action='cancel',reason=null,expected=null,id=null)=>(await db.query('select public.training_day_change($1,$2,$3,$4,$5) response',[day,action,reason,expected,id])).rows[0].response;

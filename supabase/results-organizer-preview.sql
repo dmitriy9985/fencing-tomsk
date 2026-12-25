@@ -27,6 +27,17 @@ for each row execute function public.guard_event_result_scope();
 -- stays allowed through its single column, protected by check_result_scope.
 revoke insert,update on public.competition_results from authenticated;
 grant update(published) on public.competition_results to authenticated;
+-- Unclassified historical visibility changes require the reviewed transaction, even
+-- when the requested action is merely unpublishing rather than classification.
+create function public.guard_legacy_result_publication() returns trigger language plpgsql set search_path='' as $$
+begin
+ if current_user in ('anon','authenticated') and old.result_scope is null and new.published is distinct from old.published then
+  raise exception 'Изменение публикации архива требует подтверждённого предпросмотра' using errcode='42501';
+ end if;
+ return new;
+end $$;
+create trigger guard_legacy_result_publication before update of published on public.competition_results
+for each row execute function public.guard_legacy_result_publication();
 revoke insert,update,delete on public.competition_result_entries from authenticated;
 alter function public.save_competition_result(bigint,timestamptz,jsonb,jsonb,bigint[]) rename to save_competition_result_unchecked;
 revoke all on function public.save_competition_result_unchecked(bigint,timestamptz,jsonb,jsonb,bigint[]) from public,anon,authenticated;
@@ -98,14 +109,18 @@ begin
  into row_preview,total,public_count from decisions;
  -- Every sibling which will be classified is shown, including drafts, even if no rows hide.
  with affected as (
-  select r.* from public.competition_results r where effective is not null and
-   ((r.id=p_id and r.result_scope is distinct from effective) or
-    (r.id is distinct from p_id and r.event_id=parent.event_id and r.result_scope is null))
+  select r.* from public.competition_results r where
+   (effective is not null and ((r.id=p_id and r.result_scope is distinct from effective) or
+    (r.id is distinct from p_id and r.event_id=parent.event_id and r.result_scope is null))) or
+   (r.id=p_id and r.result_scope is null and (r.published is distinct from coalesce(parent.published,false)
+    or (r.published and (cardinality(coalesce(p_removed_ids,'{}'))>0
+      or r.result_text is distinct from coalesce(parent.result_text,'')
+      or r.other_participants is distinct from parent.other_participants))))
  ), counts as (
   select r.id,r.title,r.published,r.result_scope,
    count(e.id) filter(where r.published and (r.result_scope is distinct from 'away' or public.result_is_tomsk_origin(e.participant_city))) before_public,
    case when r.id=p_id then public_count else count(e.id) filter(where r.published and (effective is distinct from 'away' or public.result_is_tomsk_origin(e.participant_city))) end after_public,
-   coalesce(jsonb_agg(e.id order by e.id) filter(where r.published and r.result_scope is distinct from 'away' and effective='away' and not public.result_is_tomsk_origin(e.participant_city)),'[]') hidden_ids,
+   coalesce(jsonb_agg(e.id order by e.id) filter(where r.published and (r.result_scope is distinct from 'away' or public.result_is_tomsk_origin(e.participant_city)) and ((r.id=p_id and (not coalesce(parent.published,false) or e.id=any(coalesce(p_removed_ids,'{}')))) or (effective='away' and not public.result_is_tomsk_origin(e.participant_city)))),'[]') hidden_ids,
    btrim(coalesce(r.result_text,''))<>'' or btrim(coalesce(r.other_participants,''))<>'' has_text
   from affected r left join public.competition_result_entries e on e.competition_result_id=r.id group by r.id,r.title,r.published,r.result_scope,r.result_text,r.other_participants
  ) select coalesce(jsonb_agg(to_jsonb(counts) order by id),'[]'),count(*)>0

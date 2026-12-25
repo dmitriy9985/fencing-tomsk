@@ -31,7 +31,7 @@
   let editingItem = null;
   let loaded = false;
   let working = false;
-  let scopePreview = null, previewGeneration = 0, previewTimer = null, selectedEvent = "";
+  let scopePreview = null, previewGeneration = 0, previewTimer = null, previewKey = null, selectedEvent = "";
   const scopeSource = document.getElementById("results-scope-source");
   const scopeCount = document.getElementById("results-scope-count");
   const scopeReasons = document.getElementById("results-scope-reasons");
@@ -467,7 +467,7 @@
       }
     } else {
       scope.disabled = false;
-      if (switched && !editingItem) scope.value = "";
+      if (switched) scope.value = "";
       scopeSource.textContent = editingItem && !scope.value ? "Архив: тип пока не подтверждён." : "Тип турнира не подтверждён. Выберите явно.";
     }
     if (previous !== scope.value) batch.render();
@@ -486,13 +486,16 @@
       (!scope.value && !editingItem) || (scopePreview.requires_confirmation && !scopeConfirm.checked);
   }
   function clearScopePreview() {
-    previewGeneration++; clearTimeout(previewTimer); scopePreview=null; scopeConfirm.checked=false;
+    previewGeneration++; clearTimeout(previewTimer); previewKey=null; scopePreview=null; scopeConfirm.checked=false;
     scopeArchive.hidden=true; scopeReasons.hidden=true; scopeRows.replaceChildren(); scopeArchiveRows.replaceChildren();
     scopeCount.textContent="Ожидается проверка сервера."; updateSaveAvailability();
   }
   function scheduleScopePreview() {
-    clearScopePreview();
     if (elements.editor.hidden) return;
+    const key=JSON.stringify(buildScopeArgs());
+    if(key===previewKey) return;
+    clearScopePreview();
+    previewKey=key;
     if (!scope.value && !editingItem) {scopeCount.textContent="Укажите организатора. Сохранение недоступно."; return;}
     const version=previewGeneration;
     previewTimer=setTimeout(()=>refreshScopePreview(version),250);
@@ -506,6 +509,7 @@
       renderScopePreview(data);
     } catch(error) {
       if(version!==previewGeneration) return;
+      previewKey=null;
       scopeCount.textContent="Проверка видимости недоступна: "+api.readableError(error,"повторите после изменения формы");
       updateSaveAvailability();
     }
@@ -563,6 +567,9 @@
     try {
       const check=await api.getClient().rpc("preview_competition_result_scope",args);
       if(check.error) throw check.error;
+      if (JSON.stringify(buildScopeArgs())!==JSON.stringify(args)) {
+        api.showMessage("Форма изменилась. Проверьте видимость заново.","error"); return;
+      }
       if(!check.data || check.data.conflict || (check.data.requires_confirmation && (!confirmed || confirmed!==check.data.confirmation_token))) {
         scopeConfirm.checked=false;renderScopePreview(check.data||{conflict:"Проверка не выполнена",total:0,public_count:0,hidden_count:0});
         api.showMessage("Последствия изменились. Проверьте видимость и подтвердите заново.","error");return;
@@ -597,8 +604,13 @@
 
   async function togglePublished(item) {
     if (working) return;
-    if (!item.published && !item.result_scope) {
-      openEditForm(item); api.showMessage("Укажите тип архивного соревнования и сохраните протокол с отметкой «Опубликовано».", "error"); return;
+    if (!item.result_scope) {
+      openEditForm(item);
+      if (editingItem !== item || elements.editor.hidden) return;
+      elements.published.checked = !item.published;
+      updatePreview();
+      api.setDirty(sectionName,true);
+      api.showMessage("Проверьте последствия изменения видимости архивного протокола и подтвердите их перед сохранением.", "error"); return;
     }
     setWorking(true);
     try {

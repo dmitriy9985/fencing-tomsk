@@ -32,6 +32,13 @@ test('A1 organizer inheritance, exact RLS preview, archive confirmation and dire
  await assert.rejects(editor(()=>db.exec("update competition_events set result_scope='ffto' where id=1")),{code:'42501'});
  await assert.rejects(editor(()=>db.exec("update competition_results set result_scope='away' where id=10")),{code:'42501'});
  await assert.rejects(editor(()=>db.exec("update competition_result_entries set participant_city='Томск' where id=20")),{code:'42501'});
+ await assert.rejects(editor(()=>db.exec("update competition_results set published=false where id=10")),{code:'42501'});
+ const oldStamp=(await db.query("select updated_at::text from competition_results where id=10")).rows[0].updated_at;
+ const unpublish={...payload(2,null,false),title:'Legacy sibling'};
+ const unpublishPreview=await editor(()=>preview(unpublish,[],10));
+ assert.equal(unpublishPreview.requires_confirmation,true);assert.equal(unpublishPreview.archive[0].before_public,2);assert.equal(unpublishPreview.archive[0].after_public,0);assert.deepEqual(unpublishPreview.archive[0].hidden_ids,[20,21]);
+ await assert.rejects(editor(()=>save(unpublish,[],null,10,oldStamp)),{code:'PT409'});assert.deepEqual(await snapshot(),before);
+
  await assert.rejects(as('authenticated',other,()=>preview(payload(1,null))),{code:'42501'});
  await assert.rejects(as('anon',null,()=>preview(payload(1,null))),{code:'42501'});
  const p=payload(2,'away');const reviewed=await editor(()=>preview(p));assert.equal(reviewed.requires_confirmation,true);assert.equal(reviewed.archive[0].before_public,2);assert.equal(reviewed.archive[0].after_public,1);assert.deepEqual(reviewed.archive[0].hidden_ids,[20]);

@@ -54,8 +54,8 @@ const server=http.createServer((req,res)=>{
     try {
       if(p==='/api/fixture'&&req.method==='GET'){
         let data;switch(url.searchParams.get('table')){
-          case 'competition_events':data=await rows('select * from competition_events order by start_date desc');break;
-          case 'competition_results':data=await rows(`select r.*,coalesce((select jsonb_agg(to_jsonb(e) order by e.sort_order,e.id) from competition_result_entries e where e.competition_result_id=r.id),'[]') entries,coalesce((select jsonb_agg(to_jsonb(h)) from competition_result_text_history h where h.competition_result_id=r.id),'[]') history from competition_results r order by r.competition_date desc`);break;
+          case 'competition_events':data=(await rows('select * from competition_events order by start_date desc')).map(r=>({...r,start_date:r.start_date?.toISOString().slice(0,10),end_date:r.end_date?.toISOString().slice(0,10)||null,sort_date:r.sort_date?.toISOString().slice(0,10)}));break;
+          case 'competition_results':data=await rows(`select r.*,coalesce((select jsonb_agg(to_jsonb(e) order by e.sort_order,e.id) from competition_result_entries e where e.competition_result_id=r.id),'[]') entries,coalesce((select jsonb_agg(to_jsonb(h)) from competition_result_text_history h where h.competition_result_id=r.id),'[]') history from competition_results r order by r.competition_date desc`);data=data.map(r=>({...r,competition_date:r.competition_date?.toISOString().slice(0,10)}));break;
           case 'news':data=[];break;
           default:return send(404,{error:'fixture table unavailable'});
         }return send(200,{data,error:null});
@@ -69,19 +69,20 @@ const server=http.createServer((req,res)=>{
         return send(200,{data,error:null});
       }
       if(req.method!=='GET'&&req.method!=='HEAD')return send(405,{error:'method denied'});
-      if(p==='/'||p==='/admin/'||p==='/admin/index.html'){
+      if(p==='/'){res.writeHead(302,{Location:'/admin/#results'});return res.end();}
+      if(p==='/admin/'||p==='/admin/index.html'){
         let html=await readFile(path.join(root,'admin/index.html'),'utf8');
         html=html.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/,'').replace(/<script[^>]+src="([^"]+)"[^>]*><\/script>/g,(tag,src)=>{const base=src.split('?')[0].split('/').pop();return adminAssets.has(base)&&base.startsWith('results')||jsAssets.has(base)?tag:'';});
         html=html.replace('</head>','<script defer src="/fixture-client.js"></script></head>');
         // Fixture installs SiteAdmin before the real results modules evaluate.
         html=html.replace('<script defer src="/fixture-client.js"></script>','').replace(/<script defer src="(?:\.\.\/)?js\/editor-markdown\.js"/, '<script defer src="/fixture-client.js"></script><script defer src="../js/editor-markdown.js"');
         html=html.replace('<main class="admin-main">','<main class="admin-main"><p class="message" role="status">ЛОКАЛЬНЫЙ СТЕНД A1 — только синтетические данные, сброс при перезапуске. Публикации и MAX отключены.</p>');
-        html=html.replace('href="../">Открыть сайт','href="/admin/#results">Локальный стенд');
+        html=html.replace('href="../">Открыть сайт','href="/admin/#results">Локальный стенд').replace('href="../" aria-label="Перейти на основной сайт"','href="/admin/#results" aria-label="Локальный стенд"');
         html=html.replace(/<a class="admin-nav-link"[^>]+data-section-link="(?!results")[^"]+"[^>]*>[^<]*<\/a>/g,'');
         return send(200,html,mime['.html']);
       }
       if(p==='/fixture-client.js')return send(200,await readFile(new URL('./a1-preview-client.js',import.meta.url)),mime['.js']);
-      const base=path.posix.basename(p), allowed=(p.startsWith('/admin/')&&adminAssets.has(base))||(p.startsWith('/js/')&&(jsAssets.has(base)||['news-blocks.css','news-cover.css'].includes(base)))||p==='/training/training.css'||/^\/images\/logo\/logoffto(?:-16)?\.png$/.test(p);
+      const base=path.posix.basename(p), allowed=(p===`/admin/${base}`&&adminAssets.has(base))||(p===`/js/${base}`&&(jsAssets.has(base)||['news-blocks.css','news-cover.css'].includes(base)))||p==='/training/training.css'||/^\/images\/logo\/logoffto(?:-16)?\.png$/.test(p)||p==='/images/logo/ffto-emblem-tgpu-144.webp';
       if(!allowed)return send(404,{error:'fixture resource unavailable'});
       return send(200,await readFile(path.join(root,p)),mime[path.extname(p)]||'application/octet-stream');
     }catch(e){return send(200,{data:null,error:{message:e.message,code:e.code||'FIXTURE'}});}

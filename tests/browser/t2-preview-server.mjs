@@ -128,6 +128,17 @@ await db.exec("drop function ffto_admin_internal.news_protocol_ack_apply(bigint,
 if(await t4Snapshot()!==t5before||await proc("public.save_admin_operation(uuid,timestamptz,text,jsonb)")!==t5wrapper)throw Error("T5 pre-write inverse mismatch");
 await db.exec(draftSQL);await db.exec(ackSQL);
 if(await t4Snapshot()!==t5before||await proc("public.save_admin_operation(uuid,timestamptz,text,jsonb)")!==t5newWrapper)throw Error("T5 reapply mismatch");
+const requirementSQL=await sql("event-material-requirements.sql"),requirementBefore=await t4Snapshot(),requirementWrapper=await proc("public.save_admin_operation(uuid,timestamptz,text,jsonb)");
+await db.exec(requirementSQL.replace(/commit;\s*$/,"rollback;"));
+if(await t4Snapshot()!==requirementBefore||await proc("public.save_admin_operation(uuid,timestamptz,text,jsonb)")!==requirementWrapper)throw Error("Requirement rollback mismatch");
+await db.exec(requirementSQL);
+const requirementNewWrapper=await proc("public.save_admin_operation(uuid,timestamptz,text,jsonb)");
+if(await t4Snapshot()!==requirementBefore||!["event_requirement","protocol_revision","event_link","news_protocol_ack_apply","public.admin_revision_write","public.save_competition_result"].every(x=>requirementNewWrapper.includes(x)))throw Error("Requirement migration changed legacy data/dispatch");
+await db.exec(JSON.parse(requirementWrapper).definition);
+await db.exec("drop function ffto_admin_internal.update_event_material_requirement(bigint,timestamptz,text,boolean,timestamptz);drop table public.competition_event_material_requirements;");
+if(await t4Snapshot()!==requirementBefore||await proc("public.save_admin_operation(uuid,timestamptz,text,jsonb)")!==requirementWrapper)throw Error("Requirement inverse mismatch");
+await db.exec(requirementSQL);
+if(await t4Snapshot()!==requirementBefore||await proc("public.save_admin_operation(uuid,timestamptz,text,jsonb)")!==requirementNewWrapper)throw Error("Requirement reapply mismatch");
 if(t5){await db.exec("update ffto_admin_internal.news_draft_control set enabled=true");await db.exec(`insert into competition_result_entries(id,competition_result_id,place,participant_name,participant_city) values(108,103,1,'Синтетическая скрытая строка','Омск');insert into competition_result_protocol_versions(result_id,version_no,source_sha256,source_format,confirmed_by,base_updated_at,result_updated_at,before_rows,after_rows,provenance) select id,1,repeat('a',64),'csv','${admin}',updated_at,updated_at,'[]','[]','[]' from competition_results where id in (103,104);`);}
 await db.query("select set_config('request.jwt.claim.sub',$1,false)",[admin]);await db.exec("set role authenticated");
 const rows=async(q,args=[]) => (await db.query(q,args)).rows;
@@ -139,7 +150,7 @@ const adminAssets=new Set(["shared.js","text-format.js","partners.js","cover-cro
 const mime={".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".html":"text/html; charset=utf-8",".png":"image/png",".webp":"image/webp",".csv":"text/csv; charset=utf-8",".svg":"image/svg+xml"};
 const csp="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'self'; frame-ancestors 'none'";
 const pixel=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==","base64");
-let lostResult=false,lostTraining=false,queue=Promise.resolve();
+let lostResult=false,lostTraining=false,lostRequirement=false,queue=Promise.resolve();
 async function bytes(req,max=2_000_000){let chunks=[],n=0;for await(const chunk of req){n+=chunk.length;if(n>max)throw Error("fixture request too large");chunks.push(chunk);}return Buffer.concat(chunks);}
 const dataOf=async(q,args)=> (await rows(q,args))[0]?.data;
 // Fixture-only adapter: production A9 still validates the actual storage public URL and object.
@@ -161,7 +172,7 @@ const server=http.createServer((req,res)=>{
     const table=url.searchParams.get("table");let data;
     if(table==="competition_results")data=(await rows(`select to_jsonb(r)||jsonb_build_object('entries',coalesce((select jsonb_agg(to_jsonb(e) order by e.sort_order,e.id) from competition_result_entries e where e.competition_result_id=r.id),'[]'),'history',coalesce((select jsonb_agg(to_jsonb(h)) from competition_result_text_history h where h.competition_result_id=r.id),'[]')) data from competition_results r order by r.competition_date desc`)).map(x=>x.data);
     else if(table==="competition_partners")data=(await rows("select to_jsonb(p)||jsonb_build_object('events',coalesce((select jsonb_agg(jsonb_build_object('event_id',ep.event_id)) from competition_event_partners ep where ep.partner_id=p.id),'[]')) data from competition_partners p")).map(x=>x.data);
-    else if(["admin_users","news","news_photos","competition_events","gallery_albums","gallery_photos","home_content","competition_event_partners","competition_event_news","competition_result_protocol_versions","training_slots","training_exceptions"].includes(table))
+    else if(["admin_users","news","news_photos","competition_events","gallery_albums","gallery_photos","home_content","competition_event_partners","competition_event_news","competition_event_material_requirements","competition_result_protocol_versions","training_slots","training_exceptions"].includes(table))
       data=(await rows("select to_jsonb(t) data from public."+table+" t")).map(x=>x.data);
     else return send(404,{data:null,error:{message:"Раздел недоступен на локальном стенде"}});
     if(table==="home_content")data=data.map(homeRead);
@@ -176,6 +187,7 @@ const server=http.createServer((req,res)=>{
     else if(t5&&name==="news_draft_save")data=await dataOf("select public.news_draft_save($1,$2,$3,$4,$5::jsonb) data",[args.p_key,args.p_expected,args.p_request,args.p_article_version,JSON.stringify(args.p_snapshot)]);
     else if(["save_admin_operation","admin_operation_receipt"].includes(name)){
       data=await dataOf("select public."+name+"($1,$2,$3,$4::jsonb) data",[args.p_request_id,args.p_started_at,args.p_operation,JSON.stringify(homePayload(args.p_payload))]);
+      if(lostRequirement&&name==="save_admin_operation"&&args.p_operation==="event_requirement"){lostRequirement=false;return send(200,{data:null,error:{message:"Имитация: ответ потерян после успешной локальной отметки"}});}
       if(lostResult&&name==="save_admin_operation"&&args.p_operation==="result"){lostResult=false;return send(200,{data:null,error:{message:"Имитация: ответ потерян после успешной локальной записи"}});}
     }else if(name==="training_day_change"){
       data=await dataOf("select public.training_day_change($1,$2,$3,$4::jsonb,$5::uuid) data",[args.p_day,args.p_action,args.p_reason,args.p_expected==null?null:JSON.stringify(args.p_expected),args.p_request??null]);
@@ -188,7 +200,7 @@ const server=http.createServer((req,res)=>{
    }
    if(req.method==="POST"&&p==="/api/fault"){
     if(!allowedPost||process.env.T2_TEST_FAULTS!=="1"&&process.env.T3_TEST_FAULTS!=="1")return send(403,{error:"disabled"});
-    const {mode}=JSON.parse(await bytes(req));if(mode==="lost-result")lostResult=true;else if(mode==="lost-training")lostTraining=true;else return send(400,{error:"invalid fault"});return send(200,{ok:true});
+    const {mode}=JSON.parse(await bytes(req));if(mode==="lost-result")lostResult=true;else if(mode==="lost-training")lostTraining=true;else if(mode==="lost-requirement")lostRequirement=true;else return send(400,{error:"invalid fault"});return send(200,{ok:true});
    }
    if(p==="/api/storage"||p==="/fixture-media"){
     const bucket=url.searchParams.get("bucket"),name=url.searchParams.get("path")||"",key=bucket+"/"+name;

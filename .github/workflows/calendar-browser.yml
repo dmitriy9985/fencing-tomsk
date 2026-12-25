@@ -34,6 +34,8 @@ on:
       - 'supabase/admin-home-review.sql'
       - 'tests/home-review-a9.test.mjs'
       - 'supabase/tournament-workspace.sql'
+      - 'supabase/event-material-requirements.sql'
+      - 'tests/browser/acceptance-tournament.mjs'
       - 'supabase/protocol-versions.sql'
       - 'supabase/news-private-drafts.sql'
       - 'supabase/news-protocol-acknowledgements.sql'
@@ -111,6 +113,7 @@ jobs:
           A8_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/training-a8-recovery.mjs
           A8_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/training-a8-toggle.mjs
           A9_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/home-a9-integrated.mjs
+          T3_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/acceptance-tournament.mjs
           T3_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/tournament-workspace.mjs
           T4_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/protocol-revisions.mjs
           node tests/browser/admin-safety.mjs

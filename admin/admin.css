@@ -292,6 +292,7 @@ input[type="file"] {
 }
 
 .button {
+  text-decoration: none;
   min-height: 44px;
   padding: 0 17px;
   border-radius: 999px;

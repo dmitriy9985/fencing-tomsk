@@ -28,6 +28,18 @@ test("T3 route, unique materials, search and program copy are deterministic and 
  const original={participant_groups:[{label:"Юниоры",birth_years:"2007–2013"}],schedule:[{date:"2025-12-25",category:"Юниоры",start_time:"10:00",note:"Уточнение"}],time_zone:"Asia/Tomsk",status_override:"cancelled",regulation_url:"https://old.invalid"};
  const copied=plain(api.copyProgram(original));assert.deepEqual(copied.schedule[0],{date:"",category:"Юниоры",start_time:"10:00",note:"Уточнение"});assert.equal(copied.time_zone,"Asia/Tomsk");assert(!("status_override" in copied));assert(!("regulation_url" in copied));assert.equal(original.schedule[0].date,"2025-12-25");
 });
+test("Acceptance search displays one human date and no index-only terms; optional kinds independent",async()=>{
+ const box={window:{},document:{getElementById:()=>null}};runInNewContext(await readFile(new URL("../admin/workspace.js",import.meta.url),"utf8"),box);
+ const api=box.window.FFTOAdminRoute;
+ const c={events:[{id:1,title:"Учебный турнир",start_date:"2026-12-25",location:"Томск",published:true}],results:[{id:2,event_id:1,title:"Протокол",competition_date:"2026-12-25",city:"Томск",published:true}],news:[{id:3,title:"Новость",date:"2026-12-25",published:false}],albums:[{id:4,event_id:1,title:"Альбом",event_date:"2026-12-25",published:false}],partners:[{id:5,name:"Партнёр"}],eventNews:[{event_id:1,news_id:3}],eventPartners:[{event_id:1,partner_id:5}],requirements:[]};
+ const index=api.searchIndex(c);
+ for(const row of index){assert(!row.description.includes("2026-12-25"));assert((row.description.match(/25\.12\.2026/g)||[]).length<=1);assert(!/турнир соревнование|протокол результат|новость статья|альбом фото|партнер логотип/.test(row.description));}
+ assert.equal(api.searchMatches(index,"новость 2026-12-25").length,1);assert.equal(api.searchMatches(index,"логотип Томск").length,1);
+ assert.equal(api.missingMaterials(c,c.events[0]).length,2);
+ c.requirements=[{event_id:1,news_optional:true,album_optional:false}];assert.deepEqual(Array.from(api.missingMaterials(c,c.events[0])),["нет опубликованного альбома"]);
+ c.requirements[0].album_optional=true;assert.equal(api.missingMaterials(c,c.events[0]).length,0);
+ c.results[0].published=false;assert.deepEqual(Array.from(api.missingMaterials(c,c.events[0])),["нет опубликованного результата"]);
+});
 test("T3 additive rollback, atomic direct news and one-link partner/album CAS, RLS and group-only zone",async t=>{
  const db=new PGlite();t.after(()=>db.close());
  await db.exec(`create role anon;create role authenticated;create schema auth;grant usage on schema auth to authenticated;
@@ -84,4 +96,25 @@ test("T3 additive rollback, atomic direct news and one-link partner/album CAS, R
  assert.equal((await db.query("select time_zone from competition_events where id=$1",[newZone.id])).rows[0].time_zone,"Asia/Tomsk");
  await assert.rejects(editor(()=>save(request("revision",{table:"competition_events",id:null,expected:null,fields:{title:"Missing zone",start_date:"2026-12-28",schedule:[{date:"2026-12-28",category:"Group",start_time:"10:30"}]},delete:false}))),{code:"23514"});
  assert.deepEqual((await db.query("select id,title,event_id,news_id,published from competition_results where id=31")).rows,[{id:31,title:"Legacy protocol",event_id:11,news_id:21,published:true}]);
+ // Acceptance migration runs atop existing A3/A2; exact prior A6 wrapper tested in canonical fixture.
+ const beforeRequirements=await snapshot(),oldWrapper=(await db.query("select pg_get_functiondef('public.save_admin_operation(uuid,timestamptz,text,jsonb)'::regprocedure) source")).rows[0].source,reqMigration=await sql("event-material-requirements.sql");
+ await db.exec(reqMigration.replace(/commit;\s*$/,"rollback;"));assert.deepEqual(await snapshot(),beforeRequirements);
+ assert.equal((await db.query("select to_regclass('public.competition_event_material_requirements') is null v")).rows[0].v,true);
+ assert.equal((await db.query("select pg_get_functiondef('public.save_admin_operation(uuid,timestamptz,text,jsonb)'::regprocedure) source")).rows[0].source,oldWrapper);
+ await db.exec(reqMigration);assert.deepEqual(await snapshot(),beforeRequirements);
+ const req=(kind,optional,expected=null)=>request("event_requirement",{event_id:11,event_expected:null,kind,optional,expected});
+ const markNews=req("news",true);markNews.p.event_expected=await revision("competition_events",11);
+ await assert.rejects(as("anon",null,()=>save(markNews)),{code:"42501"});await assert.rejects(as("authenticated",other,()=>save(markNews)),{code:"42501"});
+ const marked=await editor(()=>save(markNews));assert.equal(marked.news_optional,true);assert.equal(marked.album_optional,false);
+ assert.deepEqual(await editor(()=>save(markNews)),marked);
+ await assert.rejects(editor(()=>save({...markNews,p:{...markNews.p,optional:false}})),{code:"PT409"});
+ const stale=req("album",true);stale.p.event_expected=markNews.p.event_expected;await assert.rejects(editor(()=>save(stale)),{code:"PT409"});
+ const markAlbum=req("album",true,marked.updated_at);markAlbum.p.event_expected=markNews.p.event_expected;const both=await editor(()=>save(markAlbum));assert.equal(both.news_optional,true);assert.equal(both.album_optional,true);
+ const reverse=req("news",false,both.updated_at);reverse.p.event_expected=markNews.p.event_expected;const remaining=await editor(()=>save(reverse));assert.equal(remaining.news_optional,false);assert.equal(remaining.album_optional,true);
+ assert.equal((await db.query("select count(*)::int v from public.competition_event_material_requirements")).rows[0].v,1);
+ await assert.rejects(as("anon",null,()=>db.query("select * from public.competition_event_material_requirements")),{code:"42501"});
+ assert.equal((await as("authenticated",other,()=>db.query("select count(*)::int v from public.competition_event_material_requirements"))).rows[0].v,0);
+ await assert.rejects(editor(()=>db.query("update public.competition_event_material_requirements set news_optional=true")),{code:"42501"});
+ assert.deepEqual(await snapshot(),beforeRequirements);
+
 });

@@ -2,6 +2,10 @@
 
 Обновлено 26 декабря 2026 года по Томску.
 
+## 26.12.2026 — итоговая приёмка: три замечания владельца
+
+От `9e897d8740001fa9f3c204a67ae3700e48ba8eab`, локальная ветка `local/ffto-acceptance-20261226`. [Отчёт приёмки](FFTO_FINAL_ACCEPTANCE_2026-12-26.md). Кнопки без подчёркиваний, поиск без дубля дат/служебных синонимов, необязательность новостей и альбомов на уровне турнира с независимым CAS/receipt/RLS, не затрагивающая публикацию. 88/88 Node/PGlite/XLSX без skip, acceptance actual 4 widths PASS; production и прежний owner preview не затронуты. Миграция `event-material-requirements.sql` после T8 ack; реальное резервное копирование/восстановление и выпуск отдельно, закрытые функции выключены. Полный сценарий T3/T4 и последующий регресс продолжаются; текущий коммит — проверенная локальная точка исправлений.
+
 ## 26.12.2026 — T8, единый локальный кандидат A1–A9
 
 [Финальная traceability, тесты, SQL и предпросмотр](FFTO_ROADMAP_T8_FINAL_2026-12-26.md). От be507e3 + T5 4a81e48, новая ветка local/ffto-roadmap-final-20261226. 87/87 Node/PGlite/XLSX без skip, actual 4 widths A1/A2/A8/A9/T3/T4 и T5 screen/protocol warning; private draft/media full 3 widths, полный legacy browser регресс PASS. A1+A2+A8 приняты владельцем, checkbox toggle сохранён; все 9 доступны в одном synthetic стенде http://127.0.0.1:8895/admin/#desk (PID 86786, launchctl, loopback, config404/fault403). Runtime 084e6ab, текущая точка — commit с записью. Production данные/код/MAX/Work/Codex не изменялись; T5 закрытые данные/фото real gates disabled, будущий actual backup/restore, правовой допуск, CI/real Storage/PostgREST/MAX, физический iPhone и deploy отдельно. A9 справочная карта, не full CRUD. После проверки остановить только этот preview.

@@ -47,17 +47,22 @@ function related(c,eventId){
  const partners=c.partners.filter(p=>ids.has(Number(p.id)));
  return {results,albums,news,partners};
 }
+function uniqueParts(parts){const seen=new Set();return parts.filter(x=>{const key=normalize(x);if(!key||seen.has(key))return false;seen.add(key);return true;});}
+function missingMaterials(c,e,links=related(c,e.id)){
+ const preference=(c.requirements||[]).find(x=>Number(x.event_id)===Number(e.id));
+ return [!links.results.some(r=>r.published)&&"нет опубликованного результата",!preference?.news_optional&&!links.news.some(n=>n.published)&&"нет опубликованной новости",!preference?.album_optional&&!links.albums.some(a=>a.published)&&"нет опубликованного альбома"].filter(Boolean);
+}
 function searchIndex(c){
- const out=[],push=(section,id,title,parts,published)=>{if(!validId(id))return;out.push({section,id:Number(id),title:String(title||"Без названия"),description:parts.filter(Boolean).join(" · "),published,hay:normalize([labels[section],title,id,...parts,published==null?"":status(published)].join(" "))});};
- c.events.forEach(e=>push("tournament",e.id,e.title,[eventDate(e),e.start_date,e.location,e.category_label,e.document_title,e.regulation_url?"положение документы":"","турнир соревнование календарь"],e.published));
- c.results.forEach(r=>push("results",r.id,r.title,[dateLabel(r.competition_date),r.competition_date,r.city,r.category,"протокол результат",c.events.find(e=>Number(e.id)===Number(r.event_id))?.title],r.published));
- c.news.forEach(n=>{const ids=new Set([...c.eventNews.filter(x=>Number(x.news_id)===Number(n.id)).map(x=>Number(x.event_id)),...c.results.filter(x=>Number(x.news_id)===Number(n.id)&&x.event_id).map(x=>Number(x.event_id))]);const contexts=c.events.filter(e=>ids.has(Number(e.id))).flatMap(e=>[e.title,e.location]);push("news",n.id,n.title,[dateLabel(n.date),n.date,"новость статья",...contexts],n.published);});
- c.albums.forEach(a=>push("gallery",a.id,a.title,[dateLabel(a.event_date),a.event_date,"альбом фото",...c.events.filter(e=>Number(e.id)===Number(a.event_id)).flatMap(e=>[e.title,e.location])],a.published));
- c.partners.forEach(p=>{const ids=new Set(c.eventPartners.filter(link=>Number(link.partner_id)===Number(p.id)).map(link=>Number(link.event_id)));push("partners",p.id,p.name,["партнер логотип",...c.events.filter(e=>ids.has(Number(e.id))).flatMap(e=>[e.title,e.location])],null);});
+ const out=[],push=(section,id,title,display,keywords,published)=>{if(!validId(id))return;const parts=uniqueParts(display).filter(x=>normalize(x)!==normalize(title));out.push({section,id:Number(id),title:String(title||"Без названия"),description:parts.join(" · "),published,hay:normalize([labels[section],title,id,...parts,...keywords,published==null?"":status(published)].join(" "))});};
+ c.events.forEach(e=>push("tournament",e.id,e.title,[eventDate(e),e.location,e.category_label,e.document_title],[e.start_date,e.end_date,e.regulation_url?"положение документы":"","турнир соревнование календарь"],e.published));
+ c.results.forEach(r=>push("results",r.id,r.title,[dateLabel(r.competition_date),r.city,r.category,c.events.find(e=>Number(e.id)===Number(r.event_id))?.title],[r.competition_date,"протокол результат"],r.published));
+ c.news.forEach(n=>{const ids=new Set([...c.eventNews.filter(x=>Number(x.news_id)===Number(n.id)).map(x=>Number(x.event_id)),...c.results.filter(x=>Number(x.news_id)===Number(n.id)&&x.event_id).map(x=>Number(x.event_id))]);const contexts=c.events.filter(e=>ids.has(Number(e.id))).flatMap(e=>[e.title,e.location]);push("news",n.id,n.title,[dateLabel(n.date),...contexts],[n.date,"новость статья"],n.published);});
+ c.albums.forEach(a=>push("gallery",a.id,a.title,[dateLabel(a.event_date),...c.events.filter(e=>Number(e.id)===Number(a.event_id)).flatMap(e=>[e.title,e.location])],[a.event_date,"альбом фото"],a.published));
+ c.partners.forEach(p=>{const ids=new Set(c.eventPartners.filter(link=>Number(link.partner_id)===Number(p.id)).map(link=>Number(link.event_id)));push("partners",p.id,p.name,c.events.filter(e=>ids.has(Number(e.id))).flatMap(e=>[e.title,e.location]),["партнер логотип"],null);});
  return out;
 }
 function searchMatches(index,q){const tokens=normalize(q).split(" ").filter(Boolean);return tokens.length?index.filter(x=>tokens.every(t=>x.hay.includes(t))):index;}
-window.FFTOAdminRoute=Object.freeze({labels,parse:parseRoute,format:formatRoute,navigate,remember,exactDay,eventDate,copyProgram,related,searchIndex,searchMatches});
+window.FFTOAdminRoute=Object.freeze({labels,parse:parseRoute,format:formatRoute,navigate,remember,exactDay,eventDate,copyProgram,related,missingMaterials,searchIndex,searchMatches});
 if(!api||!$("desk-content"))return; // pure functions also usable by offline tests
 
 let catalog=null,request=0,searchRequest=0,searchRows=[],selectedSearch=-1,searchTrigger=null,eventActive=null,mutation=false;
@@ -68,7 +73,8 @@ const specs=[
  ["albums","gallery_albums","id,event_id,title,event_date,published,updated_at",["id"]],
  ["partners","competition_partners","id,name,website_url,updated_at",["id"]],
  ["eventPartners","competition_event_partners","event_id,partner_id",["event_id","partner_id"]],
- ["eventNews","competition_event_news","event_id,news_id",["event_id","news_id"]]
+ ["eventNews","competition_event_news","event_id,news_id",["event_id","news_id"]],
+ ["requirements","competition_event_material_requirements","event_id,news_optional,album_optional,updated_at",["event_id"]]
 ];
 async function readAll(client,table,fields,keys){
  const records=[];const limit=200;
@@ -121,14 +127,13 @@ function renderDesk(c){
  ]);
  root.append(card("Быстрые действия",quick));
  const today=api.todayAsInputValue(),upcoming=c.events.filter(e=>e.sort_date&&(e.end_date||e.sort_date)>=today&&e.status_override!=="cancelled").sort((a,b)=>String(a.sort_date).localeCompare(String(b.sort_date))).slice(0,8);
- const needs=c.events.filter(e=>e.published&&e.start_date&&(e.end_date||e.start_date)<today&&e.status_override!=="cancelled").sort((a,b)=>String(b.start_date).localeCompare(String(a.start_date))).map(e=>({e,links:related(c,e.id)})).filter(({links})=>!links.results.some(r=>r.published)||!links.news.some(n=>n.published)||!links.albums.some(a=>a.published)).slice(0,8);
+ const needs=c.events.filter(e=>e.published&&e.start_date&&(e.end_date||e.start_date)<today&&e.status_override!=="cancelled").sort((a,b)=>String(b.start_date).localeCompare(String(a.start_date))).map(e=>({e,missing:missingMaterials(c,e)})).filter(({missing})=>missing.length).slice(0,8);
  const drafts=searchIndex(c).filter(r=>r.published===false).sort((a,b)=>a.title.localeCompare(b.title,"ru"));
  const local=(api.listLocalDrafts?.()||[]).map(d=>({d,route:draftRoute(d)})).filter(x=>x.route);
  const draftList=[...local.map(({d,route})=>itemRow(recordTitle(c,route.section,route.id)||labels[route.section],"Локальный несохранённый черновик", [anchor("Восстановить",route)],"В этой вкладке")),
   ...drafts.slice(0,12).map(r=>itemRow(r.title,r.description,[anchor("Открыть",{section:r.section==="tournament"?"calendar":r.section,id:r.id})],"Черновик"))];
  if(drafts.length>12)draftList.push(empty("Ещё "+(drafts.length-12)+" черновиков доступны через общий поиск."));
- root.append(card("Незавершённые задачи · проверить комплект",listRows(needs.map(({e,links})=>itemRow(e.title,nudge(eventDate(e),[
-  !links.results.some(r=>r.published)&&"нет опубликованного результата",!links.news.some(n=>n.published)&&"нет опубликованной новости",!links.albums.some(a=>a.published)&&"нет опубликованного альбома"].filter(Boolean).join("; ")),[anchor("Материалы",{section:"tournament",id:e.id})])),"Нет завершённых турниров с неполным опубликованным комплектом по доступным данным.")));
+ root.append(card("Незавершённые задачи · проверить комплект",listRows(needs.map(({e,missing})=>itemRow(e.title,nudge(eventDate(e),missing.join("; ")),[anchor("Материалы",{section:"tournament",id:e.id})])),"Нет завершённых турниров с неполным опубликованным комплектом по доступным данным.")));
  root.append(card("Черновики",listRows(draftList,"Черновиков нет.")));
  root.append(card("Ближайшие турниры",listRows(upcoming.map(e=>itemRow(e.title,nudge(eventDate(e),e.location),[anchor("Материалы",{section:"tournament",id:e.id})],status(e.published))),"Ближайшие турниры не найдены.")));
 }
@@ -149,11 +154,29 @@ async function linkOne(e,kind,m,attach){
  }catch(error){const feedback=$("tournament-feedback");feedback.hidden=false;feedback.textContent=api.readableError(error,"Не удалось изменить связь. Обновите данные, повтор не создаст дубль.");feedback.className="message error";}
  finally{mutation=false;api.setSectionBusy("tournament",false);if(accepted||eventActive===e.id)await activateTournament(e.id);}
 }
+function requirementScope(eventId,kind){return "t3-requirement:"+eventId+":"+kind;}
+function requirementPending(eventId,kind){const pending=api.readLocal("operation:"+requirementScope(eventId,kind));try{const p=JSON.parse(pending?.payload);if(pending.operation==="event_requirement"&&p.event_id===eventId&&p.kind===kind)return p;}catch{}return null;}
+async function saveRequirement(e,kind,optional,preference){
+ if(mutation)return;mutation=true;api.setSectionBusy("tournament",true);
+ const key=requirementScope(e.id,kind),payload=requirementPending(e.id,kind)||{event_id:e.id,event_expected:e.updated_at,kind,optional,expected:preference?.updated_at??null};
+ const controls=[...$("tournament-content").querySelectorAll('[data-material-requirement]')];controls.forEach(b=>b.disabled=true);
+ const feedback=$("tournament-feedback");feedback.hidden=false;
+ try{await api.saveOperation(key,"event_requirement",payload);feedback.textContent="Требование к материалам сохранено. Публикация не изменена.";feedback.className="message success";}
+ catch(error){feedback.textContent=api.readableError(error,"Не удалось подтвердить отметку. Повторите проверку, не меняя другие данные.");feedback.className="message error";}
+ finally{mutation=false;api.setSectionBusy("tournament",false);if(eventActive===e.id)await activateTournament(e.id);}
+}
+function requirementControl(e,kind,preference){
+ const optional=Boolean(preference?.[kind+"_optional"]),pending=requirementPending(e.id,kind),wrap=node("div",null,"t3-requirement");
+ const button=btn(pending?"Проверить сохранение отметки":optional?"Сделать обязательными":"Отметить необязательными",()=>saveRequirement(e,kind,!optional,preference));button.dataset.materialRequirement=kind;button.setAttribute("aria-label",(kind==="news"?"Новости: ":"Альбомы: ")+button.textContent);
+ wrap.append(chip(optional?"Необязательные":"Обязательные"),button);if(pending)wrap.append(empty("Исход предыдущей операции уточняется."));
+ return wrap;
+}
 function renderTournament(c,id){
  const root=$("tournament-content"),e=c.events.find(x=>Number(x.id)===Number(id));root.replaceChildren();
  if(!e){root.append(empty("Турнир не найден или недоступен."),anchor("К календарю",{section:"calendar"}));return;}
- eventActive=e.id;const linked=related(c,id);
+ eventActive=e.id;const linked=related(c,id),preference=c.requirements.find(r=>Number(r.event_id)===Number(id));
  const header=node("section",null,"panel t3-tournament-head");header.append(node("p","Турнир №"+e.id,"eyebrow"),node("h2",e.title),node("p",nudge(eventDate(e),e.location),"muted"),chip(status(e.published)),chip(e.result_scope==="away"?"Выезд":e.result_scope==="ffto"?"ФФТО":"Тип не подтверждён"),actionList([anchor("Изменить событие",{section:"calendar",id:e.id}),anchor("Календарь",{section:"calendar"}),btn("Обновить комплект",()=>activateTournament(e.id))]));
+ header.append(empty("Отметки необязательности влияют только на список незавершённых задач; материалы остаются доступными."));
  root.append(header);
  const resultBody=listRows(linked.results.map(r=>itemRow(r.title,nudge(dateLabel(r.competition_date),r.city),[anchor("Открыть",{section:"results",id:r.id}),anchor("Снять связь в редакторе",{section:"results",id:r.id,event:"none"})],status(r.published))),"Протоколы ещё не добавлены.");
  resultBody.prepend(actionList([anchor("+ Новый протокол",{section:"results",id:"new",event:e.id},"button button-primary")]));
@@ -164,11 +187,11 @@ function renderTournament(c,id){
   const note=[direct?"Прямая связь в админке":null,...derived.map(x=>"Протокол №"+x.id),!publishedResult?"Публичный путь появится после связанного опубликованного результата; прямая связь сама по себе не публикуется.":null].filter(Boolean).join(" · ");
   return itemRow(n.title,nudge(dateLabel(n.date),note),[anchor("Открыть",{section:"news",id:n.id}),...(direct?[btn("Снять прямую связь",()=>linkOne(e,"news",n,false))]:[])],status(n.published));
  }),"Связанные новости пока не добавлены.");
- newsBody.prepend(actionList([anchor("+ Новая новость",{section:"news",id:"new",event:e.id},"button button-primary")]));
+ newsBody.prepend(requirementControl(e,"news",preference),actionList([anchor("+ Новая новость",{section:"news",id:"new",event:e.id},"button button-primary")]));
  newsBody.append(selectLink("Прямая связь с существующей новостью",c.news.filter(n=>!linked.news.some(x=>Number(x.id)===Number(n.id)&&x.sources.some(s=>s.kind==="direct"))),n=>linkOne(e,"news",n,true)),empty("Одна новость может быть связана с несколькими турнирами; публикация независима от протокола."));
  root.append(card("Новости · "+linked.news.length,newsBody));
  const albumBody=listRows(linked.albums.map(a=>itemRow(a.title,dateLabel(a.event_date),[anchor("Открыть",{section:"gallery",id:a.id}),btn("Снять связь",()=>linkOne(e,"album",a,false))],status(a.published))),"Альбомы пока не добавлены.");
- albumBody.prepend(actionList([anchor("+ Новый альбом",{section:"gallery",id:"new",event:e.id},"button button-primary")]));
+ albumBody.prepend(requirementControl(e,"album",preference),actionList([anchor("+ Новый альбом",{section:"gallery",id:"new",event:e.id},"button button-primary")]));
  albumBody.append(selectLink("Привязать самостоятельный альбом",c.albums.filter(a=>!a.event_id),a=>linkOne(e,"album",a,true)));
  root.append(card("Альбомы · "+linked.albums.length,albumBody));
  const docs=[e.regulation_url&&{label:"Положение турнира",url:e.regulation_url,source:"Календарь"},e.document_url&&{label:e.document_title||"Дополнительный документ",url:e.document_url,source:"Календарь"},...linked.results.filter(r=>r.protocol_url).map(r=>({label:r.title,url:r.protocol_url,source:"Протокол №"+r.id}))].filter(x=>x&&safeExternal(x.url));
@@ -192,7 +215,7 @@ $("desk-refresh").addEventListener("click",()=>loadFor("desk"));
 const dialog=$("admin-search-dialog"),input=$("admin-search-input"),resultList=$("admin-search-results"),hint=$("admin-search-status");
 function resetSearch(){searchRows=[];selectedSearch=-1;resultList.replaceChildren();}
 function renderSearch(){
- const matches=searchMatches(searchIndex(catalog||{events:[],results:[],news:[],albums:[],partners:[]}),input.value);
+ const matches=searchMatches(searchIndex(catalog||{events:[],results:[],news:[],albums:[],partners:[],eventNews:[],eventPartners:[]}),input.value);
  searchRows=matches.slice(0,40);selectedSearch=searchRows.length?0:-1;resultList.replaceChildren();
  searchRows.forEach((r,i)=>{
  const a=anchor(r.title,{section:r.section,id:r.id},"t3-search-result");a.id="admin-search-result-"+i;a.dataset.searchIndex=i;a.setAttribute("role","option");

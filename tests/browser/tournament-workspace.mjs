@@ -51,6 +51,19 @@ try{
    await page.click("#results-save-button");await expect(page.locator("#tournament-content")).toContainText("Протокол T3 "+width+"-"+i+" "+run);
   }
   assert.equal((await get("competition_results")).filter(r=>r.event_id===event.id).length,2);
+  // Continue the same event through an actual reviewed version, not a separate seeded event.
+  const firstProtocol=(await get("competition_results")).find(r=>r.event_id===event.id&&r.title==="Протокол T3 "+width+"-1 "+run);
+  assert(firstProtocol?.entries.length===1);
+  await hash("#results/"+firstProtocol.id);await expect(page.locator("#protocol-revision-file")).toBeVisible();
+  await page.check("#protocol-revision-approval");
+  await page.locator("#protocol-revision-file").setInputFiles({name:"tournament-revision.csv",mimeType:"text/csv",buffer:Buffer.from("Место;Участник;Город;Оружие\n2;Учебный участник 1;Томск;Шпага")});
+  await expect(page.locator("#protocol-revision-output")).toContainText("Изменения: 1");
+  await page.click("#protocol-revision-apply");await expect(page.locator("#results-save-button")).toBeEnabled();await page.click("#results-save-button");
+  await expect(page.locator("#results-editor")).toBeHidden();
+  const corrected=(await get("competition_results")).find(r=>r.id===firstProtocol.id),version=(await get("competition_result_protocol_versions")).filter(v=>v.result_id===firstProtocol.id);
+  assert.equal(corrected.entries[0].id,firstProtocol.entries[0].id);assert.equal(corrected.entries[0].place,2);assert.equal(version.length,1);
+  await hash("#news/"+createdNews.id);await expect(page.locator("#news-protocol-warning")).toContainText("Проверьте расхождения");await expect(page.locator("#news-content")).toHaveValue("Синтетический текст");
+  await page.click("#cancel-button");await hash("#tournament/"+event.id);await expect(page.locator("#tournament-content")).toContainText(title);
   const newsCard=page.locator("#tournament-content .t3-card").filter({has:page.getByRole("heading",{name:"Новости · 1",exact:true})});
   await expect(newsCard.locator(".t3-row")).toHaveCount(1);
   await expect(newsCard).toContainText("Протокол №");
@@ -81,6 +94,6 @@ try{
   if(width<500){await expect(page.locator("#admin-current-section")).toHaveText("Материалы турнира");await page.click("#admin-nav-toggle");await expect(page.locator("#admin-nav-toggle")).toHaveAttribute("aria-expanded","true");await page.locator("#admin-sections-nav").getByRole("link",{name:"Рабочий стол",exact:true}).click();await expect(page.locator("#desk-title")).toBeVisible();await expect(page.locator("#admin-nav-toggle")).toHaveAttribute("aria-expanded","false");}
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"horizontal overflow");
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
-  await page.close();console.log("T3 "+width+"px PASS: new event/copy zone, independent news, two result links deduped, album ID, one partner link, direct routes, filters/week, keyboard search and mobile menu");
+  await page.close();console.log("T3 "+width+"px PASS: new event/copy zone, independent news, two result links deduped, same-event corrected version and news warning, album ID, one partner link, direct routes, filters/week, keyboard search and mobile menu");
  }
 }finally{await browser.close();}

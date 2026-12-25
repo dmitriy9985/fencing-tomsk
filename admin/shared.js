@@ -35,7 +35,7 @@
     prepareImage,
     createStoragePath,
     getPublicUrl,
-    saveOperation,saveRevision,deleteRevision,showConflict,uploadAsset,bindDraft,clearDraft,stopDraft,readLocal:getStored,writeLocal:setStored
+    saveOperation,hasExactPendingOperation,saveRevision,deleteRevision,showConflict,uploadAsset,bindDraft,clearDraft,stopDraft,readLocal:getStored,writeLocal:setStored
   });
 
   window.addEventListener("beforeunload", (event) => {
@@ -73,6 +73,10 @@
     return /^(?:PT409|(?:22|23|42)[A-Z0-9]{3}|PGRST(?:1\d\d|2\d\d))$/.test(code);
   }
   function opError(message, code="T2_UNCERTAIN") { return Object.assign(new Error(message),{code}); }
+  function hasExactPendingOperation(scope,operation,payload){
+    const key="operation:"+scope,prior=pendingOperations.get(key)||getStored(key);
+    return Boolean(prior&&prior.operation===operation&&prior.payload===JSON.stringify(stable(payload)));
+  }
   async function saveOperation(scope, operation, payload) {
     if (!client || !user) throw opError("Сессия завершена.","42501");
     const key="operation:"+scope;
@@ -131,6 +135,7 @@
     const panel=createElement("section",{className:"t2-conflict"});
     panel.style.cssText="border:1px solid #b37316;padding:12px;margin:12px 0;border-radius:8px";
     panel.append(createElement("strong",{text:"Конфликт версий — ваши правки сохранены в форме."}));
+    if(error?.message)panel.append(createElement("p",{text:error.message}));
     const grid=createElement("div");grid.style.cssText="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px";
     for(const [title,value] of [["Ваши правки",local],["Текущая версия сервера",serverRecord]]){
       const box=createElement("details");box.open=true;
@@ -176,8 +181,8 @@
     }
     return {path:entry.path,url:getPublicUrl(bucket,entry.path)};
   }
-  function snapshotForm(form){
-    return Array.from(form.elements).filter(x=>x.id&&["INPUT","SELECT","TEXTAREA"].includes(x.tagName)&&x.type!=="file"&&!["submit","button","reset","password"].includes(x.type)).map(x=>[x.id, x.type==="checkbox"?x.checked:x.value]);
+  function snapshotForm(form,exclude=[]){
+    return Array.from(form.elements).filter(x=>x.id&&!exclude.includes(x.id)&&["INPUT","SELECT","TEXTAREA"].includes(x.tagName)&&x.type!=="file"&&!["submit","button","reset","password"].includes(x.type)).map(x=>[x.id, x.type==="checkbox"?x.checked:x.value]);
   }
   function restoreForm(form,fields) {
     for(const [id,value] of fields||[]){
@@ -193,11 +198,13 @@
     form.querySelector(".t2-conflict")?.remove();
     form.querySelectorAll("[data-t2-resolved]").forEach(x=>{x.disabled=false;delete x.dataset.t2Resolved;});
     const logical="draft:"+section+":"+key;
-    let disposed=false;
+    let disposed=false,draftAvailable=true,warned=false;
     function persist() {
-      if(disposed||!isDirty(section))return;
+      if(disposed||!isDirty(section))return draftAvailable;
       const files=Array.from(form.elements).filter(x=>x.type==="file").flatMap(x=>Array.from(x.files||[],f=>f.name));
-      setStored(logical,{fields:snapshotForm(form),extra:options.capture?.(),version:options.version??null,files,at:new Date().toISOString()});
+      draftAvailable=setStored(logical,{fields:snapshotForm(form,options.exclude||[]),extra:options.capture?.(),version:options.version??null,files,at:new Date().toISOString()});
+      if(!draftAvailable&&!warned){warned=true;showMessage("Браузер не сохранил черновик. Не закрывайте вкладку, пока не сохраните или не скопируете правки.","error");}
+      return draftAvailable;
     }
     function cleanupBanner(){form.querySelector(".t2-draft-banner")?.remove();form.querySelector(".t2-operation-banner")?.remove();}
     function dispose(){disposed=true;form.removeEventListener("input",persist);form.removeEventListener("change",persist);cleanupBanner();}
@@ -324,7 +331,8 @@
       return true;
     }
 
-    const confirmed = window.confirm("Есть несохранённые изменения. Уйти? Текст локального черновика останется в этой вкладке, если для раздела включено восстановление; выбранные файлы потребуется выбрать снова.");
+    const stored=draftBindings.get(name)?.persist();
+    const confirmed = window.confirm(stored ? "Есть несохранённые изменения. Уйти? Текст черновика останется в этой вкладке; выбранные файлы потребуется выбрать снова." : "Есть несохранённые изменения. Локальное восстановление не подтверждено. Уйти с риском потери правок?");
     if (confirmed) {
       draftBindings.get(name)?.persist();
       dirtySections.delete(name);

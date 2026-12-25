@@ -317,7 +317,9 @@ async function run() {
       const [updated] = await Promise.all([
         p.waitForResponse(
           (r) =>
-            r.request().method() === "PATCH" && r.url().includes("id=eq.8"),
+            r.request().method() === "POST" && r.url().includes("/rpc/save_admin_operation")
+            && r.request().postDataJSON().p_payload?.table === "competition_events"
+            && r.request().postDataJSON().p_payload?.id === 8,
         ),
         activate(p.locator("#calendar-save-button")),
       ]);

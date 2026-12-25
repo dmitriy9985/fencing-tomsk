@@ -51,6 +51,7 @@
   let entryPage = 0;
   const batch = window.FFTOResultEditor.setup({
     entries: () => formEntries, scope: () => scope.value,
+    onChange:()=>{if(!elements.editor.hidden){api.setDirty(sectionName,true);updatePreview();}},
     append: rows => {
       const first = formEntries.length;
       formEntries.push(...rows.map(createFormEntry));
@@ -214,6 +215,7 @@
     elements.editor.hidden = false;
     api.setDirty(sectionName, false);
     updatePreview();
+    bindResultDraft();
     focusEditor();
   }
 
@@ -246,10 +248,42 @@
     elements.editor.hidden = false;
     api.setDirty(sectionName, false);
     updatePreview();
+    bindResultDraft();
+    const backup=api.readLocal?.("result-format-backup:"+item.id);
+    if(backup?.entries?.length){
+      const panel=api.createElement("details",{className:"t2-format-backup"});
+      panel.append(api.createElement("summary",{text:"Локальная копия составов из ранее сменённого формата"}));
+      const pre=api.createElement("pre",{text:backup.entries.map(e=>e.participant_name+"\n"+e.team_members).join("\n\n")});
+      pre.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere";panel.append(pre);
+      elements.form.prepend(panel);
+    }
     focusEditor();
   }
 
+  function bindResultDraft(){
+    api.bindDraft?.(sectionName,editingItem?.id??"new",elements.form,{
+      version:editingItem?.updated_at??null,
+      operationScope:"result:"+(editingItem?.id??"new"),
+      // Never restore a checked archive confirmation or a cached token: re-review T1.
+      exclude:["results-scope-confirm"],
+      capture:()=>({entries:structuredClone(formEntries),removed:[...removedEntryIds],page:entryPage,
+        search:entrySearch.value,batch:batch.snapshot()}),
+      restore:d=>{
+        if(!d)return;
+        if(Array.isArray(d.entries)){
+          formEntries=d.entries.map(e=>({...e,key:nextEntryKey++}));
+          removedEntryIds=new Set(d.removed||[]);
+        }
+        entrySearch.value=d.search||"";entryPage=Number(d.page)||0;
+        syncOrganizer(false);clearScopePreview();renderEntryEditor();
+        batch.restore(d.batch);updatePreview();
+      }
+    });
+  }
+
   function resetFormState() {
+    api.stopDraft?.(sectionName);
+    elements.form.querySelector(".t2-format-backup")?.remove();
     elements.form.reset();
     selectedEvent = "";
     scope.disabled = false;
@@ -359,6 +393,7 @@
     membersLabel.hidden = entry.competition_format !== "team";
     membersLabel.append(members);
     card.append(heading, firstGrid, secondGrid, membersLabel);
+    if(entry.competition_format!=="team"&&entry.team_members.trim())card.append(api.createElement("p",{className:"muted",text:"Состав сохранён в черновике. Верните командный формат, чтобы использовать его."}));
     return card;
   }
 
@@ -416,7 +451,8 @@
       if (entry) {
         entry[field] = field === "place" ? numberValue(event.target.value) : event.target.value;
         if (field === "competition_format") {
-          if (entry.competition_format !== "team") entry.team_members = "";
+          // Keep team composition during reversible format switches; only the selected
+          // server format determines the persisted team_members on deliberate save.
           renderEntryEditor();
         }
       }
@@ -482,7 +518,7 @@
     },p_entries:formEntries.map((entry,index)=>({...entryPayload(entry,index),id:entry.id})),p_removed_ids:[...removedEntryIds]};
   }
   function updateSaveAvailability() {
-    elements.save.disabled = working || !scopePreview || Boolean(scopePreview.conflict) ||
+    elements.save.disabled = working || Boolean(elements.save.dataset.t2Resolved) || !scopePreview || Boolean(scopePreview.conflict) ||
       (!scope.value && !editingItem) || (scopePreview.requires_confirmation && !scopeConfirm.checked);
   }
   function clearScopePreview() {
@@ -562,31 +598,41 @@
     }
     const args=buildScopeArgs();
     const confirmed=scopePreview.requires_confirmation ? scopePreview.confirmation_token : null;
+    const operationScope="result:"+(editingItem?.id??"new");
+    const operationPayload={...args,p_expected_updated_at:editingItem?.updated_at??null,p_scope_confirmation:confirmed};
+    const pending=api.hasExactPendingOperation?.(operationScope,"result",operationPayload);
+    const hiddenMembers=formEntries.filter(x=>x.competition_format!=="team"&&x.team_members.trim());
+    if(!pending&&hiddenMembers.length&&!window.confirm("В личный формат не будут записаны составы команд в "+hiddenMembers.length+" строках. Локальная копия останется в этой вкладке. Продолжить?"))return;
     setWorking(true, elements.save, "Сохраняем…");
     api.hideMessage();
     try {
-      const check=await api.getClient().rpc("preview_competition_result_scope",args);
-      if(check.error) throw check.error;
-      if (JSON.stringify(buildScopeArgs())!==JSON.stringify(args)) {
-        api.showMessage("Форма изменилась. Проверьте видимость заново.","error"); return;
+      if(!pending){
+        const check=await api.getClient().rpc("preview_competition_result_scope",args);
+        if(check.error) throw check.error;
+        if (JSON.stringify(buildScopeArgs())!==JSON.stringify(args)) {
+          api.showMessage("Форма изменилась. Проверьте видимость заново.","error"); return;
+        }
+        if(!check.data || check.data.conflict || (check.data.requires_confirmation && (!confirmed || confirmed!==check.data.confirmation_token))) {
+          scopeConfirm.checked=false;renderScopePreview(check.data||{conflict:"Проверка не выполнена",total:0,public_count:0,hidden_count:0});
+          api.showMessage("Последствия изменились. Проверьте видимость и подтвердите заново.","error");return;
+        }
       }
-      if(!check.data || check.data.conflict || (check.data.requires_confirmation && (!confirmed || confirmed!==check.data.confirmation_token))) {
-        scopeConfirm.checked=false;renderScopePreview(check.data||{conflict:"Проверка не выполнена",total:0,public_count:0,hidden_count:0});
-        api.showMessage("Последствия изменились. Проверьте видимость и подтвердите заново.","error");return;
-      }
-      const { error } = await api.getClient().rpc("save_competition_result", {
-        ...args,p_expected_updated_at:editingItem?.updated_at ?? null,p_scope_confirmation:confirmed
-      });
-      if (error) throw error;
+      // Exact replay can return the committed receipt before re-running the T1 guard;
+      // if no receipt exists, the guarded server function still recomputes confirmation.
+      const result=await api.saveOperation(operationScope,"result",operationPayload);
+      if(hiddenMembers.length)api.writeLocal("result-format-backup:"+result.id,{entries:hiddenMembers.map(e=>({id:e.id,participant_name:e.participant_name,team_members:e.team_members}))});
+      else api.clearDraft(sectionName);
       api.setDirty(sectionName, false);
       discardChanges();
       await loadAll();
       api.showMessage("Результат сохранён.", "success");
     } catch (error) {
-      const message = error.code === "PT409"
-        ? "Запись уже изменилась. Скопируйте свои правки и откройте обновлённый результат."
-        : api.readableError(error, "Не удалось сохранить результат.");
-      api.showMessage(message, "error");
+      if(error.code==="PT409"){
+        scopeConfirm.checked=false;clearScopePreview();scheduleScopePreview();
+      }
+      if(!(await api.showConflict(error,"competition_results",editingItem?.id,operationPayload,elements.form,"*,entries:competition_result_entries(*)")))
+        api.showMessage(api.readableError(error,"Не удалось сохранить результат. Правки остались в форме."),"error");
+
     } finally {
       setWorking(false, elements.save, "Сохранить");
     }
@@ -614,8 +660,7 @@
     }
     setWorking(true);
     try {
-      const { error } = await api.getClient().from("competition_results").update({ published: !item.published }).eq("id", item.id);
-      if (error) throw error;
+      await api.saveRevision(sectionName,"competition_results",item,{published:!item.published});
       await loadAll();
       api.showMessage(item.published ? "Результат снят с публикации." : "Результат опубликован.", "success");
     } catch (error) {
@@ -624,17 +669,23 @@
   }
 
   async function deleteItem(item) {
-    if (working || !window.confirm(`Удалить результат «${item.title}»? Призовые места также будут удалены. Это действие нельзя отменить.`)) return;
+    if(working)return;
+    if(item.published){
+      if(window.confirm("Результат «"+item.title+"» опубликован. Связанные строки: "+item.entries.length+". Скрыть вместо удаления?")){
+        await togglePublished(item);
+      }
+      return;
+    }
+    const links=[item.event_id&&"турнир №"+item.event_id,item.news_id&&"новость №"+item.news_id].filter(Boolean);
+    if(!window.confirm("Удалить черновик «"+item.title+"» и "+item.entries.length+" строк протокола? "+(links.length?"Будут сняты связи: "+links.join(", ")+". ":"")+"Связанные материалы останутся. Действие необратимо."))return;
+    if(editingItem?.id===item.id&&!api.confirmDiscard(sectionName))return;
     setWorking(true);
-    try {
-      const { error } = await api.getClient().from("competition_results").delete().eq("id", item.id);
-      if (error) throw error;
-      if (editingItem && String(editingItem.id) === String(item.id)) discardChanges();
-      await loadAll();
-      api.showMessage("Результат удалён.", "success");
-    } catch (error) {
-      api.showMessage(api.readableError(error, "Не удалось удалить результат."), "error");
-    } finally { setWorking(false); }
+    try{
+      await api.deleteRevision(sectionName,"competition_results",item);
+      if(editingItem?.id===item.id){api.clearDraft(sectionName);discardChanges();}
+      await loadAll();api.showMessage("Результат удалён.","success");
+    }catch(error){api.showMessage(api.readableError(error,"Не удалось удалить результат."),"error");}
+    finally{setWorking(false);}
   }
 
   function createButton(text, className, handler, ariaLabel) {
@@ -652,6 +703,7 @@
   function setWorking(value, button, busyText) {
     working = value;
     api.setSectionBusy(sectionName, value);
+    elements.form.inert=value;
     document.querySelectorAll('[data-admin-section="results"] button').forEach((control) => { control.disabled = value; });
     if (button) button.textContent = value ? busyText : "Сохранить";
     if (!value) updateSaveAvailability();

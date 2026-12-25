@@ -28,7 +28,7 @@ try {
         createElement(tag,{text,className}={}){const e=document.createElement(tag);e.className=className||"";e.textContent=text||"";return e;},
         createStateBlock:text=>Object.assign(document.createElement("p"),{textContent:text}),
         confirmDiscard:()=>true,todayAsInputValue:()=>"2026-12-20",formatDate:x=>x,setDirty(){},setSectionBusy(){},
-        hideMessage(){},showMessage(text){document.getElementById("message").textContent=text;},readableError:e=>e.message,
+        clearDraft(){},saveOperation:async(scope,operation,payload)=>{window.calls.push({name:"save_admin_operation",args:{p_operation:operation,p_payload:payload}});return{id:999};},showConflict:async()=>false,hideMessage(){},showMessage(text){document.getElementById("message").textContent=text;},readableError:e=>e.message,
         getClient:()=>({from:(table)=>({select(){return this;},order(){return this;},
           data:table==="competition_events"?events:table==="competition_results"?parents:[]}),
           rpc(name,args){
@@ -121,10 +121,10 @@ try {
     await page.click("#results-save-button");
     await expect(page.locator("#results-editor")).toBeHidden();
     const [call]=await page.evaluate(()=>window.calls);
-    assert.equal(call.name,"save_competition_result");assert.equal(call.args.p_result.result_scope,"away");
-    assert.equal(call.args.p_entries.length,300);
-    assert.deepEqual(call.args.p_entries.slice(1,3).map(x=>x.place),[3,3]);
-    assert.deepEqual(call.args.p_entries.slice(0,5).map(x=>x.participant_city),
+    assert.equal(call.name,"save_admin_operation");assert.equal(call.args.p_operation,"result");assert.equal(call.args.p_payload.p_result.result_scope,"away");
+    assert.equal(call.args.p_payload.p_entries.length,300);
+    assert.deepEqual(call.args.p_payload.p_entries.slice(1,3).map(x=>x.place),[3,3]);
+    assert.deepEqual(call.args.p_payload.p_entries.slice(0,5).map(x=>x.participant_city),
       ["Омск","Томск","Томская область","Томск","Томская область / Иркутская область"]);
     assert.deepEqual(errors,[]);
     console.log(`OK admin: ${width}px, calendar/results seasons, filters and previews; import errors, 300 preview/151 visible, paging, true ranks and single save`);

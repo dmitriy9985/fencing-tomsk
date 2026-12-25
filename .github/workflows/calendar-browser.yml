@@ -27,6 +27,8 @@ on:
       - 'supabase/calendar-*.sql'
       - 'supabase/results-*.sql'
       - 'tests/results-organizer-preview.test.mjs'
+      - 'supabase/admin-safety.sql'
+      - 'tests/admin-safety.test.mjs'
       - 'tests/browser/**'
       - '.github/workflows/calendar-browser.yml'
   workflow_dispatch:
@@ -86,12 +88,14 @@ jobs:
       - name: Check organizer and archive visibility in isolated PGlite and admin UI
         if: env.QA_TARGET == 'fixture'
         run: |
-          node --test tests/results-organizer-preview.test.mjs
-          PORT=8884 node tests/browser/a1-preview-server.mjs > "$RUNNER_TEMP/a1-fixture.log" 2>&1 &
+          node --test tests/results-organizer-preview.test.mjs tests/admin-safety.test.mjs
+          PORT=8885 T2_TEST_FAULTS=1 node tests/browser/t2-preview-server.mjs > "$RUNNER_TEMP/t2-fixture.log" 2>&1 &
           fixture_pid=$!
           trap 'kill "$fixture_pid" 2>/dev/null || true' EXIT
-          curl --retry 15 --retry-delay 1 --retry-connrefused --fail --silent 'http://127.0.0.1:8884/admin/' > /dev/null
-          node tests/browser/results-organizer-a1.mjs
+          curl --retry 15 --retry-delay 1 --retry-connrefused --fail --silent 'http://127.0.0.1:8885/admin/' > /dev/null
+          A1_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/results-organizer-a1.mjs
+          T2_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/results-safety-t2.mjs
+          node tests/browser/admin-safety.mjs
       - name: Check public UX and forms in isolated browsers
         if: env.QA_TARGET == 'fixture'
         run: |

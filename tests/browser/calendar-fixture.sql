@@ -7,7 +7,8 @@ $$ select (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 's
 create table auth.users (id uuid primary key);
 create schema storage;
 create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
-create table storage.objects (bucket_id text);
+create table storage.objects (bucket_id text, name text);
+alter table storage.objects enable row level security;
 insert into auth.users values ('00000000-0000-4000-8000-000000000001');
 
 \ir ../../supabase/setup.sql
@@ -41,3 +42,15 @@ update competition_events set participant_groups = '[{"label":"Мужчины и
 -- Keep the fixture in the upcoming list on future test runs.
 update competition_events set start_date = start_date + (current_date - date '2026-11-22'),
   end_date = end_date + (current_date - date '2026-11-22');
+
+
+-- T1 then T2, matching the actual guarded admin write API in the integrated page.
+\ir ../../supabase/news-multiple-photos.sql
+\ir ../../supabase/cover-position.sql
+\ir ../../supabase/news-blocks.sql
+\ir ../../supabase/news-cover-fit.sql
+\ir ../../supabase/results-atomic-save.sql
+\ir ../../supabase/results-scope-import.sql
+\ir ../../supabase/results-away-region.sql
+\ir ../../supabase/results-organizer-preview.sql
+\ir ../../supabase/admin-safety.sql

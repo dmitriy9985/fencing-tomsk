@@ -177,6 +177,7 @@ begin
   when 'gallery_photos' then array['album_id','image_url','image_path','caption','alt_text','sort_order','cover_position']
   when 'home_content' then array['hero_kicker','hero_title','hero_subtitle','hero_image_url','hero_image_path','about_title','about_text']
   when 'news' then array['published']
+  when 'competition_results' then array['published']
   when 'competition_partners' then array[]::text[]
   else null end;
  if allowed is null or p_delete is null or jsonb_typeof(p_fields) is distinct from 'object'
@@ -184,7 +185,7 @@ begin
    raise exception 'Invalid revision target or fields' using errcode='22023';
  end if;
  if (p_delete and (p_id is null or p_fields<>'{}'::jsonb or p_table='home_content'))
-    or (p_id is null and p_table in ('home_content','news','competition_partners')) then
+    or (p_id is null and p_table in ('home_content','news','competition_partners','competition_results')) then
    raise exception 'Invalid operation' using errcode='22023';
  end if;
  if p_id is not null then
@@ -202,6 +203,8 @@ begin
     or exists(select 1 from public.gallery_albums where event_id=p_id)
     or exists(select 1 from public.competition_event_partners where event_id=p_id)
    ) then raise exception 'DEPENDENCIES_PRESENT' using errcode='PT409'; end if;
+   -- A published result must go through T1's publication checks before deletion.
+   if p_table='competition_results' and coalesce((row_before->>'published')::boolean,false) then raise exception 'DEPENDENCIES_PRESENT' using errcode='PT409'; end if;
    if p_table='gallery_albums' and (row_before->>'event_id') is not null then raise exception 'DEPENDENCIES_PRESENT' using errcode='PT409'; end if;
    if p_table='news' and exists(select 1 from public.competition_results where news_id=p_id)
     then raise exception 'DEPENDENCIES_PRESENT' using errcode='PT409'; end if;
@@ -243,6 +246,38 @@ end;
 $$;
 revoke all on function public.admin_revision_write(text,bigint,timestamptz,jsonb,boolean) from public,anon,authenticated;
 grant execute on function public.admin_revision_write(text,bigint,timestamptz,jsonb,boolean) to authenticated;
+
+-- Restrict accidental destructive actions in older admin clients, not only in the
+-- T2 wrapper. The existing authenticated admin policies remain necessary.
+drop policy if exists "T2 cannot delete published result" on public.competition_results;
+create policy "T2 cannot delete published result" on public.competition_results as restrictive
+for delete to authenticated using(not published);
+-- Checking linked rows in a restrictive policy can recurse through a public
+-- relation policy (event→partner links→event). Use an invoker BEFORE DELETE
+-- check instead; the queries run under the admin RLS rights as separate statements.
+create or replace function public.t2_guard_linked_delete() returns trigger language plpgsql security invoker set search_path = '' as $$
+begin
+ if current_user in ('anon','authenticated') then
+  if tg_table_name='competition_events' and
+   (exists(select 1 from public.competition_results r where r.event_id=old.id)
+    or exists(select 1 from public.gallery_albums g where g.event_id=old.id)
+    or exists(select 1 from public.competition_event_partners p where p.event_id=old.id)) then
+     raise exception 'DEPENDENCIES_PRESENT' using errcode='PT409';
+  elsif tg_table_name='news' and exists(select 1 from public.competition_results r where r.news_id=old.id) then
+     raise exception 'DEPENDENCIES_PRESENT' using errcode='PT409';
+  elsif tg_table_name='gallery_albums' then
+   if old.event_id is not null then raise exception 'DEPENDENCIES_PRESENT' using errcode='PT409';end if;
+  end if;
+ end if;
+ return old;
+end;
+$$;
+drop trigger if exists t2_guard_linked_event_delete on public.competition_events;
+create trigger t2_guard_linked_event_delete before delete on public.competition_events for each row execute function public.t2_guard_linked_delete();
+drop trigger if exists t2_guard_linked_news_delete on public.news;
+create trigger t2_guard_linked_news_delete before delete on public.news for each row execute function public.t2_guard_linked_delete();
+drop trigger if exists t2_guard_linked_album_delete on public.gallery_albums;
+create trigger t2_guard_linked_album_delete before delete on public.gallery_albums for each row execute function public.t2_guard_linked_delete();
 
 -- Versioned partner RPC: lock and verify before calling the already-atomic writer.
 create or replace function public.admin_partner_write(p_id bigint,p_expected_updated_at timestamptz,p_payload jsonb)
@@ -307,14 +342,14 @@ grant execute on function public.admin_operation_receipt(uuid,timestamptz,text,j
 
 create or replace function public.save_admin_operation(p_request_id uuid,p_started_at timestamptz,p_operation text,p_payload jsonb)
 returns jsonb language plpgsql security invoker set search_path = '' as $$
-declare actor_id uuid := (select auth.uid()); h text; prior ffto_admin_internal.admin_operation_receipts%rowtype; r jsonb; ids bigint[];
+declare actor_id uuid := (select auth.uid()); h text; prior ffto_admin_internal.admin_operation_receipts%rowtype; r jsonb; ids bigint[]; result_id bigint;
 begin
  if actor_id is null or not exists(select 1 from public.admin_users where user_id=actor_id) then
   raise exception 'Administrator access required' using errcode='42501';
  end if;
  if p_request_id is null or p_started_at is null or p_started_at < clock_timestamp()-interval '7 days'
   or p_started_at > clock_timestamp()+interval '5 minutes' or jsonb_typeof(p_payload) is distinct from 'object'
-  or p_operation not in ('revision','news','partner','gallery_cover') then
+  or p_operation not in ('revision','news','partner','gallery_cover','result') then
    raise exception 'Invalid or expired operation; review before creating a new request' using errcode='22023';
  end if;
  h:=encode(sha256(convert_to(jsonb_build_object('operation',p_operation,'started',p_started_at,'payload',p_payload)::text,'UTF8')),'hex');
@@ -330,6 +365,21 @@ begin
     (p_payload->>'expected')::timestamptz,p_payload->'fields',coalesce((p_payload->>'delete')::boolean,false));
  elsif p_operation='gallery_cover' then
   r:=public.admin_gallery_cover((p_payload->>'album')::bigint,(p_payload->>'target')::bigint,p_payload->'expected');
+ elsif p_operation='result' then
+  -- Delegate all organizer, archive visibility and optimistic-lock checks to T1's
+  -- guarded six-argument RPC. Never invoke the unchecked internal writer.
+  if exists(select 1 from jsonb_object_keys(p_payload) k where k not in
+      ('p_id','p_expected_updated_at','p_result','p_entries','p_removed_ids','p_scope_confirmation'))
+     or jsonb_typeof(p_payload->'p_result') is distinct from 'object'
+     or jsonb_typeof(p_payload->'p_entries') is distinct from 'array'
+     or jsonb_typeof(p_payload->'p_removed_ids') is distinct from 'array'
+     or (p_payload->>'p_id' is not null and p_payload->>'p_expected_updated_at' is null) then
+    raise exception 'Invalid guarded result payload' using errcode='22023';
+  end if;
+  select coalesce(array_agg(value::bigint),'{}'::bigint[]) into ids from jsonb_array_elements_text(p_payload->'p_removed_ids');
+  result_id:=public.save_competition_result((p_payload->>'p_id')::bigint,(p_payload->>'p_expected_updated_at')::timestamptz,
+     p_payload->'p_result',p_payload->'p_entries',ids,p_payload->>'p_scope_confirmation');
+  r:=jsonb_build_object('id',result_id,'updated_at',(select updated_at from public.competition_results where id=result_id));
  elsif p_operation='partner' then
   r:=public.admin_partner_write((p_payload->>'id')::bigint,(p_payload->>'expected')::timestamptz,p_payload->'fields');
  else

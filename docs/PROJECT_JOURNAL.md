@@ -450,3 +450,7 @@ PR №91, production `5e9b23e4`, CI 51620540443 и Pages 51620901836 успеш�
 ### 25.12.2026 — A1+A2+A8+A9 совместная локальная проверка
 
 Владелец подтвердил A1+A2+A8. Checkbox correction `35be8a7` 4 ширины; A9 integrated real RPC/fixture storage 4 ширины, полный набор 81/81. Синтетический rollback/inverse exact после A1/A2/A8; [интеграционный отчёт](FFTO_ROADMAP_A9_INTEGRATED_2026-12-25.md). T3 не смешан; временный preview остановлен.
+
+### 25.12.2026 — последовательная интеграция T3 с A1/A2/A8/A9
+
+От `f8dd07b` + standalone `224f17f`; проверено `b8cf4b2`. 83/83, actual 6 сценариев на 4 ширинах, совместная schema rollback/inverse, сохранение owner toggle/недели/UUID. [Отчёт T3 integrated](FFTO_ROADMAP_T3_INTEGRATED_2026-12-25.md). T4/T5 не смешаны, временный 8892 остановлен.

@@ -2,6 +2,10 @@
 
 Обновлено 25 декабря 2026 года по Томску.
 
+## 25.12.2026 — T3/A3+A7 интегрированы с A1+A2+A8+A9 локально
+
+От точного `f8dd07b` и standalone T3 `224f17f`, новая ветка `local/ffto-roadmap-a1-a2-a3-a7-a8-a9-20261225`; проверенная точка `b8cf4b2`, текущая — коммит с этой записью. [Отчёт интеграции, T4/T5 контракт и SQL rollback](FFTO_ROADMAP_T3_INTEGRATED_2026-12-25.md). Три конфликтующие части объединены: A8 resume/week и выбранные даты через desk, A9 body/CSS, общий CI. T3 migration byte-exact; A9 home router, A8 миграция/toggle byte-exact. 83/83 Node/PGlite/XLSX; actual 4 widths A1/A2/A8 recovery/toggle/A9/T3, legacy/public/мобильные сценарии PASS. Общий SQL A1→A2→A8→A9→T3, snapshots/ACL/guards/rollback/inverse/reapply PASS, приватные direct links и существующие `results.news_id` не смешаны. Владелец принял A1+A2+A8, исправление toggle сохранено. Т4/T5 отдельно, будущий общий T8 стенд после 9/9. Временный 8892 остановлен, T3 owner 8889 не тронут; production DB/MAX/push/deploy/Work/Codex не выполнялись. Физический iPhone не проверялся.
+
 ## 25.12.2026 — A1+A2+A8+A9 интегрированы локально, toggle A8 исправлен
 
 Из точной принятой точки `4c46264` и автономного A9 `9d44c75`, независимый `local/ffto-roadmap-a1-a2-a8-a9-20261225`. [Отчёт интеграции, миграционный порядок и T3 delta](FFTO_ROADMAP_A9_INTEGRATED_2026-12-25.md). Владелец подтвердил A1+A2+A8; отдельный коммит `35be8a7` устраняет невозможность снять одну галочку после ещё не отправленного предпросмотра, остальные даты/UUID/межнедельный выбор сохранены; отправленные/неопределённые запросы не удаляются. Предыдущая проверенная точка `35be8a7`, текущая — коммит с этой записью. 81/81 Node/PGlite/XLSX, actual P0/A8/recovery/toggle/A9 по 4 ширины PASS, прежние mock/public tests PASS. A9 rollback/inverse после A1/A2/A8 на одной синтетической базе, snapshots/ACL/guards совпали. T3 отдельно, общий T8 позже; никаких новых owner preview (временный 8891 остановлен, 8887/8889 не затронуты), production DB/MAX/push/deploy/Work/Codex. Физический iPhone не проверялся.

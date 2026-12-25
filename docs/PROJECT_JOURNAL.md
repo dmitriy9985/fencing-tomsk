@@ -124,6 +124,8 @@
 
 **25.12.2026 — A1+A2+A8, принятый P0 и интеграция.** Сокращено пояснение организатора, подробности в раскрываемой подсказке. T6/A8 объединён с A2 account+tab журналом (только UUID/даты/действия/исход без причины и MAX текста). 79/79 без skip, изолированный SQL rollback/inverse и 4 ширины browser recovery с commit/reload/retry/отказом хранилища. [Отчёт](FFTO_ROADMAP_A8_INTEGRATED_2026-12-25.md). Production, MAX и публикация не изменены; действующее согласование только локальное.
 
+**26.12.2026 — T5/A5+A6, локальная интеграция с T4.** Независимая подборка/черновики `8a9ca47`, объединение от T4 `05e7d79`/`6601b3c`/`35f3bd7`. 84/84, real fixture 1440/390/320 с 20→6, partial/lost reply recovery, private history/CAS, confirmed public rows/explicit ack и stale warning. [Отчёт, порядок SQL, privacy gates](NEWS_MEDIA_DRAFTS_T5.md). Фикстура только синтетика; production gate выключен, реальные фото/ПД/публикация не разрешены.
+
 
 **25 декабря 2026 — объединённый A1+A2 локально согласован.** Точная база T1 `a9a59cc`, отдельный T2 `8aa9a63`, интеграционная точка `da058e9`. Сохранены T1 guarded scope и архивный preview, T2 idempotent receipt, CAS, черновики, отмена форматного риска, import/reload, безопасная загрузка и защита связанных объектов; архивные данные production не менялись. Полный Node/PGlite/XLSX 78/78, 0 skip, A1/T2 4 браузерных ширины, прежние проверки admin/public PASS. Локальное review на 8885, T1 8884 неизменен. [Контракт T2](ADMIN_SAFETY_T2.md) · [регламент отдельного выпуска](ADMIN_SAFETY_RELEASE_RUNBOOK.md). Production backup/restore, миграции и выпуск не разрешены текущим заданием и не выполнялись; следующий этап отдельным разрешением.
 

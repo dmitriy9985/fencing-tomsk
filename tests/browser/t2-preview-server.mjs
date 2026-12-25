@@ -114,13 +114,21 @@ const t4ACL=(await db.query(`select relrowsecurity,has_table_privilege('anon','p
 if(!t4ACL.relrowsecurity||t4ACL.anon_read||!t4ACL.auth_read||t4ACL.auth_insert||t4ACL.auth_update||t4ACL.auth_delete||(await db.query("select count(*)::int n from pg_constraint where conrelid='public.competition_result_protocol_versions'::regclass and contype='f' and confdeltype='r'")).rows[0].n!==1)throw Error("T4 history not immutable/restricted");
 await db.query("select set_config('request.jwt.claim.sub',$1,false)",["00000000-0000-4000-8000-000000000099"]);await db.exec("set role authenticated");
 try{await db.query("select ffto_admin_internal.confirm_protocol_revision('{}'::jsonb)");throw Error("T4 non-admin allowed");}catch(e){if(e.code!=="42501")throw e;}finally{await db.exec("reset role");}
+// T5 migration rehearsal and synthetic-only feature switch.
+const t5=process.env.T5_FIXTURE==="1",t5before=await t4Snapshot(),t5wrapper=await proc("public.save_admin_operation(uuid,timestamptz,text,jsonb)"),draftSQL=await sql("news-private-drafts.sql"),ackSQL=await sql("news-protocol-acknowledgements.sql");
+await db.exec(draftSQL.replace(/commit;\s*$/,"rollback;"));
+await db.exec(ackSQL.replace(/commit;\s*$/,"rollback;"));
+if(await t4Snapshot()!==t5before||await proc("public.save_admin_operation(uuid,timestamptz,text,jsonb)")!==t5wrapper)throw Error("T5 rollback mismatch");
+await db.exec(draftSQL);await db.exec(ackSQL);
+if(await t4Snapshot()!==t5before||(await db.query("select enabled from ffto_admin_internal.news_draft_control")).rows[0].enabled!==false)throw Error("T5 changed legacy data or enabled production gate");
+if(t5){await db.exec("update ffto_admin_internal.news_draft_control set enabled=true");await db.exec(`insert into competition_result_entries(id,competition_result_id,place,participant_name,participant_city) values(108,103,1,'Синтетическая скрытая строка','Омск');insert into competition_result_protocol_versions(result_id,version_no,source_sha256,source_format,confirmed_by,base_updated_at,result_updated_at,before_rows,after_rows,provenance) select id,1,repeat('a',64),'csv','${admin}',updated_at,updated_at,'[]','[]','[]' from competition_results where id in (103,104);`);}
 await db.query("select set_config('request.jwt.claim.sub',$1,false)",[admin]);await db.exec("set role authenticated");
 const rows=async(q,args=[]) => (await db.query(q,args)).rows;
 const port=Number(process.env.PORT||8885);if(!Number.isInteger(port)||port<1024||port>65535)throw Error("invalid port");
 const origin="http://127.0.0.1:"+port,media=new Map();
 const synthetics=["news-images","gallery-images","site-images","partner-logos"];
 const jsAssets=new Set(["editor-markdown.js","competition-schedule.js","competition-partners.js","cover-position.js","sports-season.js","results-import.js","results-regions.js","news-blocks.js","training-schedule.js","home-content.js","protocol-revision.js"]);
-const adminAssets=new Set(["shared.js","text-format.js","partners.js","cover-crop.js","calendar.js","calendar-filter.js","results-batch.js","results.js","gallery.js","home.js","news-block-editor.js","admin.js","admin.css","results-import-template.csv","training.js","training-multi.js","home-preview.js","workspace.js","workspace.css","protocol-revision.js"]);
+const adminAssets=new Set(["shared.js","text-format.js","partners.js","cover-crop.js","calendar.js","calendar-filter.js","results-batch.js","results.js","gallery.js","home.js","news-block-editor.js","news-private-draft.js","news-media-selection.js","news-protocol-insert.js","admin.js","admin.css","results-import-template.csv","training.js","training-multi.js","home-preview.js","workspace.js","workspace.css","protocol-revision.js"]);
 const mime={".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".html":"text/html; charset=utf-8",".png":"image/png",".webp":"image/webp",".csv":"text/csv; charset=utf-8",".svg":"image/svg+xml"};
 const csp="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'self'; frame-ancestors 'none'";
 const pixel=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==","base64");
@@ -156,6 +164,9 @@ const server=http.createServer((req,res)=>{
     if(!allowedPost)return send(403,{error:"origin denied"});
     const {name,args}=JSON.parse(await bytes(req));let data;
     if(name==="preview_competition_result_scope")data=await dataOf("select public.preview_competition_result_scope($1,$2::jsonb,$3::jsonb,$4::bigint[]) data",[args.p_id,JSON.stringify(args.p_result),JSON.stringify(args.p_entries),args.p_removed_ids]);
+    else if(name==="news_protocol_options")data=await dataOf("select public.news_protocol_options($1,$2) data",[args.p_news_id,args.p_event_id]);
+    else if(t5&&name==="news_draft_read")data=await dataOf("select public.news_draft_read($1,$2) data",[args.p_key,args.p_revision]);
+    else if(t5&&name==="news_draft_save")data=await dataOf("select public.news_draft_save($1,$2,$3,$4,$5::jsonb) data",[args.p_key,args.p_expected,args.p_request,args.p_article_version,JSON.stringify(args.p_snapshot)]);
     else if(["save_admin_operation","admin_operation_receipt"].includes(name)){
       data=await dataOf("select public."+name+"($1,$2,$3,$4::jsonb) data",[args.p_request_id,args.p_started_at,args.p_operation,JSON.stringify(homePayload(args.p_payload))]);
       if(lostResult&&name==="save_admin_operation"&&args.p_operation==="result"){lostResult=false;return send(200,{data:null,error:{message:"Имитация: ответ потерян после успешной локальной записи"}});}
@@ -216,7 +227,7 @@ const server=http.createServer((req,res)=>{
       return send(200,'<!doctype html><html lang="ru"><body>'+blocks.join('')+'</body></html>',mime[".html"]);
    }
    if(p==="/images/life/master-skiy-fencing-20261214.webp")return send(200,pixel,"image/png");
-   if(p==="/fixture-client.js")return send(200,await readFile(new URL("./t2-preview-client.js",import.meta.url)),mime[".js"]);
+   if(p==="/fixture-client.js")return send(200,(await readFile(new URL("./t2-preview-client.js",import.meta.url),"utf8"))+(t5?"\nObject.assign(window.SUPABASE_CONFIG,{newsDraftSync:true,unifiedMedia:true});":""),mime[".js"]);
    if(p==="/fixture-image.png")return send(200,pixel,"image/png");
    const base=path.posix.basename(p),allowed=(p==="/admin/"+base&&adminAssets.has(base))||(p==="/js/"+base&&(jsAssets.has(base)||["news-blocks.css","news-cover.css","event-phase.css","ux-navigation.css","final-news-home.css"].includes(base)))||p==="/styles.css"||p==="/training/training.css"||p==="/images/icons/arrow-right.svg"||/^\/images\/logo\/logoffto(?:-16)?\.png$/.test(p)||/^\/images\/logo\/ffto-emblem-tgpu-(144|480|640)\.webp$/.test(p);
    if(!allowed)return send(404,{error:"fixture resource unavailable"});

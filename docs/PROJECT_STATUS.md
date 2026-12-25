@@ -2,9 +2,9 @@
 
 Обновлено 25 декабря 2026 года по Томску.
 
-## 25.12.2026 — T0 базовая сверка завершена, T1/A1 в работе локально
+## 25.12.2026 — T0/T1/A1 модернизация админки завершена локально
 
-Ветка `local/ffto-roadmap-t0-t1-20261225` от чистого `0035493` (remote/main `ba9bab2`, production hash `3a0f2997…`). [Эталон и контракты T0](FFTO_ROADMAP_T0_2026-12-25.md), [детализация T0–T1](FFTO_ROADMAP_T0_T1_2026-12-25.md). Свежие read-only SQL: 403 строки/12 результатов, 17 событий, 12 новостей, 6 альбомов/120 фото; три контрольные суммы прежние. Локальный целевой эталон 29 Node/PGlite PASS + OOXML browser fixture 9/9 (закрыл исходный skip), browser public 1440/768/390/320 и editor 1440/390 PASS. Синтетические проверки, T1/A1 отдельные локальные ветки. Production не изменён; Work/Codex/MAX не запускались.
+От чистого `0035493` (production `ba9bab2`, fingerprint `3a0f2997…`), независимый `local/ffto-roadmap-t0-t1-20261225`. [T0 эталон](FFTO_ROADMAP_T0_2026-12-25.md), [T1 отчёт, контракт и rollback](FFTO_ROADMAP_T0_T1_2026-12-25.md). Предыдущая проверенная точка `abe2def`, текущая — коммит с этой записью. 77/77 Node/PGlite/XLSX, 4 public + 2 старых editor + 4 actual localhost browser widths PASS. Организатор наследуется из подтверждённого события, иначе явный выбор; город не причина. Серверный preview всех/публичных/скрытых и отдельное подтверждение последствий для архива, проверка stale token, conflict и запрет прямых обходов, сохранение top-8/составов/поиска. Нужна новая согласованная migration `results-organizer-preview.sql`; пока не применялась. Production read-only 403 строки, 12 результатов, 17 событий; remote/fingerprint неизменны. Preview только synthetic `http://127.0.0.1:8884/admin/#results`, временный job `com.ffto.local.roadmap-a1-20261225` PID74863; оставлен до просмотра, затем remove; конфигурация production и MAX 404, strict CSP, только loopback. T2 не интегрирован, публичный дизайн не менялся. Work/Codex, push/deploy/production writes не выполнялись.
 
 ## 25.12.2026 — список фотоальбомов опубликован
 

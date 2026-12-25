@@ -432,3 +432,7 @@ PR №91, production `5e9b23e4`, CI 51620540443 и Pages 51620901836 успеш�
 ### 25.12.2026 — T0 модернизации админки
 
 Подтверждена база 0035493 / production ba9bab2, отдельный worktree, контрольные агрегаты и синтетические тесты. [Трассировка T0–T1](FFTO_ROADMAP_T0_T1_2026-12-25.md).
+
+### 25.12.2026 — локальный T1/A1 завершён
+
+От `0035493`, предыдущая проверенная точка `abe2def`. Новая migration локально, точная серверная видимость и confirmation token, 77/77 unit/PGlite/XLSX, Chromium 4/2/4 widths. Preview только loopback и synthetic data. Production `ba9bab2` не изменён. [Отчёт и rollback](FFTO_ROADMAP_T0_T1_2026-12-25.md).

@@ -106,6 +106,9 @@ try {
     await expect(date).toHaveValue("2026-12-06");
     await page.clock.setFixedTime(new Date("2026-12-06T17:01:00Z"));
     await activate();
+    // T3 preserves the chosen week on re-entry; only the explicit Today action moves it.
+    await expect(date).toHaveValue("2026-12-06");
+    await page.getByRole("button", { name: "Сегодня" }).click();
     await expect(date).toHaveValue("2026-12-07");
     assert.equal(await page.evaluate(() => window.trainingCalls.at(-1).args.p_from), "2026-12-07");
     const monday = dayCards.first();

@@ -31,6 +31,15 @@
   let editingItem = null;
   let loaded = false;
   let working = false;
+  let scopePreview = null, previewGeneration = 0, previewTimer = null, selectedEvent = "";
+  const scopeSource = document.getElementById("results-scope-source");
+  const scopeCount = document.getElementById("results-scope-count");
+  const scopeReasons = document.getElementById("results-scope-reasons");
+  const scopeRows = document.getElementById("results-scope-row-list");
+  const scopeArchive = document.getElementById("results-scope-archive");
+  const scopeArchiveRows = document.getElementById("results-scope-archive-list");
+  const scopeConfirm = document.getElementById("results-scope-confirm");
+  const reasonLabels = {draft:"Черновик",scope_unconfirmed:"Тип не подтверждён",all_participants:"ФФТО — все участники",confirmed_tomsk:"Томск / Томская область",mixed_origin:"Смешанное происхождение",unknown_origin:"Происхождение не указано",other_region:"Другой регион",archive_preserved:"Историческая видимость сохранена"};
 
   const sports = window.FFTOSportsSeason;
   const season = document.getElementById("results-season");
@@ -52,6 +61,7 @@
   });
   entrySearch.addEventListener("input", () => { entryPage = 0; renderEntryEditor(); });
   scope.addEventListener("change", () => batch.render());
+  scopeConfirm.addEventListener("change", updateSaveAvailability);
   bindEvents();
   api.registerSection(sectionName, { activate, reset, discardChanges });
 
@@ -90,7 +100,7 @@
           )
         `).order("competition_date", { ascending: false }).order("created_at", { ascending: false }),
         client.from("competition_events")
-          .select("id,title,start_date,end_date,date_precision,date_month,date_year,sort_date,location,published")
+          .select("id,title,start_date,end_date,date_precision,date_month,date_year,sort_date,location,published,result_scope")
           .order("sort_date", { ascending: false }),
         client.from("news").select("id,title,date,published").order("date", { ascending: false }).order("created_at", { ascending: false })
       ]);
@@ -122,7 +132,7 @@
   function populateReferenceOptions() {
     replaceSelectOptions(elements.event, "Не связано с календарём", calendarEvents.map((item) => ({
       value: String(item.id),
-      label: `${formatEventDate(item)} — ${item.title}${item.location ? `, ${item.location}` : ""}`
+      label: `${formatEventDate(item)} — ${item.title}${item.location ? `, ${item.location}` : ""}${item.result_scope ? ` · ${item.result_scope === "away" ? "Выездное" : "ФФТО"}` : " · Тип не подтверждён"}`
     })));
     replaceSelectOptions(elements.news, "Без связанной новости", newsItems.map((item) => ({
       value: String(item.id),
@@ -199,6 +209,7 @@
     editingItem = null;
     resetFormState();
     elements.date.value = api.todayAsInputValue();
+    syncOrganizer(false);
     elements.editorTitle.textContent = "Новый результат";
     elements.editor.hidden = false;
     api.setDirty(sectionName, false);
@@ -228,6 +239,7 @@
     history.querySelector("div").replaceChildren(...notes.map(note=>api.createElement("p", {
       className:"preserve-lines", text:[api.formatDate(note.saved_at.slice(0,10)), note.result_text, note.other_participants].filter(Boolean).join("\n")
     })));
+    syncOrganizer(false);
     formEntries = item.entries.map((entry) => createFormEntry(entry));
     renderEntryEditor();
     elements.editorTitle.textContent = "Изменение результата";
@@ -239,6 +251,10 @@
 
   function resetFormState() {
     elements.form.reset();
+    selectedEvent = "";
+    scope.disabled = false;
+    scope.value = "";
+    clearScopePreview();
     const history = document.getElementById("results-legacy-history");
     history.hidden=true; history.open=false; history.querySelector("div").replaceChildren();
     entryPage = 0; entrySearch.value = ""; batch.clear();
@@ -381,6 +397,7 @@
     [formEntries[index], formEntries[target]] = [formEntries[target], formEntries[index]];
     renderEntryEditor();
     api.setDirty(sectionName, true);
+    updatePreview();
   }
 
   function removeEntry(index) {
@@ -404,7 +421,8 @@
         }
       }
     }
-    if (event.target === entrySearch || event.target.id === "results-import-file") return;
+    if (event.target === entrySearch || event.target.id === "results-import-file" || event.target === scopeConfirm) return;
+    if (event.target === elements.event) syncOrganizer(true);
     if (field && batch.hasPending()) batch.render();
     if (!elements.editor.hidden) {
       api.setDirty(sectionName, true);
@@ -427,6 +445,82 @@
     elements.previewCategory.textContent = [elements.city.value.trim(), elements.category.value.trim()].filter(Boolean).join(" · ");
     elements.previewCategory.hidden = !elements.previewCategory.textContent;
     setStatus(elements.previewStatus, elements.published.checked);
+    scheduleScopePreview();
+  }
+
+  function syncOrganizer(changed) {
+    const eventId = elements.event.value;
+    const inherited = eventById.get(eventId)?.result_scope;
+    const previous = scope.value;
+    const switched = changed && selectedEvent !== eventId;
+    selectedEvent = eventId;
+    if (inherited === "away" || inherited === "ffto") {
+      // Moving an existing, already classified protocol to a conflicting event must not silently rewrite its type.
+      if (editingItem?.result_scope && editingItem.result_scope !== inherited) {
+        scope.value = editingItem.result_scope;
+        scope.disabled = false;
+        scopeSource.textContent = "Конфликт: у турнира подтверждён другой тип. Сохранение возможно только после устранения конфликта.";
+      } else {
+        scope.value = inherited;
+        scope.disabled = true;
+        scopeSource.textContent = "Тип подтверждён в карточке турнира: " + (inherited === "away" ? "выездное" : "ФФТО") + ".";
+      }
+    } else {
+      scope.disabled = false;
+      if (switched && !editingItem) scope.value = "";
+      scopeSource.textContent = editingItem && !scope.value ? "Архив: тип пока не подтверждён." : "Тип турнира не подтверждён. Выберите явно.";
+    }
+    if (previous !== scope.value) batch.render();
+  }
+  function buildScopeArgs() {
+    return {p_id:editingItem?.id ?? null,p_result:{
+      result_scope: scope.value || null, competition_date: elements.date.value, date_label: elements.dateLabel.value.trim() || null,
+      title: elements.title.value.trim(), city: elements.city.value.trim(), category: elements.category.value.trim(),
+      event_id: optionalNumber(elements.event.value), news_id: optionalNumber(elements.news.value),
+      protocol_url: elements.protocol.value.trim() || null, result_text: elements.text.value.trim(),
+      other_participants: elements.otherParticipants.value.trim() || null, published: elements.published.checked
+    },p_entries:formEntries.map((entry,index)=>({...entryPayload(entry,index),id:entry.id})),p_removed_ids:[...removedEntryIds]};
+  }
+  function updateSaveAvailability() {
+    elements.save.disabled = working || !scopePreview || Boolean(scopePreview.conflict) ||
+      (!scope.value && !editingItem) || (scopePreview.requires_confirmation && !scopeConfirm.checked);
+  }
+  function clearScopePreview() {
+    previewGeneration++; clearTimeout(previewTimer); scopePreview=null; scopeConfirm.checked=false;
+    scopeArchive.hidden=true; scopeReasons.hidden=true; scopeRows.replaceChildren(); scopeArchiveRows.replaceChildren();
+    scopeCount.textContent="Ожидается проверка сервера."; updateSaveAvailability();
+  }
+  function scheduleScopePreview() {
+    clearScopePreview();
+    if (elements.editor.hidden) return;
+    if (!scope.value && !editingItem) {scopeCount.textContent="Укажите организатора. Сохранение недоступно."; return;}
+    const version=previewGeneration;
+    previewTimer=setTimeout(()=>refreshScopePreview(version),250);
+  }
+  async function refreshScopePreview(version) {
+    try {
+      const {data,error}=await api.getClient().rpc("preview_competition_result_scope",buildScopeArgs());
+      if (version!==previewGeneration || elements.editor.hidden) return;
+      if(error) throw error;
+      if(!data || typeof data.public_count!=="number" || typeof data.hidden_count!=="number") throw Error("Некорректный ответ проверки.");
+      renderScopePreview(data);
+    } catch(error) {
+      if(version!==previewGeneration) return;
+      scopeCount.textContent="Проверка видимости недоступна: "+api.readableError(error,"повторите после изменения формы");
+      updateSaveAvailability();
+    }
+  }
+  function renderScopePreview(data) {
+    scopePreview=data;
+    scopeCount.textContent=(data.conflict ? `Сохранение заблокировано: ${data.conflict}. ` : "")+
+      `Всего: ${data.total}. Публичных: ${data.public_count}. Скрытых: ${data.hidden_count}.`+
+      (elements.published.checked ? "" : " Черновик не виден посетителям.");
+    scopeRows.replaceChildren(...(data.rows||[]).map((r,i)=>api.createElement("li",{text:`${i+1}. ${formEntries[r.index]?.participant_name || (r.id ? "Строка №"+r.id : "Строка")} — ${r.public?"публичная":"скрытая"}: ${reasonLabels[r.reason]||r.reason||"проверьте данные"}`})));
+    scopeReasons.hidden=!scopeRows.children.length;
+    scopeArchiveRows.replaceChildren(...(data.archive||[]).map(r=>api.createElement("li",{text:`${r.title||"Протокол"} (№${r.id}): публичных ${r.before_public} → ${r.after_public}${r.hidden_ids?.length?`, скрываемых строк: ${r.hidden_ids.length}`:""}${r.has_text?", имеется архивный текст":""}.`} )));
+    scopeArchive.hidden=!data.requires_confirmation && !scopeArchiveRows.children.length;
+    scopeConfirm.disabled=!data.requires_confirmation || Boolean(data.conflict);
+    updateSaveAvailability();
   }
 
   async function saveItem(event) {
@@ -459,23 +553,22 @@
       api.showMessage(`Строка ${invalid + 1}: проверьте место (1–999), имя и город / регион.`, "error");
       return;
     }
-    const payload = {
-      result_scope: scope.value || null, competition_date: elements.date.value, date_label: elements.dateLabel.value.trim() || null,
-      title: elements.title.value.trim(), city: elements.city.value.trim(), category: elements.category.value.trim(),
-      event_id: optionalNumber(elements.event.value), news_id: optionalNumber(elements.news.value),
-      protocol_url: elements.protocol.value.trim() || null, result_text: elements.text.value.trim(),
-      other_participants: elements.otherParticipants.value.trim() || null,
-      published: elements.published.checked
-    };
+    if (!scopePreview || scopePreview.conflict || (scopePreview.requires_confirmation && !scopeConfirm.checked)) {
+      api.showMessage("Сначала дождитесь проверки видимости и подтвердите изменения архива.","error");return;
+    }
+    const args=buildScopeArgs();
+    const confirmed=scopePreview.requires_confirmation ? scopePreview.confirmation_token : null;
     setWorking(true, elements.save, "Сохраняем…");
     api.hideMessage();
     try {
+      const check=await api.getClient().rpc("preview_competition_result_scope",args);
+      if(check.error) throw check.error;
+      if(!check.data || check.data.conflict || (check.data.requires_confirmation && (!confirmed || confirmed!==check.data.confirmation_token))) {
+        scopeConfirm.checked=false;renderScopePreview(check.data||{conflict:"Проверка не выполнена",total:0,public_count:0,hidden_count:0});
+        api.showMessage("Последствия изменились. Проверьте видимость и подтвердите заново.","error");return;
+      }
       const { error } = await api.getClient().rpc("save_competition_result", {
-        p_id: editingItem?.id ?? null,
-        p_expected_updated_at: editingItem?.updated_at ?? null,
-        p_result: payload,
-        p_entries: formEntries.map((entry, index) => ({ ...entryPayload(entry, index), id: entry.id })),
-        p_removed_ids: [...removedEntryIds]
+        ...args,p_expected_updated_at:editingItem?.updated_at ?? null,p_scope_confirmation:confirmed
       });
       if (error) throw error;
       api.setDirty(sectionName, false);
@@ -549,6 +642,7 @@
     api.setSectionBusy(sectionName, value);
     document.querySelectorAll('[data-admin-section="results"] button').forEach((control) => { control.disabled = value; });
     if (button) button.textContent = value ? busyText : "Сохранить";
+    if (!value) updateSaveAvailability();
   }
   function formatEventDate(item) {
     if (item.date_precision === "month" && item.date_month && item.date_year) {

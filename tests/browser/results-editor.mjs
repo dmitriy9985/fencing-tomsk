@@ -31,7 +31,13 @@ try {
         hideMessage(){},showMessage(text){document.getElementById("message").textContent=text;},readableError:e=>e.message,
         getClient:()=>({from:(table)=>({select(){return this;},order(){return this;},
           data:table==="competition_events"?events:table==="competition_results"?parents:[]}),
-          rpc(name,args){window.calls.push({name,args});return Promise.resolve({error:null});}})
+          rpc(name,args){
+            if(name==='preview_competition_result_scope'){
+              const scope=args.p_result.result_scope,published=args.p_result.published;
+              const rows=args.p_entries.map((r,index)=>({index,id:r.id,public:published&&(scope!=="away"||window.FFTOResultEditor.isTomsk(r.participant_city)),reason:!published?"draft":scope==="away"?(window.FFTOResultEditor.isTomsk(r.participant_city)?"confirmed_tomsk":"other_region"):"all_participants"}));
+              return Promise.resolve({data:{effective_scope:scope,source:"manual",conflict:null,total:rows.length,public_count:rows.filter(r=>r.public).length,hidden_count:rows.filter(r=>!r.public).length,rows,archive:[],requires_confirmation:false,confirmation_token:null},error:null});
+            }
+            window.calls.push({name,args});return Promise.resolve({error:null});}})
       };
     });
     await page.route("**/*",async route=>{
@@ -78,6 +84,8 @@ try {
     await expect(page.locator("#results-list")).toContainText("Результат без сезона");
     await page.click("#results-add-button");
     await expect(page.locator("#results-preview-season")).toHaveText("Сезон 2026/2027");
+    await expect(page.locator("#results-scope")).toHaveValue("");
+    await expect(page.locator("#results-save-button")).toBeDisabled();
     await page.selectOption("#results-event","8");
     await expect(page.locator("#results-preview-season")).toHaveText("Сезон 2025/2026");
     await page.selectOption("#results-event","");
@@ -108,6 +116,8 @@ try {
     await expect(page.locator('[data-entry-field="place"]')).toHaveValue("300");
     assert.equal(await page.evaluate(()=>window.calls.length),0);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1), "mobile overflow");
+    await expect(page.locator("#results-scope-count")).toContainText("Всего: 300. Публичных: 0. Скрытых: 300.");
+    await expect(page.locator("#results-save-button")).toBeEnabled();
     await page.click("#results-save-button");
     await expect(page.locator("#results-editor")).toBeHidden();
     const [call]=await page.evaluate(()=>window.calls);

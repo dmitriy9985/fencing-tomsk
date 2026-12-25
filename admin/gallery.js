@@ -453,7 +453,7 @@
     if(working||!selectedAlbum)return;
     if(!uploadQueue.length)uploadQueue=Array.from(elements.files.files||[]).map(file=>({file,albumId:selectedAlbum.id,path:api.createStoragePath("albums/"+selectedAlbum.id,file.type)}));
     if(!uploadQueue.length)return;
-    if(window.SUPABASE_CONFIG?.unifiedMedia===true){if(!selectedAlbum.published){api.showMessage("В неопубликованный альбом новые файлы не отправляются: публичное хранилище. Оставьте их на устройстве до публикации.","error");return;}if(!window.confirm("Подтверждаете права на публичное размещение всех выбранных фото в опубликованном альбоме?"))return;}
+    if(window.SUPABASE_CONFIG?.unifiedMedia===true){const target=selectedAlbum.id;if(!selectedAlbum.published){api.showMessage("В неопубликованный альбом новые файлы не отправляются: публичное хранилище. Оставьте их на устройстве до публикации.","error");return;}if(!window.confirm("Подтверждаете права на публичное размещение всех выбранных фото в опубликованном альбоме?"))return;setWorking(true,elements.upload,"Проверяем публикацию…");try{const fresh=await api.getClient().from("gallery_albums").select("id,published").eq("id",target).maybeSingle();if(fresh.error||!fresh.data?.published||selectedAlbum?.id!==target)throw Error("Альбом больше не подтверждён как опубликованный. Файлы не отправлены.");}catch(error){api.showMessage(api.readableError(error,"Не удалось проверить публикацию альбома."),"error");return;}finally{setWorking(false,elements.upload,"Загрузить в «"+(selectedAlbum?.title||"альбом")+"»");}}
     if(uploadQueue.some(x=>String(x.albumId)!==String(selectedAlbum.id))){
       api.showMessage("Очередь относится к другому альбому. Вернитесь в него; файлы не загружены.","error");return;
     }

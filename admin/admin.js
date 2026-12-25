@@ -7,7 +7,7 @@
   const MAX_ADDITIONAL_PHOTOS = 10;
   const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
   const STORAGE_BUCKET = "news-images";
-  const ADMIN_SECTIONS = new Set(["news", "calendar", "results", "gallery", "home", "training", "partners"]);
+  const ADMIN_SECTIONS = new Set(["desk","tournament","news", "calendar", "results", "gallery", "home", "training", "partners"]);
 
   const elements = {
     message: document.getElementById("message"),
@@ -55,14 +55,14 @@
 
   let client = null;
   let currentUser = null;
-  let newsItems = [];
+  let newsItems = [],newsLoadedOk=false;
   let editingItem = null;
   let previewObjectUrl = "";
   let additionalPhotos = [];
   let additionalPhotoKey = 0;
   let additionalLoadToken = 0;
   let busy = false;
-  let activeSection = "";
+  let activeSection = "",activeRoute=null,routeGeneration=0,newsEventContext=null;
 
   let newsBlockSchema = false;
   let newsCoverFitSchema = false;
@@ -92,7 +92,7 @@
     if (!elements.editorPanel.hidden) updatePreview();
   }
 
-  window.SiteAdmin.registerSection("news", { discardChanges: () => closeEditor(true) });
+  window.SiteAdmin.registerSection("news", { activate:loadNews,openRoute:openNewsRoute,discardChanges: () => closeEditor(true) });
   bindEvents();
   start();
 
@@ -205,8 +205,7 @@
     window.SiteAdmin.setSession(client, user);
     elements.accountLabel.textContent = user.email ? `Вы вошли как ${user.email}` : "Выполнен вход администратора";
     showOnly("dashboard");
-    updateSectionFromHash();
-    await loadNews();
+    await updateSectionFromHash();
   }
 
   async function handleLogout() {
@@ -223,10 +222,11 @@
       await client.auth.signOut();
     } finally {
       currentUser = null;
-      newsItems = [];
+      newsItems = [];newsLoadedOk=false;
       closeEditor(true);
       window.SiteAdmin.clearSession();
-      activeSection = "";
+      activeSection = "";activeRoute=null;routeGeneration++;
+      window.dispatchEvent(new Event("ffto-admin-logout"));
       showOnly("login");
       setBusy(false, elements.logoutButton, "Выйти");
       showMessage("Вы вышли из админки.", "success");
@@ -239,7 +239,7 @@
     }
 
     renderLoading();
-    elements.refreshButton.disabled = true;
+    newsLoadedOk=false;elements.addButton.disabled=true;elements.refreshButton.disabled = true;
 
     try {
       const query = fields => client.from("news").select(fields)
@@ -255,7 +255,7 @@
         throw error;
       }
 
-      newsItems = Array.isArray(data) ? data : [];
+      newsItems = Array.isArray(data) ? data : [];newsLoadedOk=true;elements.addButton.disabled=false;
       renderNewsList();
     } catch (error) {
       elements.newsList.replaceChildren(createStateBlock("Не удалось загрузить список новостей.", "empty-state"));
@@ -335,14 +335,36 @@
     return row;
   }
 
-  function openCreateForm() {
+  function renderNewsEventContext(event){
+    elements.newsForm.querySelector(".t3-context")?.remove();
+    if(!event)return;
+    const panel=document.createElement("div");panel.className="t3-context";
+    panel.append(document.createTextNode("Новая новость будет связана с турниром: "+event.title+". Дата новости остаётся отдельной."));
+    const p=document.createElement("p"),a=document.createElement("a");a.href="#tournament/"+event.id;a.textContent="Материалы турнира";p.append(a);panel.append(p);
+    elements.newsForm.prepend(panel);
+  }
+  async function openNewsRoute(route,stillActive){
+    if(!newsLoadedOk||!stillActive())return;
+    if(route.id==="new"){
+      let event=null;
+      if(route.event){
+        const response=await client.from("competition_events").select("id,title,updated_at").eq("id",route.event).maybeSingle();
+        if(response.error||!response.data){showMessage("Турнир не найден или недоступен. Новость не создаётся без подтверждённой связи.","error");return;}
+        event=response.data;
+      }
+      if(stillActive())openCreateForm(null,event);
+    }else if(route.id!=null&&stillActive())await openEditForm(route.id);
+  }
+
+  function openCreateForm(_click,event=null) {
     if (!elements.editorPanel.hidden && !window.SiteAdmin.confirmDiscard("news")) {
       return;
     }
     window.SiteAdmin.stopDraft("news");
-    editingItem = null;
+    editingItem = null;newsEventContext=event;
     resetAdditionalPhotos();
-    elements.newsForm.reset();
+    elements.newsForm.reset();renderNewsEventContext(event);
+    if(event)elements.title.value=event.title;
     newsPhotosReady = true;
     setCoverFit(null);
     blockEditor?.set(null, "", newsBlockSchema);
@@ -354,6 +376,7 @@
     elements.editorPanel.hidden = false;
     window.SiteAdmin.setDirty("news", false);
     bindNewsDraft();
+    window.FFTOAdminRoute?.remember({section:"news",id:"new",event:event?.id});
     updatePreview();
     elements.title.focus({ preventScroll: true });
     elements.editorPanel.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -370,7 +393,7 @@
     }
 
     window.SiteAdmin.stopDraft("news");
-    editingItem = item;
+    editingItem = item;newsEventContext=null;renderNewsEventContext(null);
     resetAdditionalPhotos();
     elements.newsForm.reset();
     elements.title.value = item.title || "";
@@ -389,12 +412,12 @@
     updatePreview();
     renderAdditionalLoading();
     await loadAdditionalPhotos(item.id);
-    if(editingItem?.id===item.id)bindNewsDraft();
+    if(editingItem?.id===item.id){bindNewsDraft();window.FFTOAdminRoute?.remember({section:"news",id:item.id});}
     elements.editorPanel.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function bindNewsDraft() {
-    window.SiteAdmin.bindDraft("news",editingItem?.id??"new",elements.newsForm,{
+    window.SiteAdmin.bindDraft("news",editingItem?.id??("new"+(newsEventContext?"@"+newsEventContext.id:"")),elements.newsForm,{
       version:editingItem?.updated_at??null,operationScope:"news:"+(editingItem?.id??"new"),
       capture:()=>({blocks:blockEditor?.snapshot(),crop:newsCrop.changed()?newsCrop.value():undefined,removed:[...retiredPhotoIds],photos:additionalPhotos.map(p=>({
         kind:p.kind,id:p.id,imagePath:p.imagePath,caption:p.caption,altText:p.altText,fileName:p.file?.name
@@ -425,7 +448,7 @@
       return;
     }
     window.SiteAdmin.stopDraft("news");
-    editingItem = null;
+    editingItem = null;newsEventContext=null;renderNewsEventContext(null);
     resetAdditionalPhotos();
     elements.editorPanel.hidden = true;
     elements.newsForm.reset();
@@ -812,6 +835,7 @@
     if (newsCrop.changed() || (selectedFile && editingItem?.cover_position)) payload.cover_position = newsCrop.value();
     const requestedPhotos = additionalPhotos.map(photo => ({ ...photo }));
     const removedIds = [...retiredPhotoIds];
+    const context=newsEventContext;let returnEvent=null;
     elements.newsForm.inert = true;
     setBusy(true, elements.saveButton, "Сохраняем…");
     hideMessage();
@@ -830,13 +854,15 @@
       const response=await window.SiteAdmin.saveOperation("news:"+(editingItem?.id??"new"),"news",{
         p_id:editingItem?.id??null,p_expected_updated_at:editingItem?.updated_at??null,
         p_news:payload,p_blocks:doc,p_photos:photos,p_removed_ids:removedIds,
-        p_cover_fit:newsCoverFitSchema?elements.coverFit.value||null:null
+        p_cover_fit:newsCoverFitSchema?elements.coverFit.value||null:null,
+        ...(context&&!editingItem?{p_event_id:context.id,p_event_expected:context.updated_at}:{})
       });
       // Returned retired paths are deliberately retained. No irreversible Storage
       // delete during a content write; a separate verified orphan cleanup is required.
       if(!keepDraft)window.SiteAdmin.clearDraft("news");
       window.SiteAdmin.setDirty("news", false);
       closeEditor(true);
+      if(context)returnEvent=context.id;
       await loadNews();
       showMessage(response.retired_paths?.length?"Новость сохранена. Прежние файлы оставлены до проверки ссылок.":"Новость сохранена.","success");
     } catch(error){
@@ -845,6 +871,7 @@
     } finally {
       elements.newsForm.inert = false;
       setBusy(false, elements.saveButton, "Сохранить");
+      if(returnEvent)window.FFTOAdminRoute.navigate({section:"tournament",id:returnEvent});
     }
   }
 
@@ -855,16 +882,17 @@
     if(!elements.editorPanel.hidden&&!window.SiteAdmin.confirmDiscard("news"))return;
     busy=true;window.SiteAdmin.setSectionBusy("news",true);setListButtonsDisabled(true);
     try {
-      const [refs,images]=await Promise.all([
+      const [refs,images,direct]=await Promise.all([
         client.from("competition_results").select("id,title").eq("news_id",item.id),
-        client.from("news_photos").select("id,image_path").eq("news_id",item.id)
+        client.from("news_photos").select("id,image_path").eq("news_id",item.id),
+        client.from("competition_event_news").select("event_id").eq("news_id",item.id)
       ]);
-      if(refs.error||images.error)throw refs.error||images.error;
-      if(refs.data?.length){
-        if(item.published&&window.confirm("Новость связана с результатами: "+refs.data.map(r=>r.title).join("; ")+". Скрыть вместо удаления?")){
+      if(refs.error||images.error||direct.error)throw refs.error||images.error||direct.error;
+      if(refs.data?.length||direct.data?.length){
+        if(item.published&&window.confirm("Новость связана с материалами: "+[...refs.data.map(r=>r.title),...direct.data.map(x=>"турнир №"+x.event_id)].join("; ")+". Скрыть вместо удаления?")){
           await window.SiteAdmin.saveRevision("news","news",item,{published:false});
           await loadNews();showMessage("Новость скрыта; связи сохранены.","success");
-        }else showMessage("Удаление недоступно: есть связанные результаты.","error");
+        }else showMessage("Удаление недоступно: есть связанные материалы.","error");
         return;
       }
       if(!window.confirm("Удалить новость «"+item.title+"» и "+images.data.length+" записи фотографий? Файлы останутся в хранилище до проверки ссылок."))return;
@@ -1028,47 +1056,52 @@
     );
   }
 
-  function updateSectionFromHash() {
-    const requestedSection = window.location.hash.slice(1).toLowerCase();
-    const nextSection = ADMIN_SECTIONS.has(requestedSection) ? requestedSection : "news";
-    const expectedHash = `#${nextSection}`;
-
-    if (window.location.hash !== expectedHash) {
-      window.history.replaceState(
-        null,
-        "",
-        `${window.location.pathname}${window.location.search}${expectedHash}`
-      );
+  const navStateFields={training:["admin-training-date"],calendar:["calendar-period","calendar-publication","calendar-season"],results:["results-sort","results-season"],partners:["partner-event-search"]};
+  function saveNavState(section){
+    if(!section)return;
+    const fields=(navStateFields[section]||[]).map(id=>[id,document.getElementById(id)?.value]);
+    window.SiteAdmin.writeLocal("t3-nav:"+section,{scroll:Math.max(0,window.scrollY||0),fields});
+  }
+  function restoreNavState(section){
+    const saved=window.SiteAdmin.readLocal("t3-nav:"+section);
+    if(!saved)return;
+    for(const [id,value] of saved.fields||[]){
+      const field=document.getElementById(id);
+      if(!field||value==null||(field.tagName==="SELECT"&&![...field.options].some(x=>x.value===value)))continue;
+      if(field.value!==value){field.value=value;field.dispatchEvent(new Event("change",{bubbles:true}));if(field.tagName==="INPUT")field.dispatchEvent(new Event("input",{bubbles:true}));}
     }
-
-    if (activeSection && activeSection !== nextSection && !window.SiteAdmin.confirmDiscard(activeSection)) {
-      window.history.replaceState(
-        null,
-        "",
-        `${window.location.pathname}${window.location.search}#${activeSection}`
-      );
-      return;
+    requestAnimationFrame(()=>window.scrollTo({top:Number(saved.scroll)||0,behavior:"instant"}));
+  }
+  function updateNavDisclosure(open){
+    const nav=document.getElementById("admin-sections-nav"),button=document.getElementById("admin-nav-toggle");
+    nav.classList.toggle("t3-nav-open",open);
+    button.setAttribute("aria-expanded",String(open));
+  }
+  document.getElementById("admin-nav-toggle")?.addEventListener("click",e=>updateNavDisclosure(e.currentTarget.getAttribute("aria-expanded")!=="true"));
+  async function updateSectionFromHash() {
+    if(!currentUser)return;
+    const routes=window.FFTOAdminRoute;
+    const route=routes.parse(window.location.hash);
+    if(activeRoute?.hash===route.hash)return;
+    if(activeSection&&!window.SiteAdmin.confirmDiscard(activeSection)){
+      window.history.replaceState(null,"",activeRoute?.hash||"#"+activeSection);return;
     }
-
-    if (activeSection && activeSection !== nextSection) {
-      window.SiteAdmin.discardSection(activeSection);
-    }
-
-    activeSection = nextSection;
-
-    elements.adminSections.forEach((section) => {
-      section.hidden = section.dataset.adminSection !== activeSection;
+    if(activeSection){saveNavState(activeSection);window.SiteAdmin.discardSection(activeSection);}
+    hideMessage();
+    activeRoute=route;activeSection=route.section;
+    if(window.location.hash!==route.hash)window.history.replaceState(null,"",route.hash);
+    elements.adminSections.forEach(section=>section.hidden=section.dataset.adminSection!==activeSection);
+    elements.sectionLinks.forEach(link=>{
+      if(link.dataset.sectionLink===(activeSection==="tournament"?"calendar":activeSection))link.setAttribute("aria-current","page");
+      else link.removeAttribute("aria-current");
     });
-
-    elements.sectionLinks.forEach((link) => {
-      if (link.dataset.sectionLink === activeSection) {
-        link.setAttribute("aria-current", "page");
-      } else {
-        link.removeAttribute("aria-current");
-      }
-    });
-
-    window.SiteAdmin.activateSection(activeSection);
+    document.getElementById("admin-current-section").textContent=routes.labels[activeSection];
+    updateNavDisclosure(false);
+    if(route.id!=null)routes.remember(route);
+    const token=++routeGeneration;
+    await window.SiteAdmin.activateSection(activeSection,route,()=>token===routeGeneration);
+    if(token!==routeGeneration)return;
+    if(route.id==null)restoreNavState(activeSection);
   }
 
   function showOnly(panel) {

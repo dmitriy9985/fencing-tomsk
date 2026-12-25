@@ -8,29 +8,31 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://niyxpscxjqundylwzycv.supabase.co wss://niyxpscxjqundylwzycv.supabase.co; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>Управление сайтом — Федерация фехтования Томской области</title>
   <link rel="icon" type="image/png" sizes="16x16" href="../images/logo/logoffto-16.png"><link rel="icon" type="image/png" sizes="32x32" href="../images/logo/logoffto.png?v=3.1">
-  <link rel="stylesheet" href="admin.css?v=a8-a9-1">
+  <link rel="stylesheet" href="admin.css?v=a8-a9-t3-1">
+  <link rel="stylesheet" href="workspace.css?v=t3">
   <link rel="stylesheet" href="../js/news-blocks.css?v=roster-1">
   <link rel="stylesheet" href="../js/news-cover.css?v=2">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js" integrity="sha384-sLWJsCmP+Z4Qn+HgF7Hi64Djta4fZMu0fcgi3uUL3GFV/ubx2G86LPOuMf7+ZIyX" crossorigin="anonymous"></script>
   <script defer src="../js/supabase-config.js"></script>
   <link rel="stylesheet" href="../training/training.css">
-  <script defer src="shared.js?v=admin-t2-result"></script>
+  <script defer src="shared.js?v=t3"></script>
+  <script defer src="workspace.js?v=t3"></script>
   <script defer src="../js/editor-markdown.js"></script>
   <script defer src="../js/competition-schedule.js"></script>
   <script defer src="text-format.js?v=news-blocks-1"></script>
   <script defer src="../js/competition-partners.js"></script>
-  <script defer src="partners.js?v=admin-t2"></script>
+  <script defer src="partners.js?v=t3"></script>
   <script defer src="../js/cover-position.js?v=news-fit-1"></script><script defer src="cover-crop.js?v=admin-t2"></script>
   <script defer src="../js/training-schedule.js?v=training-a8-1"></script>
   <script defer src="training-multi.js?v=training-a8-toggle-2"></script>
-  <script defer src="training.js?v=training-a8-integrated-1"></script>
+  <script defer src="training.js?v=training-a8-t3-1"></script>
   <script defer src="../js/sports-season.js?v=event-status-1"></script><script defer src="calendar-filter.js?v=event-status-1"></script>
-  <script defer src="calendar.js?v=admin-t2"></script>
-  <script defer src="../js/results-import.js?v=regions-1"></script><script defer src="results-batch.js?v=a2-guarded"></script><script defer src="results.js?v=a2-guarded"></script>
-  <script defer src="gallery.js?v=admin-t2"></script>
+  <script defer src="calendar.js?v=t3"></script>
+  <script defer src="../js/results-import.js?v=regions-1"></script><script defer src="results-batch.js?v=a2-guarded"></script><script defer src="results.js?v=t3"></script>
+  <script defer src="gallery.js?v=t3"></script>
   <script defer src="home.js?v=a9-1"></script>
   <script defer src="../js/news-blocks.js?v=roster-1"></script><script defer src="news-block-editor.js?v=admin-t2"></script>
-  <script defer src="admin.js?v=admin-t2"></script>
+  <script defer src="admin.js?v=t3"></script>
 </head>
 <body>
   <header class="admin-header">
@@ -75,22 +77,39 @@
           <h1>Управление сайтом</h1>
           <p id="account-label" class="muted"></p>
         </div>
-        <button id="logout-button" class="button button-secondary" type="button">Выйти</button>
+        <div class="t3-dashboard-actions"><button id="admin-search-open" class="button button-secondary" type="button">Поиск <span aria-hidden="true">⌘K</span></button><button id="logout-button" class="button button-secondary" type="button">Выйти</button></div>
       </div>
 
       <div class="admin-shell">
-        <nav class="admin-nav" aria-label="Разделы админ-панели">
+        <div class="t3-mobile-nav"><strong id="admin-current-section">Рабочий стол</strong><button type="button" id="admin-nav-toggle" class="button button-secondary button-small" aria-controls="admin-sections-nav" aria-expanded="false">Все разделы</button></div>
+        <nav class="admin-nav" id="admin-sections-nav" aria-label="Разделы админ-панели">
+          <a class="admin-nav-link" href="#desk" data-section-link="desk">Рабочий стол</a>
           <a class="admin-nav-link" href="#news" data-section-link="news">Новости</a>
           <a class="admin-nav-link" href="#training" data-section-link="training">Тренировки</a>
           <a class="admin-nav-link" href="#calendar" data-section-link="calendar">Календарь</a>
           <a class="admin-nav-link" href="#partners" data-section-link="partners">Партнёры</a>
           <a class="admin-nav-link" href="#results" data-section-link="results">Результаты</a>
           <a class="admin-nav-link" href="#gallery" data-section-link="gallery">Галерея</a>
-          <a class="admin-nav-link" href="#home" data-section-link="home">Главная</a>
+          <a class="admin-nav-link" href="#home" data-section-link="home">Главная страница сайта</a>
         </nav>
 
         <div class="admin-content">
-          <section class="admin-section" data-admin-section="news" aria-labelledby="news-section-title">
+          <section class="admin-section" data-admin-section="desk" aria-labelledby="desk-title" hidden>
+            <div class="section-heading"><div><p class="eyebrow">Рабочее пространство</p><h2 id="desk-title">Рабочий стол</h2><p>Только доступные вам записи и текущие задачи.</p></div><button id="desk-refresh" type="button" class="button button-secondary button-small">Обновить</button></div>
+            <div id="desk-content" class="t3-stack" aria-live="polite"></div>
+          </section>
+          <section class="admin-section" data-admin-section="tournament" aria-labelledby="tournament-title" hidden>
+            <div class="section-heading"><div><p class="eyebrow">Рабочее пространство</p><h2 id="tournament-title">Материалы турнира</h2><p>Один турнир, независимые публикации.</p></div><a href="#calendar" class="button button-secondary button-small">Календарь</a></div>
+            <p id="tournament-feedback" role="status" hidden></p>
+            <div id="tournament-content" class="t3-stack" aria-live="polite"></div>
+          </section>
+          <dialog id="admin-search-dialog" class="t3-search-dialog" aria-labelledby="admin-search-title">
+            <div class="editor-heading"><h2 id="admin-search-title">Поиск по админке</h2><button id="admin-search-close" class="icon-button" type="button" aria-label="Закрыть поиск">×</button></div>
+            <label>Название, дата, город или тип<input id="admin-search-input" type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="admin-search-results" placeholder="Например, Томск или протокол"></label>
+            <p id="admin-search-status" role="status" aria-live="polite"></p>
+            <div id="admin-search-results" role="listbox" aria-label="Результаты поиска"></div>
+          </dialog>
+          <section class="admin-section" data-admin-section="news" aria-labelledby="news-section-title" hidden>
             <div class="section-heading">
               <div>
                 <p class="eyebrow">Материалы сайта</p>
@@ -225,7 +244,7 @@
           <button type="button" class="training-control" data-training-step="-7" aria-label="Предыдущая неделя">←</button>
           <div>
             <strong class="training-week-range" data-training-week-range aria-live="polite"></strong>
-            <input type="date" data-training-date aria-label="Выбрать дату">
+            <input type="date" id="admin-training-date" data-training-date aria-label="Выбрать дату">
           </div>
           <button type="button" class="training-control" data-training-step="7" aria-label="Следующая неделя">→</button>
           <button type="button" class="training-control" data-training-today>Сегодня</button>
@@ -325,6 +344,13 @@
               </div>
               <div class="editor-layout">
                 <form id="calendar-form" class="form-stack">
+                  <details id="calendar-copy-program" hidden class="t3-copy-program">
+                    <summary>Скопировать программу другого события</summary>
+                    <p class="muted">Только группы, время и программа. Даты строк остаются пустыми; старые ссылки, статусы и даты не копируются.</p>
+                    <label>Событие-источник<select id="calendar-program-source"><option value="">Выберите событие</option></select></label>
+                    <button class="button button-secondary button-small" id="calendar-program-copy" type="button">Подставить программу</button>
+                  </details>
+
                   <label>Название<input id="calendar-title" type="text" maxlength="200" required></label>
                   <label>Тип даты
                     <select id="calendar-date-precision">
@@ -669,7 +695,7 @@
           </section>
 
           <section class="admin-section" data-admin-section="home" aria-labelledby="home-section-title" hidden>
-            <div class="section-heading"><div><p class="eyebrow">Основной контент</p><h2 id="home-section-title">Главная</h2></div></div>
+            <div class="section-heading"><div><p class="eyebrow">Основной контент</p><h2 id="home-section-title">Главная страница сайта</h2></div></div>
             <section class="panel editor-panel home-editor-panel">
               <form id="home-form" class="form-stack">
                 <p class="form-section-title">Главный экран</p>

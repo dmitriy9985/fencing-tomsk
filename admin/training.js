@@ -45,14 +45,15 @@
   const { refresh, reset } = schedule.bindWeek(root, loadWeek);
   const multi = window.FFTOTrainingMulti?.setup({root,api,schedule,refresh,isBusy:()=>busy||dialog.open||dayDialog.open});
   api.registerSection("training", {
-    activate() { multi?.resume(); return reset(); },
-    discardChanges() { close(); closeDay(); multi?.close(); },
+    activate() { multi?.resume();const picker=root.querySelector("[data-training-date]");return schedule.validDay(picker.value)?refresh():reset(); },
+    discardChanges() { close(); closeDay(); multi?.close(); notice.hidden=true; },
     reset() {
       request++;
       close();
       closeDay();
       multi?.reset();
       notice.hidden = true;
+      root.querySelector("[data-training-date]").value="";
       list.replaceChildren();
       status.textContent = "";
     }

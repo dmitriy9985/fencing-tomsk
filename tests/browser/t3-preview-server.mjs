@@ -1,0 +1,137 @@
+// T3 local-only preview: exact T1+T2 migration, synthetic PGlite and in-memory media.
+import http from "node:http";
+import {readFile} from "node:fs/promises";
+import {fileURLToPath} from "node:url";
+import path from "node:path";
+const root=fileURLToPath(new URL("../../",import.meta.url));
+const {PGlite}=await import(process.env.PGLITE_MODULE||"@electric-sql/pglite");
+const db=new PGlite(),admin="00000000-0000-4000-8000-000000000001";
+const sql=name=>readFile(path.join(root,"supabase",name),"utf8");
+await db.exec(`create role anon;create role authenticated;create schema auth;grant usage on schema auth to authenticated;
+ create function auth.uid() returns uuid language sql as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+ create table auth.users(id uuid primary key);create schema storage;
+ create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+ create table storage.objects(bucket_id text,name text);alter table storage.objects enable row level security;`);
+for(const name of ["setup.sql","site-admin-extension.sql","news-multiple-photos.sql","cover-position.sql","news-blocks.sql","news-cover-fit.sql","results-structured-data.sql","results-other-participants.sql","calendar-flexible-dates.sql","calendar-public-status.sql","calendar-event-details.sql","calendar-participants.sql","competition-schedule.sql","gallery-event-link.sql","competition-partners.sql"])await db.exec(await sql(name));
+await db.exec(`-- Remove setup.sql historical demo seeds from this disposable fixture before adding synthetic data.
+ delete from news;
+ insert into auth.users values('${admin}');insert into admin_users(user_id) values('${admin}');
+insert into competition_events(id,title,start_date,published,location) values
+ (101,'Тестовый турнир — тип ещё не установлен','2026-12-20',true,'Томск'),
+ (102,'Тестовый турнир — подтверждённый выезд','2026-12-21',true,'Томск'),
+ (103,'Тестовый турнир — подтверждённый ФФТО','2026-12-22',true,'Омск');
+insert into competition_results(id,competition_date,title,published,event_id,result_text) values
+ (101,'2026-12-20','Архивный тестовый протокол',true,101,''),(102,'2026-12-20','Старый второй тестовый протокол',true,101,'');
+insert into competition_result_entries(id,competition_result_id,place,participant_name) values
+ (101,101,1,'Тестовый участник А'),(102,101,8,'Тестовый участник Б'),(103,101,9,'Тестовый участник В'),(104,102,2,'Тестовая команда Г');
+select setval('competition_results_id_seq',1000);select setval('competition_result_entries_id_seq',1000);
+insert into gallery_albums(id,title,published,description) values(201,'Учебный альбом А',true,'Только синтетический альбом'),(202,'Учебный альбом Б',false,'Только локальная фикстура');
+select setval('gallery_albums_id_seq',500);
+insert into gallery_photos(album_id,image_url,caption) values(201,'/fixture-image.png','Синтетическое изображение');
+update home_content set hero_kicker='Тестовый надзаголовок',hero_title='Фехтование — учебная главная',hero_subtitle='Это только локальный стенд',about_title='Федерация',about_text='Вымышленный текст',hero_image_url='/fixture-image.png',hero_image_alt='Синтетика',about_eyebrow='Учебная страница';
+insert into news(title,date,summary,content,image_url,published) values('Учебная новость','2026-12-25','Синтетический анонс','Учебная заметка без реальных данных.','/fixture-image.png',false);`);
+for(const name of ["results-atomic-save.sql","results-scope-import.sql","results-away-region.sql"])await db.exec(await sql(name));
+await db.exec(`update competition_result_entries set participant_city='Томская область' where id=101;
+ update competition_result_entries set participant_city='Омск' where id=102;
+ update competition_result_entries set participant_city='Томск' where id=103;
+ update competition_result_entries set participant_city='Томск / Омск' where id=104;
+ insert into competition_results(id,competition_date,title,published,event_id,result_text,result_scope) values
+ (103,'2026-12-21','Тестовый выезд',true,102,'','away'),(104,'2026-12-22','Тестовый ФФТО',true,103,'','ffto');
+ insert into competition_result_entries(id,competition_result_id,place,participant_name,participant_city) values
+ (105,103,3,'Тестовая спортсменка Д','Томск'),(106,103,9,'Тестовый спортсмен Е','Томская область'),(107,104,3,'Тестовая спортсменка Ж','Омск');
+ update competition_result_entries set competition_format='team',team_members=array['Первый тестовый участник','Второй тестовый участник'] where id=105;`);
+await db.exec(await sql("results-organizer-preview.sql"));
+await db.exec(await sql("admin-safety.sql"));
+await db.exec(await sql("tournament-workspace.sql"));
+await db.exec("update competition_events set schedule='[{\"date\":\"2026-12-22\",\"category\":\"Учебная группа\",\"start_time\":\"10:30\"}]',time_zone='Asia/Tomsk' where id=103");
+await db.exec("insert into competition_partners(name,logo_path) values('Учебный партнёр','00000000-0000-4000-8000-000000000001/logos/demo.png');insert into competition_event_partners(event_id,partner_id) values(102,1),(103,1);insert into competition_event_news(event_id,news_id) select 103,id from news where title='Учебная новость'");
+await db.query("select set_config('request.jwt.claim.sub',$1,false)",[admin]);await db.exec("set role authenticated");
+const rows=async(q,args=[]) => (await db.query(q,args)).rows;
+const port=Number(process.env.PORT||8887);if(!Number.isInteger(port)||port<1024||port>65535)throw Error("invalid port");
+const origin="http://127.0.0.1:"+port,media=new Map();
+const synthetics=["news-images","gallery-images","site-images","partner-logos"];
+const jsAssets=new Set(["editor-markdown.js","competition-schedule.js","competition-partners.js","cover-position.js","sports-season.js","results-import.js","results-regions.js","news-blocks.js","training-schedule.js"]);
+const adminAssets=new Set(["shared.js","text-format.js","partners.js","cover-crop.js","calendar.js","calendar-filter.js","results-batch.js","results.js","gallery.js","home.js","news-block-editor.js","admin.js","admin.css","workspace.js","workspace.css","training.js","results-import-template.csv"]);
+const mime={".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".html":"text/html; charset=utf-8",".png":"image/png",".webp":"image/webp",".csv":"text/csv; charset=utf-8"};
+const csp="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const pixel=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==","base64");
+let lostResult=false,queue=Promise.resolve();
+async function bytes(req,max=2_000_000){let chunks=[],n=0;for await(const chunk of req){n+=chunk.length;if(n>max)throw Error("fixture request too large");chunks.push(chunk);}return Buffer.concat(chunks);}
+const dataOf=async(q,args)=> (await rows(q,args))[0]?.data;
+const server=http.createServer((req,res)=>{
+ const run=async()=>{
+  res.setHeader("Content-Security-Policy",csp);res.setHeader("Cache-Control","no-store");res.setHeader("X-Robots-Tag","noindex,nofollow");res.setHeader("Referrer-Policy","no-referrer");res.setHeader("X-Content-Type-Options","nosniff");
+  const send=(status,body,type="application/json; charset=utf-8")=>{res.writeHead(status,{"Content-Type":type});res.end(type.startsWith("application/json")?JSON.stringify(body):body);};
+  if(req.headers.host!=="127.0.0.1:"+port)return send(403,{error:"loopback only"});
+  const url=new URL(req.url,origin),p=url.pathname;
+  const allowedPost=req.headers.origin===origin;
+  try{
+   if(req.method==="GET"&&p==="/api/fixture"){
+    const table=url.searchParams.get("table");let data;
+    if(table==="competition_results")data=(await rows(`select to_jsonb(r)||jsonb_build_object('entries',coalesce((select jsonb_agg(to_jsonb(e) order by e.sort_order,e.id) from competition_result_entries e where e.competition_result_id=r.id),'[]'),'history',coalesce((select jsonb_agg(to_jsonb(h)) from competition_result_text_history h where h.competition_result_id=r.id),'[]')) data from competition_results r order by r.competition_date desc`)).map(x=>x.data);
+    else if(table==="competition_partners")data=(await rows("select to_jsonb(p)||jsonb_build_object('events',coalesce((select jsonb_agg(jsonb_build_object('event_id',ep.event_id)) from competition_event_partners ep where ep.partner_id=p.id),'[]')) data from competition_partners p")).map(x=>x.data);
+    else if(["admin_users","news","news_photos","competition_events","gallery_albums","gallery_photos","home_content","competition_event_partners","competition_event_news"].includes(table))
+      data=(await rows("select to_jsonb(t) data from public."+table+" t")).map(x=>x.data);
+    else if(table==="training_slots")data=[{id:"synthetic-training",label:"Учебная тренировка",weekdays:[1,3,5],starts_at:"18:00",ends_at:"19:00",published:true,sort_order:1}];
+    else if(table==="training_exceptions")data=[];
+    else return send(404,{data:null,error:{message:"Раздел недоступен на локальном стенде"}});
+    return send(200,{data,error:null});
+   }
+   if(req.method==="POST"&&p==="/api/rpc"){
+    if(!allowedPost)return send(403,{error:"origin denied"});
+    const {name,args}=JSON.parse(await bytes(req));let data;
+    if(name==="preview_competition_result_scope")data=await dataOf("select public.preview_competition_result_scope($1,$2::jsonb,$3::jsonb,$4::bigint[]) data",[args.p_id,JSON.stringify(args.p_result),JSON.stringify(args.p_entries),args.p_removed_ids]);
+    else if(name==="training_day_batches")data=[];
+    else if(["save_admin_operation","admin_operation_receipt"].includes(name)){
+      data=await dataOf("select public."+name+"($1,$2,$3,$4::jsonb) data",[args.p_request_id,args.p_started_at,args.p_operation,JSON.stringify(args.p_payload)]);
+      if(lostResult&&name==="save_admin_operation"&&args.p_operation==="result"){lostResult=false;return send(200,{data:null,error:{message:"Имитация: ответ потерян после успешной локальной записи"}});}
+    }else return send(403,{data:null,error:{message:"Операция недоступна на локальном стенде"}});
+    return send(200,{data,error:null});
+   }
+   if(req.method==="POST"&&p==="/api/fault"){
+    if(!allowedPost||process.env.T3_TEST_FAULTS!=="1")return send(403,{error:"disabled"});
+    const {mode}=JSON.parse(await bytes(req));if(mode!=="lost-result")return send(400,{error:"invalid fault"});lostResult=true;return send(200,{ok:true});
+   }
+   if(p==="/api/storage"||p==="/fixture-media"){
+    const bucket=url.searchParams.get("bucket"),name=url.searchParams.get("path")||"",key=bucket+"/"+name;
+    if(!synthetics.includes(bucket)||!name.startsWith(admin+"/")||name.includes("..")||name.length>1000)return send(403,{error:"fixture path denied"});
+    if(p==="/fixture-media"&&req.method==="GET"){
+      const item=media.get(key);return item?send(200,item.data,item.type):send(404,{error:"not found"});
+    }
+    if(req.method==="POST"){
+      if(!allowedPost)return send(403,{error:"origin denied"});const type=req.headers["content-type"];
+      if(!["image/png","image/jpeg","image/webp"].includes(type))return send(400,{error:{message:"fixture image only"}});
+      if(media.has(key))return send(200,{error:{message:"Объект уже существует"}});
+      const data=await bytes(req,5*1024*1024);media.set(key,{data,type});return send(200,{data:{path:name}});
+    }
+    if(req.method==="GET"){
+      const search=url.searchParams.get("search")||"";
+      return send(200,{data:[...media.entries()].filter(([k])=>k.startsWith(key+"/")).map(([k,entry])=>({name:k.split("/").at(-1),metadata:{size:entry.data.length}})).filter(x=>x.name.includes(search))});
+    }
+    return send(405,{error:"Storage delete unavailable"});
+   }
+   if(req.method!=="GET"&&req.method!=="HEAD")return send(405,{error:"method denied"});
+   if(p==="/"){res.writeHead(302,{Location:"/admin/#desk"});return res.end();}
+   if(p==="/admin/"||p==="/admin/index.html"){
+    let html=await readFile(path.join(root,"admin/index.html"),"utf8");
+    html=html.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/,"").replace(/<script[^>]+src="([^"]+)"[^>]*><\/script>/g,(tag,src)=>{
+     const base=src.split("?")[0].split("/").pop();
+     if(src.startsWith("https://cdn.jsdelivr.net/npm/@supabase"))return '<script defer src="/fixture-client.js"></script>';
+     if(base==="supabase-config.js")return "";
+     return adminAssets.has(base)||jsAssets.has(base)?tag:"";
+    }).replace('<main class="admin-main">','<main class="admin-main"><p class="message" role="status">ЛОКАЛЬНЫЙ СТЕНД T3 — только синтетические данные. Не выбирайте реальные фото/ПД. Сброс при перезапуске; рабочая БД, сайт, MAX и настоящая публикация отключены; статусы только имитация.</p>')
+    .replace('href="../">Открыть сайт','href="/admin/#desk">Локальный стенд').replace('href="../" aria-label="Перейти на основной сайт"','href="/admin/#desk" aria-label="Локальный стенд"')
+;
+    return send(200,html,mime[".html"]);
+   }
+   if(p==="/fixture-client.js")return send(200,await readFile(new URL("./t3-preview-client.js",import.meta.url)),mime[".js"]);
+   if(p==="/fixture-image.png")return send(200,pixel,"image/png");
+   const base=path.posix.basename(p),allowed=(p==="/admin/"+base&&adminAssets.has(base))||(p==="/js/"+base&&(jsAssets.has(base)||["news-blocks.css","news-cover.css"].includes(base)))||p==="/training/training.css"||/^\/images\/logo\/logoffto(?:-16)?\.png$/.test(p)||p==="/images/logo/ffto-emblem-tgpu-144.webp";
+   if(!allowed)return send(404,{error:"fixture resource unavailable"});
+   return send(200,await readFile(path.join(root,p)),mime[path.extname(p)]||"application/octet-stream");
+  }catch(e){return send(200,{data:null,error:{message:e.message,code:e.code||"FIXTURE"}});}
+ };
+ queue=queue.then(run,run);
+});
+server.listen(port,"127.0.0.1",()=>console.log("T3 isolated preview: "+origin+"/admin/#desk"));
+const stop=()=>server.close(async()=>{await db.close();process.exit(0);});process.on("SIGINT",stop);process.on("SIGTERM",stop);

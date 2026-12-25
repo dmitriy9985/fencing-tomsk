@@ -44,7 +44,7 @@
   let selectedAlbum = null;
   let editingAlbum = null;
   let editingPhoto = null;
-  let loaded = false;
+  let loaded = false, tournamentContext=null;
   let uploadQueue=[];
   let deferredUploadRows=[];
   let loadedPhotoToken=0;
@@ -56,7 +56,7 @@
   });
 
   bindEvents();
-  api.registerSection(sectionName, { activate, reset, discardChanges });
+  api.registerSection(sectionName, { activate, openRoute, reset, discardChanges });
 
   function bindEvents() {
     elements.addAlbum.addEventListener("click", openCreateAlbum);
@@ -93,10 +93,23 @@
     });
   }
 
-  async function activate() {
-    if (!loaded) {
-      await loadAlbums();
+  async function activate(){await loadAlbums();if(selectedAlbum)await loadPhotos();}
+  async function openRoute(route,stillActive){
+    if(!loaded||!stillActive())return;
+    if(route.id==="new"){
+      const event=route.event?(competitions||[]).find(e=>Number(e.id)===Number(route.event)):null;
+      if(route.event&&!event){api.showMessage("Турнир не найден. Альбом не создаётся без подтверждённой связи.","error");return;}
+      openCreateAlbum(null,event);
+    }else if(route.id!=null){
+      const album=albums.find(a=>Number(a.id)===Number(route.id));
+      if(album)await openAlbum(album);else api.showMessage("Альбом не найден.","error");
     }
+  }
+  function albumContext(e){
+    elements.albumForm.querySelector(".t3-context")?.remove();
+    if(!e)return;
+    const panel=api.createElement("div",{className:"t3-context",text:"Альбом турнира: "+e.title+". Публикация самостоятельная."});
+    const a=api.createElement("a",{text:"Материалы турнира"});a.href="#tournament/"+e.id;panel.append(document.createElement("br"),a);elements.albumForm.prepend(panel);
   }
 
   async function loadAlbums() {
@@ -104,6 +117,7 @@
     if (!client) {
       return;
     }
+    loaded=false;elements.addAlbum.disabled=true;
     elements.albumList.replaceChildren(api.createStateBlock("Загружаем альбомы…", "loading-state"));
     elements.refresh.disabled = true;
     try {
@@ -126,14 +140,14 @@
           setUploadTarget();
         }
       }
-      const events = await client.from("competition_events").select("id,title,start_date,published")
+      const events = await client.from("competition_events").select("id,title,start_date,end_date,date_precision,published")
         .order("start_date", { ascending: false, nullsFirst: false }).order("id", { ascending: false });
       competitions = events.error ? null : events.data;
       if (!elements.albumEditor.hidden) {
         const eventId = elements.albumEvent.disabled ? editingAlbum?.event_id : elements.albumEvent.value;
         setAlbumEventOptions(eventId);
       }
-      renderAlbums();
+      renderAlbums();elements.addAlbum.disabled=false;
 
     } catch (error) {
       elements.albumList.replaceChildren(api.createStateBlock("Не удалось загрузить альбомы."));
@@ -196,20 +210,23 @@
     select.value = eventId ? String(eventId) : "";
   }
 
-  function openCreateAlbum() {
+  function openCreateAlbum(_click,event=null) {
     if (!prepareForFormChange()) {
       return;
     }
     closePhotoEditor(false);
     api.stopDraft(sectionName);
-    editingAlbum = null;
+    editingAlbum = null;tournamentContext=event;
     elements.albumForm.reset();
     elements.albumOrder.value = "0";
-    setAlbumEventOptions(null);
+    setAlbumEventOptions(event?.id);
+    albumContext(event);
+    if(event){elements.albumTitle.value=event.title;elements.albumDate.value=window.FFTOAdminRoute?.exactDay(event)||"";}
     elements.albumEditorTitle.textContent = "Новый альбом";
     elements.albumEditor.hidden = false;
     api.setDirty(sectionName, false);
-    api.bindDraft(sectionName,"album:"+(editingAlbum?.id??"new"),elements.albumForm,{version:editingAlbum?.updated_at??null,operationScope:"gallery:gallery_albums:"+(editingAlbum?.id??"new")});
+    api.bindDraft(sectionName,"album:"+(editingAlbum?.id??("new"+(event?"@"+event.id:""))),elements.albumForm,{version:editingAlbum?.updated_at??null,operationScope:"gallery:gallery_albums:"+(editingAlbum?.id??"new")});
+    window.FFTOAdminRoute?.remember({section:"gallery",id:"new",event:event?.id});
     focusPanel(elements.albumEditor, elements.albumTitle);
   }
 
@@ -219,7 +236,7 @@
     }
     closePhotoEditor(false);
     api.stopDraft(sectionName);
-    editingAlbum = album;
+    editingAlbum = album;tournamentContext=null;albumContext(null);
     elements.albumForm.reset();
     elements.albumTitle.value = album.title || "";
     elements.albumDescription.value = album.description || "";
@@ -243,7 +260,7 @@
       return;
     }
     api.stopDraft(sectionName);
-    editingAlbum = null;
+    editingAlbum = null;tournamentContext=null;albumContext(null);
     elements.albumEditor.hidden = true;
     elements.albumForm.reset();
     api.setDirty(sectionName, false);
@@ -284,6 +301,7 @@
       if(creating){
         // Target based exclusively on the returned ID, never the prior open album.
         await openAlbum(savedAlbum,true);
+        window.FFTOAdminRoute?.remember({section:"gallery",id:savedAlbum.id});
       }else if(String(selectedAlbum?.id)===String(savedAlbum.id)){
         selectedAlbum=savedAlbum;setUploadTarget();
       }
@@ -314,6 +332,8 @@
   function setUploadTarget(){
     if(!selectedAlbum)return;
     elements.selectedTitle.textContent=selectedAlbum.title;
+    elements.photosPanel.querySelector(".t3-album-return")?.remove();
+    if(selectedAlbum.event_id){const a=api.createElement("a",{text:"Материалы турнира",className:"button button-secondary button-small t3-album-return"});a.href="#tournament/"+selectedAlbum.event_id;elements.selectedTitle.after(a);}
     if(!working)elements.upload.textContent="Загрузить в «"+selectedAlbum.title+"»";
   }
 
@@ -328,6 +348,7 @@
     }
     discardEditors();
     selectedAlbum = album;
+    window.FFTOAdminRoute?.remember({section:"gallery",id:album.id});
     deferredUploadRows=api.readLocal("gallery-upload:"+album.id)||[];
     if(deferredUploadRows.length)api.showMessage("Есть незавершённая загрузка в «"+album.title+"». Выберите снова: "+deferredUploadRows.map(x=>x.name).join(", ")+". Уже записанные снимки не продублируются.","error");
     setUploadTarget();

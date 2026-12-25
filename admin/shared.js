@@ -35,7 +35,7 @@
     prepareImage,
     createStoragePath,
     getPublicUrl,
-    saveOperation,hasExactPendingOperation,saveRevision,deleteRevision,showConflict,uploadAsset,bindDraft,clearDraft,stopDraft,readLocal:getStored,writeLocal:setStored
+    saveOperation,hasExactPendingOperation,saveRevision,deleteRevision,showConflict,uploadAsset,bindDraft,clearDraft,stopDraft,readLocal:getStored,writeLocal:setStored,listLocalDrafts
   });
 
   window.addEventListener("beforeunload", (event) => {
@@ -60,6 +60,19 @@
   function setStored(key,value) {
     try { value==null ? sessionStorage.removeItem(storageKey(key)) : sessionStorage.setItem(storageKey(key),JSON.stringify(value)); return true; }
     catch { return false; }
+  }
+  function listLocalDrafts() {
+    if(!user)return [];
+    const start=storageKey("draft:");
+    try{
+      const list=[];
+      for(let i=0;i<sessionStorage.length;i++){
+        const key=sessionStorage.key(i);if(!key?.startsWith(start))continue;
+        const rest=key.slice(start.length),sep=rest.indexOf(":");if(sep<1)continue;
+        const record=JSON.parse(sessionStorage.getItem(key));if(record)list.push({section:rest.slice(0,sep),key:rest.slice(sep+1),at:record.at||""});
+      }
+      return list.sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+    }catch{return [];}
   }
   function stable(value) {
     if (Array.isArray(value)) return value.map(stable);
@@ -280,17 +293,13 @@
     user = null;
   }
 
-  async function activateSection(name) {
-    const module = sections.get(name);
-    if (!module || typeof module.activate !== "function" || !client || !user) {
-      return;
-    }
-
-    try {
-      await module.activate({ client, user });
-    } catch (error) {
-      showMessage(readableError(error, "Не удалось открыть раздел."), "error");
-    }
+  async function activateSection(name,route=null,stillActive=()=>true) {
+    const module=sections.get(name);
+    if(!module||!client||!user)return;
+    try{
+      if(typeof module.activate==="function")await module.activate({client,user,route});
+      if(stillActive()&&route&&typeof module.openRoute==="function")await module.openRoute(route,stillActive);
+    }catch(error){if(stillActive())showMessage(readableError(error,"Не удалось открыть раздел."),"error");}
   }
 
   function discardSection(name) {

@@ -30,7 +30,7 @@
   let nextEntryKey = 1;
   let editingItem = null;
   let loaded = false;
-  let working = false;
+  let working = false, tournamentContext=null, tournamentOrigin=null;
   let scopePreview = null, previewGeneration = 0, previewTimer = null, previewKey = null, selectedEvent = "";
   const scopeSource = document.getElementById("results-scope-source");
   const scopeCount = document.getElementById("results-scope-count");
@@ -64,7 +64,7 @@
   scope.addEventListener("change", () => batch.render());
   scopeConfirm.addEventListener("change", updateSaveAvailability);
   bindEvents();
-  api.registerSection(sectionName, { activate, reset, discardChanges });
+  api.registerSection(sectionName, { activate, openRoute, reset, discardChanges });
 
   function bindEvents() {
     elements.add.addEventListener("click", openCreateForm);
@@ -79,15 +79,38 @@
     elements.form.addEventListener("change", handleFormInput);
   }
 
-  async function activate() {
-    if (!loaded) {
-      await loadAll();
+  async function activate(){await loadAll();}
+  function openRoute(route,stillActive){
+    if(!loaded||!stillActive())return;
+    const event=route.event&&route.event!=="none"?eventById.get(String(route.event)):null;
+    if(route.event&&route.event!=="none"&&!event){api.showMessage("Турнир не найден. Запись не привязана.","error");return;}
+    if(route.id==="new"){openCreateForm(null,event);return;}
+    if(route.id!=null){
+      const item=items.find(x=>Number(x.id)===Number(route.id));if(!item){api.showMessage("Протокол не найден.","error");return;}
+      openEditForm(item);
+      if(route.event==="none"||event){
+        if(editingItem!==item)return;
+        if(event&&item.event_id&&Number(item.event_id)!==Number(event.id)){api.showMessage("Протокол уже относится к другому турниру. Сначала проверьте прежнюю связь в редакторе.","error");return;}
+        tournamentOrigin=event?.id||item.event_id;elements.event.value=event?String(event.id):"";
+        syncOrganizer(true);renderResultContext(event,route.event==="none");
+        api.setDirty(sectionName,true);updatePreview();
+      }
     }
+  }
+  function renderResultContext(event,detaching=false){
+    elements.form.querySelector(".t3-context")?.remove();
+    if(!event&&!detaching)return;
+    const panel=api.createElement("div",{className:"t3-context"});
+    panel.append(api.createElement("strong",{text:detaching?"Снятие связи с турниром: проверьте тип и видимость.":"Турнир: "+event.title}));
+    if(event)panel.append(api.createElement("p",{text:"Место по карточке: "+(event.location||"не указано")+". Проверьте город и категорию. "+(!window.FFTOAdminRoute?.exactDay(event)?"Укажите день зачёта вручную.":"Проверьте предложенную дату зачёта.")}));
+    if(tournamentOrigin){const a=api.createElement("a",{text:"Материалы турнира"});a.href="#tournament/"+tournamentOrigin;panel.append(a);}
+    elements.form.prepend(panel);
   }
 
   async function loadAll() {
     const client = api.getClient();
     if (!client) return;
+    loaded=false;elements.add.disabled=true;
     elements.list.replaceChildren(api.createStateBlock("Загружаем результаты…", "loading-state"));
     elements.refresh.disabled = true;
     try {
@@ -101,7 +124,7 @@
           )
         `).order("competition_date", { ascending: false }).order("created_at", { ascending: false }),
         client.from("competition_events")
-          .select("id,title,start_date,end_date,date_precision,date_month,date_year,sort_date,location,published,result_scope")
+          .select("id,title,start_date,end_date,date_precision,date_month,date_year,sort_date,location,category_label,weapon_label,published,result_scope")
           .order("sort_date", { ascending: false }),
         client.from("news").select("id,title,date,published").order("date", { ascending: false }).order("created_at", { ascending: false })
       ]);
@@ -114,7 +137,7 @@
       sports.options(season, items.map(item => sports.forResult(withEvent(item))), season.value || sports.current());
       newsItems = Array.isArray(newsResponse.data) ? newsResponse.data : [];
       populateReferenceOptions();
-      loaded = true;
+      loaded = true;elements.add.disabled=false;
       renderList();
     } catch (error) {
       elements.list.replaceChildren(api.createStateBlock("Не удалось загрузить результаты."));
@@ -205,17 +228,20 @@
     return row;
   }
 
-  function openCreateForm() {
+  function openCreateForm(_click,event=null) {
     if (!prepareForAnotherForm()) return;
     editingItem = null;
     resetFormState();
-    elements.date.value = api.todayAsInputValue();
+    tournamentContext=event;tournamentOrigin=event?.id??null;
+    elements.date.value=event?(window.FFTOAdminRoute?.exactDay(event)||""):api.todayAsInputValue();
+    if(event){elements.event.value=String(event.id);elements.title.value=event.title;elements.category.value=event.category_label||"";const location=String(event.location||"").trim();if(/^[\p{L}.-]+(?: [\p{L}.-]+){0,2}$/u.test(location)&&!/(?:улица|ул\.|зал|дом|дворец|центр)/iu.test(location))elements.city.value=location;renderResultContext(event);}
     syncOrganizer(false);
     elements.editorTitle.textContent = "Новый результат";
     elements.editor.hidden = false;
     api.setDirty(sectionName, false);
     updatePreview();
     bindResultDraft();
+    window.FFTOAdminRoute?.remember({section:"results",id:"new",event:event?.id});
     focusEditor();
   }
 
@@ -249,6 +275,7 @@
     api.setDirty(sectionName, false);
     updatePreview();
     bindResultDraft();
+    window.FFTOAdminRoute?.remember({section:"results",id:item.id});
     const backup=api.readLocal?.("result-format-backup:"+item.id);
     if(backup?.entries?.length){
       const panel=api.createElement("details",{className:"t2-format-backup"});
@@ -261,7 +288,7 @@
   }
 
   function bindResultDraft(){
-    api.bindDraft?.(sectionName,editingItem?.id??"new",elements.form,{
+    api.bindDraft?.(sectionName,editingItem?.id??("new"+(tournamentContext?"@"+tournamentContext.id:"")),elements.form,{
       version:editingItem?.updated_at??null,
       operationScope:"result:"+(editingItem?.id??"new"),
       // Never restore a checked archive confirmation or a cached token: re-review T1.
@@ -284,6 +311,7 @@
   function resetFormState() {
     api.stopDraft?.(sectionName);
     elements.form.querySelector(".t2-format-backup")?.remove();
+    elements.form.querySelector(".t3-context")?.remove();tournamentContext=null;tournamentOrigin=null;
     elements.form.reset();
     selectedEvent = "";
     scope.disabled = false;
@@ -458,7 +486,7 @@
       }
     }
     if (event.target === entrySearch || event.target.id === "results-import-file" || event.target === scopeConfirm) return;
-    if (event.target === elements.event) syncOrganizer(true);
+    if (event.target === elements.event) {syncOrganizer(true);if(tournamentContext||tournamentOrigin)renderResultContext(eventById.get(elements.event.value),!elements.event.value);}
     if (field && batch.hasPending()) batch.render();
     if (!elements.editor.hidden) {
       api.setDirty(sectionName, true);
@@ -604,7 +632,7 @@
     const hiddenMembers=formEntries.filter(x=>x.competition_format!=="team"&&x.team_members.trim());
     if(!pending&&hiddenMembers.length&&!window.confirm("В личный формат не будут записаны составы команд в "+hiddenMembers.length+" строках. Локальная копия останется в этой вкладке. Продолжить?"))return;
     setWorking(true, elements.save, "Сохраняем…");
-    api.hideMessage();
+    api.hideMessage();let returnEvent=null;
     try {
       if(!pending){
         const check=await api.getClient().rpc("preview_competition_result_scope",args);
@@ -620,6 +648,7 @@
       // Exact replay can return the committed receipt before re-running the T1 guard;
       // if no receipt exists, the guarded server function still recomputes confirmation.
       const result=await api.saveOperation(operationScope,"result",operationPayload);
+      if(tournamentOrigin)returnEvent=operationPayload.p_result.event_id||tournamentOrigin;
       if(hiddenMembers.length)api.writeLocal("result-format-backup:"+result.id,{entries:hiddenMembers.map(e=>({id:e.id,participant_name:e.participant_name,team_members:e.team_members}))});
       else api.clearDraft(sectionName);
       api.setDirty(sectionName, false);
@@ -635,6 +664,7 @@
 
     } finally {
       setWorking(false, elements.save, "Сохранить");
+      if(returnEvent)window.FFTOAdminRoute.navigate({section:"tournament",id:returnEvent});
     }
   }
 

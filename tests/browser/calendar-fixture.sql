@@ -54,3 +54,5 @@ update competition_events set start_date = start_date + (current_date - date '20
 \ir ../../supabase/results-away-region.sql
 \ir ../../supabase/results-organizer-preview.sql
 \ir ../../supabase/admin-safety.sql
+
+\ir ../../supabase/tournament-workspace.sql

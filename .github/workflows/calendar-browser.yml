@@ -33,6 +33,8 @@ on:
       - 'supabase/admin-safety.sql'
       - 'supabase/admin-home-review.sql'
       - 'tests/home-review-a9.test.mjs'
+      - 'supabase/tournament-workspace.sql'
+      - 'tests/tournament-workspace.test.mjs'
       - 'tests/admin-safety.test.mjs'
       - 'tests/browser/**'
       - '.github/workflows/calendar-browser.yml'
@@ -93,8 +95,8 @@ jobs:
       - name: Check organizer and archive visibility in isolated PGlite and admin UI
         if: env.QA_TARGET == 'fixture'
         run: |
-          node --test tests/results-organizer-preview.test.mjs tests/admin-safety.test.mjs
-          PORT=8885 T2_TEST_FAULTS=1 node tests/browser/t2-preview-server.mjs > "$RUNNER_TEMP/t2-fixture.log" 2>&1 &
+          node --test tests/results-organizer-preview.test.mjs tests/admin-safety.test.mjs tests/tournament-workspace.test.mjs
+          PORT=8885 T2_TEST_FAULTS=1 T3_TEST_FAULTS=1 node tests/browser/t2-preview-server.mjs > "$RUNNER_TEMP/roadmap-fixture.log" 2>&1 &
           fixture_pid=$!
           trap 'kill "$fixture_pid" 2>/dev/null || true' EXIT
           curl --retry 15 --retry-delay 1 --retry-connrefused --fail --silent 'http://127.0.0.1:8885/admin/' > /dev/null
@@ -103,6 +105,7 @@ jobs:
           A8_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/training-a8-recovery.mjs
           A8_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/training-a8-toggle.mjs
           A9_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/home-a9-integrated.mjs
+          T3_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/tournament-workspace.mjs
           node tests/browser/admin-safety.mjs
           node --test tests/home-review-a9.test.mjs
           node tests/browser/home-review-a9.mjs

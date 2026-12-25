@@ -38,11 +38,13 @@
   });
   fields.logo.addEventListener("change", showLogo);
   elements.form.addEventListener("submit", save);
-  api.registerSection(sectionName, { activate: load, reset, discardChanges });
+  api.registerSection(sectionName, { activate: load, openRoute, reset, discardChanges });
+  let partnerRows=[];
+  function openRoute(route,stillActive){if(elements.add.disabled||!stillActive())return;if(route.id==="new")openEditor();else if(route.id!=null){const partner=partnerRows.find(p=>Number(p.id)===Number(route.id));if(partner)openEditor(partner);else api.showMessage("Партнёр не найден.","error");}}
 
   async function load() {
     const client = api.getClient();
-    elements.add.disabled = true;
+    partnerRows=[];elements.add.disabled = true;
     elements.refresh.disabled = true;
     elements.list.replaceChildren(api.createStateBlock("Загружаем партнёров…", "loading-state"));
     try {
@@ -55,7 +57,7 @@
           .order("sort_date", { ascending: false }).order("id"))
       ]);
       if (client !== api.getClient()) return;
-      competitions = events;
+      competitions = events;partnerRows=partners;
       elements.list.replaceChildren(...(partners.length ? partners.map(createRow)
         : [api.createStateBlock("Партнёров пока нет.")]));
       elements.add.disabled = false;
@@ -127,6 +129,7 @@
     elements.editor.hidden = false;
     api.bindDraft(sectionName,partner?.id??"new",elements.form,{version:partner?.updated_at??null,operationScope:"partners:"+(partner?.id??"new"),capture:()=>({name:fields.partner_name.value,address:fields.partner_website_url.value,order:fields.partner_sort_order.value,ids:new FormData(elements.form).getAll("event_id")}),restore:d=>{if(!d)return;fields.partner_name.value=d.name;fields.partner_website_url.value=d.address;fields.partner_sort_order.value=d.order;for(const c of elements.events.querySelectorAll("input"))c.checked=d.ids.includes(c.value);}});
     showLogo();
+    window.FFTOAdminRoute?.remember({section:"partners",id:partner?.id??"new"});
     fields.partner_name.focus();
   }
 
@@ -152,7 +155,7 @@
 
   function reset() {
     discardChanges();
-    competitions = [];
+    competitions = [];partnerRows=[];
     elements.list.replaceChildren();
     elements.add.disabled = true;
   }

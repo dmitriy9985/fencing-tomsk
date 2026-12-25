@@ -45,7 +45,7 @@ begin
  or exists(select 1 from jsonb_object_keys(p_snapshot) k where k not in ('fields','extra','position')) then
  raise invalid_parameter_value using message='Черновик слишком большой или содержит неподдерживаемые данные.';end if;
  if exists(select 1 from jsonb_array_elements(p_snapshot->'fields') f where jsonb_typeof(f)<>'array' or jsonb_array_length(f)<>2 or f->>0 not in ('news-title','news-date','news-summary','news-content','news-cover-fit','news-block-mode','news-published') or jsonb_typeof(f->1) not in ('string','boolean'))
- or exists(select 1 from jsonb_object_keys(p_snapshot->'extra') k where k not in ('blocks','crop','removed','coverPending','photos')) then raise invalid_parameter_value using message='Черновик содержит несогласованные поля.';end if;
+ or exists(select 1 from jsonb_object_keys(p_snapshot->'extra') k where k not in ('blocks','crop','removed','coverPending','photos','protocolAcks')) then raise invalid_parameter_value using message='Черновик содержит несогласованные поля.';end if;
  if p_snapshot->'extra'?'photos' then
   if jsonb_typeof(p_snapshot->'extra'->'photos')<>'array' then raise invalid_parameter_value using message='Снимки должны быть только ссылками и подписями.';end if;
   if exists(select 1 from jsonb_array_elements(p_snapshot->'extra'->'photos') photo where jsonb_typeof(photo)<>'object' or exists(select 1 from jsonb_object_keys(photo) k where k not in ('kind','id','imagePath','caption','altText','unifiedHash'))) then raise invalid_parameter_value using message='Медиафайлы не принимаются в приватном черновике.';end if;

@@ -69,7 +69,7 @@
   let newsPhotosReady = false;
   let retiredPhotoIds = [];
   let recoveredLocalPhotos = [], recoveredCoverNeeded=false, unifiedCover=null, unifiedCoverHash=null, unifiedCoverPath=null, lastNewsFocus=null;
-  let draftController=null, mediaSelection=null;
+  let draftController=null, mediaSelection=null,protocolController=null;
   const blockRoot = document.getElementById("news-block-editor");
   const blockEditor = blockRoot && window.FFTONewsBlockEditor?.mount({
     root: blockRoot,
@@ -97,6 +97,7 @@
   bindEvents();
   draftController=window.FFTONewsPrivateDraft?.setup({root:document.getElementById("news-draft-tools"),form:elements.newsForm,panel:elements.editorPanel,api:window.SiteAdmin,capture:capturePrivateNewsDraft,restore:restorePrivateNewsDraft,canEdit:()=>!busy,isPublished:()=>Boolean(editingItem?.published),publishedSnapshot:()=>editingItem?{title:editingItem.title,summary:editingItem.summary,content:editingItem.content,blocks:editingItem.content_blocks,cover_fit:editingItem.cover_fit}:null});
   mediaSelection=window.FFTONewsMediaSelection?.setup({root:document.getElementById("news-media-sheet"),api:window.SiteAdmin,applyToNews:applyUnifiedMedia,revokeFromNews:revokeUnifiedMedia,isBusy:()=>busy});
+  protocolController=window.FFTONewsProtocolInsert?.setup({root:document.getElementById("news-protocol-warning"),api:window.SiteAdmin,append:block=>blockEditor.appendProtocolTable(block),onChange:()=>{window.SiteAdmin.setDirty("news",true);draftController?.changed();updatePreview();}});
   start();
 
   async function start() {
@@ -381,39 +382,13 @@
     setPreviewImage("");
     elements.editorPanel.hidden = false;
     window.SiteAdmin.setDirty("news", false);
-    bindNewsDraft();mediaSelection?.open(event?.id);
+    bindNewsDraft();mediaSelection?.open(event?.id);protocolController?.open(null,event?.id);
     window.FFTOAdminRoute?.remember({section:"news",id:"new",event:event?.id});
     updatePreview();
     elements.title.focus({ preventScroll: true });
     elements.editorPanel.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  async function renderProtocolNotice(item){
-    const box=document.getElementById("news-protocol-warning");
-    if(!box)return;box.hidden=true;box.replaceChildren();
-    try{
-      const client=window.SiteAdmin.getClient();
-      const [direct,eventLinks]=await Promise.all([
-        client.from("competition_results").select("id,title").eq("news_id",item.id),
-        client.from("competition_event_news").select("event_id").eq("news_id",item.id)
-      ]);
-      if(direct.error||eventLinks.error)throw direct.error||eventLinks.error;
-      const byId=new Map((direct.data||[]).map(r=>[r.id,r]));
-      const events=[...new Set((eventLinks.data||[]).map(l=>l.event_id))];
-      if(events.length){const related=await client.from("competition_results").select("id,title").in("event_id",events);
-        if(related.error)throw related.error;for(const r of related.data||[])byId.set(r.id,r);}
-      const results=[...byId.values()];
-      if(editingItem?.id!==item.id||!results.length)return;
-      const {data:versions,error:versionError}=await client.from("competition_result_protocol_versions").select("id,result_id,version_no,confirmed_at").in("result_id",results.map(r=>r.id)).order("version_no",{ascending:false});
-      if(versionError)throw versionError;if(editingItem?.id!==item.id)return;
-      const latest=new Map();for(const v of versions||[])if(!latest.has(v.result_id))latest.set(v.result_id,v);
-      if(!latest.size)return;
-      const title=document.createElement("strong");title.textContent="Проверьте расхождения с исправленными протоколами";box.append(title);
-      const note=document.createElement("p");note.textContent="Авторский текст не изменён автоматически. Сверьте указанные результаты перед следующей публикацией.";box.append(note);
-      for(const result of results){const v=latest.get(result.id);if(!v)continue;const link=document.createElement("a");link.href="#results/"+result.id;link.textContent=result.title+" · версия "+v.version_no;const p=document.createElement("p");p.append(link);box.append(p);}
-      box.hidden=false;
-    }catch{if(editingItem?.id===item.id){box.textContent="Проверка исправленных протоколов недоступна; при изменении новости сверяйте официальный источник.";box.hidden=false;}}
-  }
   async function openEditForm(id) {
     if(mediaSelection?.isBusy())return;
     if (!elements.editorPanel.hidden && !window.SiteAdmin.confirmDiscard("news")) {
@@ -426,7 +401,7 @@
     }
 
     window.SiteAdmin.stopDraft("news");
-    editingItem = item;newsEventContext=null;renderNewsEventContext(null);void renderProtocolNotice(item);
+    editingItem = item;newsEventContext=null;renderNewsEventContext(null);protocolController?.open(item.id,null);
     resetAdditionalPhotos();
     elements.newsForm.reset();
     elements.title.value = item.title || "";
@@ -450,9 +425,9 @@
   }
 
   function newsDraftKey(){return String(editingItem?.id??("new"+(newsEventContext?"@"+newsEventContext.id:"")));}
-  function captureNewsExtras(){return {blocks:blockEditor?.snapshot(),crop:newsCrop.changed()?newsCrop.value():undefined,removed:[...retiredPhotoIds],coverPending:Boolean(unifiedCover||elements.image.files?.[0]||recoveredCoverNeeded),coverFileName:(unifiedCover||elements.image.files?.[0])?.name,photos:additionalPhotos.map(p=>({kind:p.kind,id:p.id,imagePath:p.imagePath,caption:p.caption,altText:p.altText,unifiedHash:p.unifiedHash,fileName:p.file?.name})).concat(recoveredLocalPhotos)};}
+  function captureNewsExtras(){return {protocolAcks:protocolController?.snapshot()||[],blocks:blockEditor?.snapshot(),crop:newsCrop.changed()?newsCrop.value():undefined,removed:[...retiredPhotoIds],coverPending:Boolean(unifiedCover||elements.image.files?.[0]||recoveredCoverNeeded),coverFileName:(unifiedCover||elements.image.files?.[0])?.name,photos:additionalPhotos.map(p=>({kind:p.kind,id:p.id,imagePath:p.imagePath,caption:p.caption,altText:p.altText,unifiedHash:p.unifiedHash,fileName:p.file?.name})).concat(recoveredLocalPhotos)};}
   function restoreNewsExtras(d){
-    if(!d)return;blockEditor?.restore(d.blocks);if("crop" in d)newsCrop.restore(d.crop);
+    if(!d)return;protocolController?.restore(d.protocolAcks);blockEditor?.restore(d.blocks);if("crop" in d)newsCrop.restore(d.crop);
     recoveredCoverNeeded=Boolean(d.coverPending&&!(unifiedCover||elements.image.files?.[0]));
     const byId=new Map(additionalPhotos.map(p=>[String(p.id),p]));
     if(d.photos){additionalPhotos.filter(p=>p.kind==="new"&&p.previewUrl).forEach(p=>URL.revokeObjectURL(p.previewUrl));const restored=d.photos.filter(p=>p.kind==="existing").map(p=>{const existing=byId.get(String(p.id));return existing&&{...existing,caption:p.caption,altText:p.altText};}).filter(Boolean);
@@ -473,7 +448,7 @@
     if (!skipConfirmation && !window.SiteAdmin.confirmDiscard("news")) {
       return;
     }
-    draftController?.close();mediaSelection?.close();
+    draftController?.close();mediaSelection?.close();protocolController?.close();
     window.SiteAdmin.stopDraft("news");
     editingItem = null;newsEventContext=null;renderNewsEventContext(null);const warning=document.getElementById("news-protocol-warning");if(warning){warning.hidden=true;warning.replaceChildren();}
     resetAdditionalPhotos();
@@ -824,7 +799,8 @@
 
     const selectedFile = unifiedCover || (elements.image.files && elements.image.files[0]);
     if(recoveredCoverNeeded&&!selectedFile){showMessage("Выберите обложку заново или отмените восстановленные правки.","error");return;}
-    if(!elements.published.checked&&(unifiedCover||additionalPhotos.some(p=>p.unifiedHash))){showMessage("Фото подборки остаются на устройстве до публикации. Используйте кнопку «Черновик» для текста и структуры.","error");return;}
+    if(!elements.published.checked&&(unifiedCover||additionalPhotos.some(p=>p.unifiedHash)||(window.SUPABASE_CONFIG?.unifiedMedia===true&&(selectedFile||additionalPhotos.some(p=>p.kind==="new"))))){showMessage("Фото подборки остаются на устройстве до публикации. Используйте кнопку «Черновик» для текста и структуры.","error");return;}
+    if(window.SUPABASE_CONFIG?.unifiedMedia===true&&elements.published.checked&&(selectedFile||additionalPhotos.some(p=>p.kind==="new"))&&!window.confirm("Подтверждаете права на публичную публикацию всех новых фотографий? Изображения попадут в публичное хранилище."))return;
     if(editingItem?.published&&elements.published.checked&&!window.confirm("Сохранение изменит опубликованный материал. Проверьте предпросмотр. Продолжить?"))return;
     if ((!editingItem || !editingItem.image_url) && !selectedFile) {
       showMessage("Для сохранения новости нужна обложка. Без неё используйте «Черновик».", "error");
@@ -866,6 +842,7 @@
         return;
       }
     }
+    let protocolAcks=[];try{protocolAcks=protocolController?.payload(doc)||[];}catch(error){showMessage(error.message,"error");return;}
     const date = elements.date.value;
     const fallback = doc?.blocks.filter(block => block.type === "text").map(block => block.text).join("\n\n").trim();
     const payload = {
@@ -903,6 +880,7 @@
         p_id:editingItem?.id??null,p_expected_updated_at:editingItem?.updated_at??null,
         p_news:payload,p_blocks:doc,p_photos:photos,p_removed_ids:removedIds,
         p_cover_fit:newsCoverFitSchema?elements.coverFit.value||null:null,
+        ...(protocolAcks.length?{p_protocol_acks:protocolAcks}:{}),
         ...(context&&!editingItem?{p_event_id:context.id,p_event_expected:context.updated_at}:{})
       });
       // Returned retired paths are deliberately retained. No irreversible Storage

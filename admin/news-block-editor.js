@@ -369,7 +369,14 @@
       return part;
     }
 
-    return { set, get, getPreview, setPhotos, snapshot, restore, hiddenRisk, referencesPath, removePath };
+    function appendProtocolTable(block){
+      if(!enabled||unsupported!==null)throw Error("Формат статьи не поддерживает новую таблицу.");
+      const checked=window.FFTONewsBlocks.validate({version:1,blocks:[block]},{paths:[],authoringRosters:true});if(!checked.ok)throw Error(checked.errors[0]||"Проверьте выбранные строки протокола.");
+      if(!initialized){blocks=legacyBlocks(legacy.value,photos);initialized=true;}
+      if(blocks.length>=maxBlocks)throw Error("Достигнут предел блоков статьи.");
+      mode.checked=true;const same=blocks.some(b=>b.type==="table"&&b.caption===block.caption&&JSON.stringify(b.headers)===JSON.stringify(block.headers)&&JSON.stringify(b.rows)===JSON.stringify(block.rows));if(!same)blocks.push(copy(block));renderMode();changed(same?"Таблица уже существует.":"Подтверждённая таблица добавлена отдельно; авторский текст сохранён.");
+    }
+    return { set, get, getPreview, setPhotos, snapshot, restore, hiddenRisk, referencesPath, removePath, appendProtocolTable };
   }
 
   window.FFTONewsBlockEditor = { mount };

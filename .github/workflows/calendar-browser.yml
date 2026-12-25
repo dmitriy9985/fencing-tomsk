@@ -35,6 +35,10 @@ on:
       - 'tests/home-review-a9.test.mjs'
       - 'supabase/tournament-workspace.sql'
       - 'supabase/protocol-versions.sql'
+      - 'supabase/news-private-drafts.sql'
+      - 'supabase/news-protocol-acknowledgements.sql'
+      - 'tests/news-private-drafts.test.mjs'
+      - 'tests/news-protocol-acknowledgements.test.mjs'
       - 'tests/protocol-revisions.test.mjs'
       - 'tests/tournament-workspace.test.mjs'
       - 'tests/admin-safety.test.mjs'
@@ -112,6 +116,16 @@ jobs:
           node tests/browser/admin-safety.mjs
           node --test tests/home-review-a9.test.mjs
           node tests/browser/home-review-a9.mjs
+      - name: Check gated T5 private draft and media plus confirmed protocol insertion
+        if: env.QA_TARGET == 'fixture'
+        run: |
+          node --test tests/news-private-drafts.test.mjs tests/news-protocol-acknowledgements.test.mjs
+          PORT=8894 T5_FIXTURE=1 node tests/browser/t2-preview-server.mjs > "$RUNNER_TEMP/t5-fixture.log" 2>&1 &
+          fixture_pid=$!
+          trap 'kill "$fixture_pid" 2>/dev/null || true' EXIT
+          curl --retry 15 --retry-delay 1 --retry-connrefused --fail --silent 'http://127.0.0.1:8894/admin/' > /dev/null
+          T5_FIXTURE_URL=http://127.0.0.1:8894 node tests/browser/news-t5.mjs
+          T5_FIXTURE_URL=http://127.0.0.1:8894 node tests/browser/news-protocol-insert.mjs
       - name: Check public UX and forms in isolated browsers
         if: env.QA_TARGET == 'fixture'
         run: |

@@ -25,6 +25,8 @@ on:
       - 'supabase/functions/calendar-event-ics/**'
       - 'tests/event-calendar.test.*'
       - 'supabase/calendar-*.sql'
+      - 'supabase/results-*.sql'
+      - 'tests/results-organizer-preview.test.mjs'
       - 'tests/browser/**'
       - '.github/workflows/calendar-browser.yml'
   workflow_dispatch:
@@ -73,7 +75,7 @@ jobs:
         run: node --test tests/event-calendar.test.mjs tests/calendar-filter.test.cjs tests/sports-season.test.mjs
       - name: Install browser and test client
         run: |
-          npm install --no-save --no-package-lock playwright@1.57.0 @supabase/supabase-js@2.57.4
+          npm install --no-save --no-package-lock playwright@1.57.0 @supabase/supabase-js@2.57.4 @electric-sql/pglite@0.6.1
           npx playwright install --with-deps chromium --only-shell
       - name: Check sports seasons in calendar, results and admin
         if: env.QA_TARGET == 'fixture'
@@ -81,6 +83,15 @@ jobs:
           node tests/browser/calendar-seasons.mjs
           node tests/browser/results-archive.mjs
           node tests/browser/results-editor.mjs
+      - name: Check organizer and archive visibility in isolated PGlite and admin UI
+        if: env.QA_TARGET == 'fixture'
+        run: |
+          node --test tests/results-organizer-preview.test.mjs
+          PORT=8884 node tests/browser/a1-preview-server.mjs > "$RUNNER_TEMP/a1-fixture.log" 2>&1 &
+          fixture_pid=$!
+          trap 'kill "$fixture_pid" 2>/dev/null || true' EXIT
+          curl --retry 15 --retry-delay 1 --retry-connrefused --fail --silent 'http://127.0.0.1:8884/admin/' > /dev/null
+          node tests/browser/results-organizer-a1.mjs
       - name: Check public UX and forms in isolated browsers
         if: env.QA_TARGET == 'fixture'
         run: |

@@ -221,7 +221,7 @@ const server=http.createServer((req,res)=>{
      if(src.startsWith("https://cdn.jsdelivr.net/npm/@supabase"))return '<script defer src="/fixture-client.js"></script>';
      if(base==="supabase-config.js")return "";
      return adminAssets.has(base)||jsAssets.has(base)?tag:"";
-    }).replace('<main class="admin-main">','<main class="admin-main"><p class="message" role="status">ЛОКАЛЬНЫЙ СТЕНД A1+A2+A3+A4+A7+A8+A9 — только синтетические данные. Не выбирайте реальные фото/ПД. Сброс при перезапуске; рабочая БД, сайт, MAX и настоящая публикация отключены; статусы только имитация.</p>')
+    }).replace('<main class="admin-main">','<main class="admin-main"><p class="message" role="status">ЛОКАЛЬНЫЙ СТЕНД '+(t5?'A1–A9':'A1+A2+A3+A4+A7+A8+A9')+' — только синтетические данные. Не выбирайте реальные фото/ПД. Сброс при перезапуске; рабочая БД, сайт, MAX и настоящая публикация отключены; статусы только имитация.</p>')
     .replace('href="../">Открыть сайт','href="/admin/#desk">Локальный стенд').replace('href="../" aria-label="Перейти на основной сайт"','href="/admin/#desk" aria-label="Локальный стенд"');
     return send(200,html,mime[".html"]);
    }

@@ -63,4 +63,15 @@ test("T4 immutable delta, exact receipt, duplicate source, role grants, CAS, no 
  await assert.rejects(act(null,()=>query("select * from competition_result_protocol_versions")),{code:"42501"});
  await db.exec("update competition_results set published=false where id=31");await assert.rejects(query("delete from competition_results where id=31"),e=>["23503","23001"].includes(e.code));
  assert.equal((await query("select count(*)::int n from competition_result_protocol_versions"))[0].n,1);
+ // Correction wrapper must not bypass A1's event classification guard or away RLS.
+ const conflict=await req("d".repeat(64));conflict.p_result.result_scope="away";conflict.p_result.published=false;
+ await assert.rejects(act(admin,()=>save(conflict,randomUUID())),{code:"23514"});
+ await db.exec("insert into competition_results(id,competition_date,title,published,result_scope) values(32,'2026-12-25','Synthetic away',true,'away');insert into competition_result_entries(id,competition_result_id,place,participant_name,participant_city,weapon,age_category,competition_format,team_members,sort_order) values(94,32,3,'Synthetic local','Томская область','Шпага','','individual','{}',0),(95,32,8,'Synthetic foreign','Омск','Шпага','','individual','{}',1)");
+ const visible=()=>query("select id from competition_result_entries where competition_result_id=32 order by id");assert.deepEqual(await act(null,visible),[{id:94}]);
+ const priorAway=await query("select * from competition_result_entries where competition_result_id=32 order by id");
+ const a={p_id:32,p_expected_updated_at:(await query("select updated_at::text rev from competition_results where id=32"))[0].rev,p_result:{...p.p_result,event_id:null,title:"Synthetic away",result_scope:"away",published:true},p_entries:priorAway.map((r,i)=>({id:r.id,place:r.place,participant_name:r.participant_name,participant_city:i===0?"Омск":r.participant_city,weapon:r.weapon,age_category:r.age_category,competition_format:r.competition_format,team_members:r.team_members,sort_order:i})),p_removed_ids:[],p_scope_confirmation:null,source_sha256:"e".repeat(64),source_format:"csv",provenance:[{row:2,page:null,decision:"changed",entry_id:94,manual:true}]};
+ const aid=randomUUID(),savedAway=await act(admin,()=>save(a,aid));assert.equal(savedAway.version_no,1);assert.deepEqual(await act(admin,()=>save(a,aid)),savedAway);
+ assert.deepEqual(await act(null,visible),[]);assert.deepEqual(await act(other,visible),[]);assert.deepEqual(await act(admin,visible),[{id:94},{id:95}]);
+ assert.equal((await query("select count(*)::int n from competition_result_protocol_versions where result_id=32"))[0].n,1);
+
 });

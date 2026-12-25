@@ -98,13 +98,29 @@ await db.exec(`update competition_events set schedule='[{"date":"2026-12-22","ca
 await db.query("select set_config('request.jwt.claim.sub',$1,false)",["00000000-0000-4000-8000-000000000099"]);await db.exec("set role authenticated");
 try{if((await db.query("select count(*)::int n from public.competition_event_news")).rows[0].n!==0)throw Error("T3 junction leaked seeded links");}finally{await db.exec("reset role");}
 
+// T4 last: preserve all previously verified A1/A2/A8/A9/T3 rows/links and guards.
+const t4Snapshot=async()=>JSON.stringify({stable:await t3Stable(),directNews:(await db.query("select jsonb_agg(to_jsonb(x) order by event_id,news_id) v from public.competition_event_news x")).rows[0].v});
+const t4Before=await t4Snapshot(),wrapperT3=await proc("public.save_admin_operation(uuid,timestamptz,text,jsonb)"),t3LinkGuard=await proc("public.admin_event_material_link(bigint,timestamptz,text,bigint,timestamptz,boolean)"),t3Zone=await zoneDefinition(),t4=await sql("protocol-versions.sql");
+const sameT4Prior=async()=>await t4Snapshot()===t4Before&&await proc("public.admin_revision_write(text,bigint,timestamptz,jsonb,boolean)")===beforeHomeRouter&&await proc("public.admin_home_revision_write(bigint,timestamptz,jsonb,boolean)")===beforeHomeHelper&&await homeACL()===beforeHomeACL&&await priorTraining()===a8Guard&&await proc("public.admin_event_material_link(bigint,timestamptz,text,bigint,timestamptz,boolean)")===t3LinkGuard&&await zoneDefinition()===t3Zone;
+const t4Absent=async()=>{const row=(await db.query("select to_regclass('public.competition_result_protocol_versions') is null v,to_regprocedure('ffto_admin_internal.confirm_protocol_revision(jsonb)') is null f")).rows[0];return row.v&&row.f;};
+await db.exec(t4.replace(/commit;\s*$/, "rollback;"));if(!await sameT4Prior()||!await t4Absent()||await proc("public.save_admin_operation(uuid,timestamptz,text,jsonb)")!==wrapperT3)throw Error("T4 rollback mismatch");
+await db.exec(t4);if(!await sameT4Prior()||(await db.query("select count(*)::int n from public.competition_result_protocol_versions")).rows[0].n!==0)throw Error("T4 migration rewrote data or earlier guards");
+const wrapperT4=await proc("public.save_admin_operation(uuid,timestamptz,text,jsonb)");if(!wrapperT4.includes("protocol_revision")||!wrapperT4.includes("event_link")||!wrapperT4.includes("public.admin_revision_write")||!wrapperT4.includes("public.save_competition_result"))throw Error("T4 lost prior guarded dispatch");
+// Exact inverse before any version exists, not applicable to real history.
+await db.exec(JSON.parse(wrapperT3).definition);await db.exec("drop function ffto_admin_internal.confirm_protocol_revision(jsonb); drop table public.competition_result_protocol_versions");
+if(!await sameT4Prior()||!await t4Absent()||await proc("public.save_admin_operation(uuid,timestamptz,text,jsonb)")!==wrapperT3)throw Error("T4 pre-write inverse mismatch");
+await db.exec(t4);if(!await sameT4Prior()||await proc("public.save_admin_operation(uuid,timestamptz,text,jsonb)")!==wrapperT4)throw Error("T4 reapplication mismatch");
+const t4ACL=(await db.query(`select relrowsecurity,has_table_privilege('anon','public.competition_result_protocol_versions','SELECT') anon_read,has_table_privilege('authenticated','public.competition_result_protocol_versions','SELECT') auth_read,has_table_privilege('authenticated','public.competition_result_protocol_versions','INSERT') auth_insert,has_table_privilege('authenticated','public.competition_result_protocol_versions','UPDATE') auth_update,has_table_privilege('authenticated','public.competition_result_protocol_versions','DELETE') auth_delete from pg_class where oid='public.competition_result_protocol_versions'::regclass`)).rows[0];
+if(!t4ACL.relrowsecurity||t4ACL.anon_read||!t4ACL.auth_read||t4ACL.auth_insert||t4ACL.auth_update||t4ACL.auth_delete||(await db.query("select count(*)::int n from pg_constraint where conrelid='public.competition_result_protocol_versions'::regclass and contype='f' and confdeltype='r'")).rows[0].n!==1)throw Error("T4 history not immutable/restricted");
+await db.query("select set_config('request.jwt.claim.sub',$1,false)",["00000000-0000-4000-8000-000000000099"]);await db.exec("set role authenticated");
+try{await db.query("select ffto_admin_internal.confirm_protocol_revision('{}'::jsonb)");throw Error("T4 non-admin allowed");}catch(e){if(e.code!=="42501")throw e;}finally{await db.exec("reset role");}
 await db.query("select set_config('request.jwt.claim.sub',$1,false)",[admin]);await db.exec("set role authenticated");
 const rows=async(q,args=[]) => (await db.query(q,args)).rows;
 const port=Number(process.env.PORT||8885);if(!Number.isInteger(port)||port<1024||port>65535)throw Error("invalid port");
 const origin="http://127.0.0.1:"+port,media=new Map();
 const synthetics=["news-images","gallery-images","site-images","partner-logos"];
-const jsAssets=new Set(["editor-markdown.js","competition-schedule.js","competition-partners.js","cover-position.js","sports-season.js","results-import.js","results-regions.js","news-blocks.js","training-schedule.js","home-content.js"]);
-const adminAssets=new Set(["shared.js","text-format.js","partners.js","cover-crop.js","calendar.js","calendar-filter.js","results-batch.js","results.js","gallery.js","home.js","news-block-editor.js","admin.js","admin.css","results-import-template.csv","training.js","training-multi.js","home-preview.js","workspace.js","workspace.css"]);
+const jsAssets=new Set(["editor-markdown.js","competition-schedule.js","competition-partners.js","cover-position.js","sports-season.js","results-import.js","results-regions.js","news-blocks.js","training-schedule.js","home-content.js","protocol-revision.js"]);
+const adminAssets=new Set(["shared.js","text-format.js","partners.js","cover-crop.js","calendar.js","calendar-filter.js","results-batch.js","results.js","gallery.js","home.js","news-block-editor.js","admin.js","admin.css","results-import-template.csv","training.js","training-multi.js","home-preview.js","workspace.js","workspace.css","protocol-revision.js"]);
 const mime={".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".html":"text/html; charset=utf-8",".png":"image/png",".webp":"image/webp",".csv":"text/csv; charset=utf-8",".svg":"image/svg+xml"};
 const csp="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'self'; frame-ancestors 'none'";
 const pixel=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==","base64");
@@ -130,7 +146,7 @@ const server=http.createServer((req,res)=>{
     const table=url.searchParams.get("table");let data;
     if(table==="competition_results")data=(await rows(`select to_jsonb(r)||jsonb_build_object('entries',coalesce((select jsonb_agg(to_jsonb(e) order by e.sort_order,e.id) from competition_result_entries e where e.competition_result_id=r.id),'[]'),'history',coalesce((select jsonb_agg(to_jsonb(h)) from competition_result_text_history h where h.competition_result_id=r.id),'[]')) data from competition_results r order by r.competition_date desc`)).map(x=>x.data);
     else if(table==="competition_partners")data=(await rows("select to_jsonb(p)||jsonb_build_object('events',coalesce((select jsonb_agg(jsonb_build_object('event_id',ep.event_id)) from competition_event_partners ep where ep.partner_id=p.id),'[]')) data from competition_partners p")).map(x=>x.data);
-    else if(["admin_users","news","news_photos","competition_events","gallery_albums","gallery_photos","home_content","competition_event_partners","competition_event_news","training_slots","training_exceptions"].includes(table))
+    else if(["admin_users","news","news_photos","competition_events","gallery_albums","gallery_photos","home_content","competition_event_partners","competition_event_news","competition_result_protocol_versions","training_slots","training_exceptions"].includes(table))
       data=(await rows("select to_jsonb(t) data from public."+table+" t")).map(x=>x.data);
     else return send(404,{data:null,error:{message:"Раздел недоступен на локальном стенде"}});
     if(table==="home_content")data=data.map(homeRead);
@@ -187,7 +203,7 @@ const server=http.createServer((req,res)=>{
      if(src.startsWith("https://cdn.jsdelivr.net/npm/@supabase"))return '<script defer src="/fixture-client.js"></script>';
      if(base==="supabase-config.js")return "";
      return adminAssets.has(base)||jsAssets.has(base)?tag:"";
-    }).replace('<main class="admin-main">','<main class="admin-main"><p class="message" role="status">ЛОКАЛЬНЫЙ СТЕНД A1+A2+A3+A7+A8+A9 — только синтетические данные. Не выбирайте реальные фото/ПД. Сброс при перезапуске; рабочая БД, сайт, MAX и настоящая публикация отключены; статусы только имитация.</p>')
+    }).replace('<main class="admin-main">','<main class="admin-main"><p class="message" role="status">ЛОКАЛЬНЫЙ СТЕНД A1+A2+A3+A4+A7+A8+A9 — только синтетические данные. Не выбирайте реальные фото/ПД. Сброс при перезапуске; рабочая БД, сайт, MAX и настоящая публикация отключены; статусы только имитация.</p>')
     .replace('href="../">Открыть сайт','href="/admin/#desk">Локальный стенд').replace('href="../" aria-label="Перейти на основной сайт"','href="/admin/#desk" aria-label="Локальный стенд"');
     return send(200,html,mime[".html"]);
    }

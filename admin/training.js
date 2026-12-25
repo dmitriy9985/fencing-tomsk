@@ -45,7 +45,7 @@
   const { refresh, reset } = schedule.bindWeek(root, loadWeek);
   const multi = window.FFTOTrainingMulti?.setup({root,api,schedule,refresh,isBusy:()=>busy||dialog.open||dayDialog.open});
   api.registerSection("training", {
-    activate: reset,
+    activate() { multi?.resume(); return reset(); },
     discardChanges() { close(); closeDay(); multi?.close(); },
     reset() {
       request++;

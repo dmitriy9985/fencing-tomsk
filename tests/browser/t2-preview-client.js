@@ -5,7 +5,7 @@
  const response=async(url,options)=>{const r=await fetch(url,options);return r.json();};
  function from(table){
   const filters=[],orders=[];let start=0,end=Infinity,single=false;
-  const q={select(){return q;},order(k,opts){orders.push([k,opts||{}]);return q;},eq(k,v){filters.push(x=>String(x[k])===String(v));return q;},range(a,b){start=a;end=b+1;return q;},limit(n){end=n;return q;},single(){single=true;return q;},maybeSingle(){single=true;return q;},
+  const q={select(){return q;},or(){return q;},order(k,opts){orders.push([k,opts||{}]);return q;},eq(k,v){filters.push(x=>String(x[k])===String(v));return q;},range(a,b){start=a;end=b+1;return q;},limit(n){end=n;return q;},single(){single=true;return q;},maybeSingle(){single=true;return q;},
    then(resolve,reject){return response("/api/fixture?table="+encodeURIComponent(table)).then(r=>{
     if(r.error)return r;const a=r.data.filter(x=>filters.every(f=>f(x))).sort((x,y)=>{
      for(const [k,o] of orders){const l=x[k],r=y[k];if(l==null&&r!=null)return o.nullsFirst===false?1:-1;if(r==null&&l!=null)return o.nullsFirst===false?-1:1;if(l!==r)return (l<r?-1:1)*(o.ascending===false?-1:1);}return 0;

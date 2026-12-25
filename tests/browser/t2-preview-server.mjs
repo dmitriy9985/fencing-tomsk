@@ -7,7 +7,7 @@ const root=fileURLToPath(new URL("../../",import.meta.url));
 const {PGlite}=await import(process.env.PGLITE_MODULE||"@electric-sql/pglite");
 const db=new PGlite(),admin="00000000-0000-4000-8000-000000000001";
 const sql=name=>readFile(path.join(root,"supabase",name),"utf8");
-await db.exec(`create role anon;create role authenticated;create schema auth;grant usage on schema auth to authenticated;
+await db.exec(`create role anon;create role authenticated;create role service_role;create schema auth;grant usage on schema auth to authenticated;
  create function auth.uid() returns uuid language sql as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
  create table auth.users(id uuid primary key);create schema storage;
  create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
@@ -42,17 +42,25 @@ await db.exec(`update competition_result_entries set participant_city='Томс�
  update competition_result_entries set competition_format='team',team_members=array['Первый тестовый участник','Второй тестовый участник'] where id=105;`);
 await db.exec(await sql("results-organizer-preview.sql"));
 await db.exec(await sql("admin-safety.sql"));
+// Ordered migration rehearsal A1 -> A2 -> A8 against the same disposable DB.
+for(const name of ["training-schedule.sql"])await db.exec(await sql(name));
+await db.exec(await readFile(new URL("../fixtures/training-max.sql",import.meta.url),"utf8"));
+for(const name of ["training-day-actions.sql","training-notification-format.sql"])await db.exec(await sql(name));
+const trainingSnapshot=async()=>(await db.query(`select (select jsonb_agg(to_jsonb(x) order by id) from training_slots x) slots,(select jsonb_agg(to_jsonb(x) order by slot_id,original_date) from training_exceptions x) exceptions,(select jsonb_agg(to_jsonb(x) order by id) from ffto_training_private.training_day_batches x)batches,(select jsonb_agg(to_jsonb(x) order by id) from ffto_training_private.max_notifications x)queue,(select count(*) from competition_result_entries) entries`)).rows[0];
+const beforeA8=JSON.stringify(await trainingSnapshot()),a8=await sql("training-multi-day-preview.sql");
+await db.exec(a8.replace(/commit;\s*$/, "rollback;"));if(JSON.stringify(await trainingSnapshot())!==beforeA8)throw Error("A8 rollback changed fixture data");
+await db.exec(a8);if(JSON.stringify(await trainingSnapshot())!==beforeA8)throw Error("A8 migration changed fixture data");
 await db.query("select set_config('request.jwt.claim.sub',$1,false)",[admin]);await db.exec("set role authenticated");
 const rows=async(q,args=[]) => (await db.query(q,args)).rows;
 const port=Number(process.env.PORT||8885);if(!Number.isInteger(port)||port<1024||port>65535)throw Error("invalid port");
 const origin="http://127.0.0.1:"+port,media=new Map();
 const synthetics=["news-images","gallery-images","site-images","partner-logos"];
-const jsAssets=new Set(["editor-markdown.js","competition-schedule.js","competition-partners.js","cover-position.js","sports-season.js","results-import.js","results-regions.js","news-blocks.js"]);
-const adminAssets=new Set(["shared.js","text-format.js","partners.js","cover-crop.js","calendar.js","calendar-filter.js","results-batch.js","results.js","gallery.js","home.js","news-block-editor.js","admin.js","admin.css","results-import-template.csv"]);
+const jsAssets=new Set(["editor-markdown.js","competition-schedule.js","competition-partners.js","cover-position.js","sports-season.js","results-import.js","results-regions.js","news-blocks.js","training-schedule.js"]);
+const adminAssets=new Set(["shared.js","text-format.js","partners.js","cover-crop.js","calendar.js","calendar-filter.js","results-batch.js","results.js","gallery.js","home.js","news-block-editor.js","admin.js","admin.css","results-import-template.csv","training.js","training-multi.js"]);
 const mime={".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".html":"text/html; charset=utf-8",".png":"image/png",".webp":"image/webp",".csv":"text/csv; charset=utf-8"};
 const csp="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const pixel=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==","base64");
-let lostResult=false,queue=Promise.resolve();
+let lostResult=false,lostTraining=false,queue=Promise.resolve();
 async function bytes(req,max=2_000_000){let chunks=[],n=0;for await(const chunk of req){n+=chunk.length;if(n>max)throw Error("fixture request too large");chunks.push(chunk);}return Buffer.concat(chunks);}
 const dataOf=async(q,args)=> (await rows(q,args))[0]?.data;
 const server=http.createServer((req,res)=>{
@@ -67,7 +75,7 @@ const server=http.createServer((req,res)=>{
     const table=url.searchParams.get("table");let data;
     if(table==="competition_results")data=(await rows(`select to_jsonb(r)||jsonb_build_object('entries',coalesce((select jsonb_agg(to_jsonb(e) order by e.sort_order,e.id) from competition_result_entries e where e.competition_result_id=r.id),'[]'),'history',coalesce((select jsonb_agg(to_jsonb(h)) from competition_result_text_history h where h.competition_result_id=r.id),'[]')) data from competition_results r order by r.competition_date desc`)).map(x=>x.data);
     else if(table==="competition_partners")data=(await rows("select to_jsonb(p)||jsonb_build_object('events',coalesce((select jsonb_agg(jsonb_build_object('event_id',ep.event_id)) from competition_event_partners ep where ep.partner_id=p.id),'[]')) data from competition_partners p")).map(x=>x.data);
-    else if(["admin_users","news","news_photos","competition_events","gallery_albums","gallery_photos","home_content","competition_event_partners"].includes(table))
+    else if(["admin_users","news","news_photos","competition_events","gallery_albums","gallery_photos","home_content","competition_event_partners","training_slots","training_exceptions"].includes(table))
       data=(await rows("select to_jsonb(t) data from public."+table+" t")).map(x=>x.data);
     else return send(404,{data:null,error:{message:"Раздел недоступен на локальном стенде"}});
     return send(200,{data,error:null});
@@ -79,12 +87,18 @@ const server=http.createServer((req,res)=>{
     else if(["save_admin_operation","admin_operation_receipt"].includes(name)){
       data=await dataOf("select public."+name+"($1,$2,$3,$4::jsonb) data",[args.p_request_id,args.p_started_at,args.p_operation,JSON.stringify(args.p_payload)]);
       if(lostResult&&name==="save_admin_operation"&&args.p_operation==="result"){lostResult=false;return send(200,{data:null,error:{message:"Имитация: ответ потерян после успешной локальной записи"}});}
-    }else return send(403,{data:null,error:{message:"Операция недоступна на локальном стенде"}});
+    }else if(name==="training_day_change"){
+      data=await dataOf("select public.training_day_change($1,$2,$3,$4::jsonb,$5::uuid) data",[args.p_day,args.p_action,args.p_reason,JSON.stringify(args.p_expected??null),args.p_request??null]);
+      if(lostTraining&&args.p_request){lostTraining=false;return send(200,{data:null,error:{message:"Имитация: ответ потерян после успешной локальной отмены"}});}
+    }else if(name==="training_day_batches")data=await rows("select * from public.training_day_batches($1,$2)",[args.p_from,args.p_to]);
+    else if(name==="training_day_request_status")data=await rows("select * from public.training_day_request_status($1::uuid[])",[args.p_requests]);
+    else if(name==="change_training")data=await dataOf("select public.change_training($1,$2,$3,$4,$5,$6,$7) data",[args.p_slot_id,args.p_original_date,args.p_action??args.p_status,args.p_revision,args.p_moved_date??null,args.p_moved_time??null,args.p_reason??null]);
+    else return send(403,{data:null,error:{message:"Операция недоступна на локальном стенде"}});
     return send(200,{data,error:null});
    }
    if(req.method==="POST"&&p==="/api/fault"){
     if(!allowedPost||process.env.T2_TEST_FAULTS!=="1")return send(403,{error:"disabled"});
-    const {mode}=JSON.parse(await bytes(req));if(mode!=="lost-result")return send(400,{error:"invalid fault"});lostResult=true;return send(200,{ok:true});
+    const {mode}=JSON.parse(await bytes(req));if(mode==="lost-result")lostResult=true;else if(mode==="lost-training")lostTraining=true;else return send(400,{error:"invalid fault"});return send(200,{ok:true});
    }
    if(p==="/api/storage"||p==="/fixture-media"){
     const bucket=url.searchParams.get("bucket"),name=url.searchParams.get("path")||"",key=bucket+"/"+name;
@@ -113,9 +127,8 @@ const server=http.createServer((req,res)=>{
      if(src.startsWith("https://cdn.jsdelivr.net/npm/@supabase"))return '<script defer src="/fixture-client.js"></script>';
      if(base==="supabase-config.js")return "";
      return adminAssets.has(base)||jsAssets.has(base)?tag:"";
-    }).replace('<main class="admin-main">','<main class="admin-main"><p class="message" role="status">ЛОКАЛЬНЫЙ СТЕНД T2 — только синтетические данные. Не выбирайте реальные фото/ПД. Сброс при перезапуске; рабочая БД, сайт, MAX и настоящая публикация отключены; статусы только имитация.</p>')
-    .replace('href="../">Открыть сайт','href="/admin/#results">Локальный стенд').replace('href="../" aria-label="Перейти на основной сайт"','href="/admin/#results" aria-label="Локальный стенд"')
-    .replace(/<a class="admin-nav-link"[^>]+data-section-link="training"[^>]*>[^<]*<\/a>/g,"");
+    }).replace('<main class="admin-main">','<main class="admin-main"><p class="message" role="status">ЛОКАЛЬНЫЙ СТЕНД A1+A2+A8 — только синтетические данные. Не выбирайте реальные фото/ПД. Сброс при перезапуске; рабочая БД, сайт, MAX и настоящая публикация отключены; статусы только имитация.</p>')
+    .replace('href="../">Открыть сайт','href="/admin/#results">Локальный стенд').replace('href="../" aria-label="Перейти на основной сайт"','href="/admin/#results" aria-label="Локальный стенд"');
     return send(200,html,mime[".html"]);
    }
    if(p==="/fixture-client.js")return send(200,await readFile(new URL("./t2-preview-client.js",import.meta.url)),mime[".js"]);

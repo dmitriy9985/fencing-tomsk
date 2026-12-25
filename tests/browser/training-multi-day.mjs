@@ -9,7 +9,7 @@ try{for(const width of [1440,768,390,320]){
  await page.addInitScript(()=>{
   window.calls=[];const saved=new Map(),active=new Map();let failed=false;
   const moved={slot_id:'morning-1',original_date:'2026-12-11',status:'moved',moved_date:'2026-12-14',moved_time:'20:00:00',revision:7,reason:'Тестовый перенос'};
-  window.SiteAdmin={registerSection(_,s){window.trainingSection=s;},getUser:()=>({id:'fixture-admin'}),setSectionBusy(){},showMessage(){},getClient:()=>({
+  window.SiteAdmin={readLocal:k=>JSON.parse(sessionStorage.getItem(k)),writeLocal:(k,v)=>{v===null?sessionStorage.removeItem(k):sessionStorage.setItem(k,JSON.stringify(v));return true;},registerSection(_,s){window.trainingSection=s;},getUser:()=>({id:'fixture-admin'}),setSectionBusy(){},showMessage(){},getClient:()=>({
     from(table){return {select(){return table==='training_slots'?{data:window.FFTOTraining.regularSlots}:{or:()=>({data:[moved,...[...active].map(([day])=>({slot_id:'morning-2',original_date:day,status:'cancelled',revision:1}))]})};}};},
     rpc(name,args){window.calls.push({name,args});if(name==='training_day_batches')return {data:[...active].map(([day])=>({day,restorable:true,members:[{slot_id:'morning-2',original_date:day}]}))};
       if(name==='change_training')return {data:{revision:8}};

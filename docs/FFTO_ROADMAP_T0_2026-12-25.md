@@ -1,37 +1,29 @@
 # T0 — исходная точка модернизации админки
 
-25.12.2026 по Томску. Разрешена только локальная разработка T0–T8. Источники: утверждённые комментарии `FFTO-decisions-2026-12-25.json` (`ffto-admin-audit-v1-a3d6092`, 15:05:01 UTC) и MD, технический план `FFTO-2027-Roadmap.html`, T0–T8. A1 комментарий приоритетен: наследовать подтверждённый тип события, иначе явный выбор; предварительный показ видимости и подтверждение архивных последствий. Не выводить тип/происхождение из города проведения.
+25.12.2026 (Томск). Авторизована только локальная разработка T0–T8. Рабочий сайт, данные, MAX и инфраструктура не меняются. Текущий пакет T1/A1; остальные пакеты отдельные.
 
-## Проверенная исходная точка
+## Эталон
 
-Рабочая папка `fencing-tomsk-roadmap-t0-t1-20261225`, локальная ветка `local/ffto-roadmap-t0-t1-20261225` от чистого `0035493` (локальная документация, parent `ba9bab2e3df288b0d34364a9421e9433640023b4`, точно соответствует remote main по `ls-remote`). Открытых PR нет, последний Pages 51809474295 success. Public GET `publication-build.json`: `3a0f29971e5eb59e20c5142aa939f5cfbedc669f4c45d08a2850bb9bdfbe9917`, совпадает с предыдущей проверкой. Read-only SQL: 12 результатов, 403 строки, 17 событий, 12 новостей, 6 альбомов, 120 фотографий. MD5 `jsonb_agg(to_jsonb(row) order by id)::text`: results `49fc71b3f05dcadf47ee0afb173c017f`, entries `da7b2c5e8a1d44015b5a22915064cf8a`, events `ba10faceba138d5cf9a66e3e51a842d1`; все совпали с предыдущим выпуском. Никаких извлечений персональных данных или production-записей.
+- Проверенный локальный HEAD `0035493`, родитель и актуальный remote main `ba9bab2e3df288b0d34364a9421e9433640023b4`, PR #93, чистое дерево до начала. Ветка `local/ffto-roadmap-t0-t1-20261225` в отдельном worktree. Открытых PR нет, последние три Cron Pages успешны, live fingerprint `3a0f29971e5eb59e20c5142aa939f5cfbedc669f4c45d08a2850bb9bdfbe9917`, совпал с опубликованным релизом.
+- Read-only SQL 17 событий / 12 результатов / 403 строки / 12 новостей / 1 партнёр / 1 связка; по последнему релизу 6 альбомов / 120 фото. Полные контрольные суммы `jsonb_agg(... order by id)` результатов `49fc71b3f05dcadf47ee0afb173c017f`, строк `da7b2c5e8a1d44015b5a22915064cf8a`, событий `ba10faceba138d5cf9a66e3e51a842d1` совпадают с ранее проверенными. Личные данные не копировались.
+- Исходные утверждённые решения: `FFTO-2027-Roadmap.html` SHA256 `bb5100c8a81e08fae78ede52a5f4b328e33b68ecb2e8089b0b06c0594c292de9`; экспорт `FFTO-decisions-2026-12-25.json` SHA256 `2561d0ac8935b159f670c03878315d68e1f5c2b6bdd6c9760bf8ca08a4088575`; MD `d87adb37188bba5846672bfea0a963659c3960bb37223daff4048c1ce176e6ac`. Комментарии приоритетны; исходники экспорта остаются вне Git.
 
-## Контракты текущей архитектуры
+## Существующие контракты (без переименований)
 
-| Сущность / идентификатор | Существующая связь и безопасность |
-|---|---|
-| `competition_events.id` | Событие календаря; результаты `event_id`, альбомы `event_id`; публичная запись только при `published`; не выводить организатора из `location`. |
-| `competition_results.id` | `event_id`, `news_id`, `published`, `updated_at`, `result_scope`; legacy NULL остаётся допустимым до явной классификации. |
-| `competition_result_entries.id` | FK `competition_result_id`, место и состав сохраняются; `participant_city` хранит подтверждённый город или регион без догадки. Away RLS: exact Томск/Томская область; смешанное и unknown не становятся публичными. |
-| `competition_result_text_history.id` | Закрытая история исходного текста, FK `competition_result_id`; только администраторы. |
-| `news.id` | Независимые публикации, блоки, связи с протоколами; стабильные ID/даты/черновик. |
-| `gallery_albums.id`, `gallery_photos.id` | FK `album_id`, необязательная связь альбома с событием, отдельные статусы и Storage. |
-| `competition_partners.id` | Связь `competition_event_partners` по event/partner ID, одна карточка партнёра; публичные ссылки/логотипы. |
-| `admin_users.user_id` | Supabase Auth UID, RLS/grants проверяют admin на сервере. Публичный ключ не даёт прав записи. |
-| Тренировки и MAX | Существующая схема слотов/исключений, транзакционная очередь и worker/Cron; никаких вызовов/изменения очереди и уведомлений в T0–T1. |
+| Сущность / ID | Связь / версия / публикация | Защита |
+| --- | --- | --- |
+| `competition_events.id` | календарь, published; `competition_results.event_id`, `gallery_albums.event_id` | admin Auth, RLS |
+| `competition_results.id` | event_id/news_id, published, result_scope, updated_at; legacy event_id nullable | `save_competition_result` атомарно, expected_updated_at, правило типа и архив |
+| `competition_result_entries.id` | competition_result_id, participant_city, place, team_members, sort_order | точная RLS `result_is_tomsk_origin` для away, home/legacy как ранее |
+| `competition_result_text_history.id` | competition_result_id, saved_at | private admin only |
+| `news.id` | published, updated_at, `save_news_article` | Auth/admin RLS, будущая защита T2 |
+| `gallery_albums.id` / `gallery_photos.id` | event_id, album_id, published, storage paths | RLS, права на Storage, T2/T5 отдельно |
+| `competition_partners.id` | `competition_event_partners` event_id/partner_id, logo_path | admin RPC + Storage; public по event |
+| `training_slots.id` / `training_exceptions.id` | день, исключение, batch; `training_day_batches`, уведомления | отдельные RPC, очередь MAX; T6 mock only |
+| `home_content` | действующий canonical источник, без универсального CMS | admin RLS; T7 отдельно |
 
-Общий контракт для последующих пакетов: сохранять стабильный ID и текущую проверку `updated_at` при изменении, атомарно проверять зависимые записи и действующие RLS; отдельный безопасный preview не является разрешением на запись. T1 определяет только scope/видимость и контроль связанного архива; T2 отдельно согласует общий optimistic-lock/draft, не дублировать сохранение RPC в конфликтующих миграциях. Новая миграция сначала только PGlite; при будущем явном разрешении публикации — резервная копия, сверка реальной схемы/прав, репетиция/откат, сравнение публичных ID и полей, затем staged выпуск. Не ослаблять RLS и не удалять историю при откате.
+Не создавать новые person_id/кабинеты; предусматривать интерфейс только в будущих согласованных пакетах. Общий T2 контракт: revision/expected_updated_at и return ID, не ломать существующую атомарность, не реализовывать в T1. Топ-8 — представление уже допустимых away-строк (места 1–8 inclusive); ручное раскрытие/поиск раскрывает совпадения, все разрешённые 403 строки сохраняются. Место события не устанавливает происхождение или организатора.
 
-## Набор эталонных сценариев и traceability
+## Синтетическая проверка / traceability
 
-| T1 / A1 | Проверка |
-|---|---|
-| Создать → закрыть → создать / сохранить → создать | При отсутствии подтверждённого типа пустой выбор; никак не угадывать по городу. |
-| Связанное событие с известным типом / конфликт | Показ источника, наследование, конфликт стоп; проверка и запрет на сервере. |
-| Выезд | ТО/Siberia mixed/unknown/other: отдельно объяснить исключения; точное соответствие серверной политике; черновик не виден; все строки остаются редактору. |
-| Legacy sibling / изменение собственной архивной видимости | До записи показать старые и новые числа и причины, отдельно подтвердить; stale/replay/конфликт → отказ атомарно. |
-| Регрессия | 1–8 inclusive default rows, 9 доступно вручную/поиском если публично; два третьих, полные составы, поиск нижних, 403 historical preserved; public UI untouched. |
-
-До правок `node --test` результатов atomic/scope/away/regions/import и public-pages: 29 passed, 1 skipped browser OOXML (требует Playwright flags), 0 failed. PGlite из существующих локальных зависимостей. Все записи в тестах синтетические. Браузерный стенд T1 — отдельный mock API, без production ключа, без реальных запросов записи/уведомлений.
-
-T2–T8 не реализуются этим пакетом. Отдельная миграция/проверки/отчёт T1 дополнят этот статус. Не запускались Work/Codex/push/deploy.
+Baseline Node/PGlite: 29/30 успешно, 1 браузерный XLSX пропущен при отсутствующем env (будет отдельный прогон). CI существующие `calendar-browser.yml`, `public-pages.yml`; public build читает анонимно и отказывает при ошибке API. A1: (1) новый/повторный протокол без подтверждённого типа пустой, (2) наследование подтверждённого события, (3) конфликт блокируется сервером, (4) точный счёт публичных/скрытых и причины включая draft/foreign/mixed/unknown, (5) подтверждение затронутого архива отдельно (stale snapshot reject), (6) отсутствие утрат мест, состава, двух третьих и поиска, (7) миграция без backfill/применения на production, rollback rehearsal. Все записи/потенциальные уведомления только через синтетическую PGlite/mock, никакой реальной записи. T2–T8 отмечены в roadmap, не реализуются в T1.

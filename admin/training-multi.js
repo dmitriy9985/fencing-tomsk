@@ -11,6 +11,7 @@
     // Never persist free text, notifications, expected snapshots or recipients.
     const unresolved=x=>x.state==="uncertain"||x.uncertainHistory;
     const sameAccount=()=>Boolean(owner&&api.getUser()?.id===owner);
+    const selectionLocked=()=>busy||journalBlocked||operation.some(x=>x.attempted||x.state==="saved"||unresolved(x));
     const persist=()=>sameAccount()&&api.writeLocal(journalKey,operation.length?{version:1,items:operation.map(x=>({day:x.day,action:x.action,request:x.request,state:x.state==="ready"?"idle":x.state,attempted:!!x.attempted,uncertainHistory:!!x.uncertainHistory}))}:null);
     function resume(){
       const id=api.getUser()?.id;if(!id||owner===id)return;close();chosen.clear();operation=[];reason.value='';recovered=false;journalBlocked=false;owner=id;
@@ -25,13 +26,29 @@
     function syncSelection() {
       const count=chosen.size;if(journalBlocked){selectedLabel.textContent="Журнал операции повреждён. Проверьте расписание перед повтором.";openButton.disabled=clearButton.disabled=true;return;}selectedLabel.textContent=count?`Выбрано дат: ${count}. `+[...chosen.keys()].sort().map(schedule.dayLabel).join('; '):'Даты не выбраны.';
       openButton.disabled=!count&&!operation.length;clearButton.disabled=!count||busy||operation.some(unresolved);
-      root.querySelectorAll('[data-training-multi-date]').forEach(el=>{el.checked=chosen.has(el.dataset.trainingMultiDate);});
-      openButton.textContent=operation.length?'Открыть результаты операции':'Проверить выбранные даты';
+      const locked=selectionLocked();
+      root.querySelectorAll('[data-training-multi-date]').forEach(el=>{el.checked=chosen.has(el.dataset.trainingMultiDate);el.disabled=locked;});
+      if(locked&&!busy)selectedLabel.textContent+=' Изменение выбора недоступно после отправки; откройте итоги или сверьте их перед новой операцией.';
+      openButton.textContent=operation.length&&operation.some(x=>x.attempted||unresolved(x))?'Открыть результаты операции':'Проверить выбранные даты';
     }
     function addChoice(card,day,action) {
       const label=schedule.element('label','','checkbox-label training-multi-choice');const input=document.createElement('input');input.type='checkbox';input.dataset.trainingMultiDate=day;input.checked=chosen.has(day);
       label.append(input,schedule.element('span',`Выбрать дату · ${action==='restore'?'восстановить':'отменить'}`));
-      input.addEventListener('change',()=>{if(journalBlocked||operation.length){input.checked=chosen.has(day);return;}if(input.checked){if(chosen.size>=31){input.checked=false;return;}chosen.set(day,action);}else chosen.delete(day);syncSelection();});
+      input.disabled=selectionLocked();
+      input.addEventListener('change',()=>{
+        if(selectionLocked()){input.checked=chosen.has(day);return;}
+        if(input.checked&&!chosen.has(day)&&chosen.size>=31){input.checked=false;return;}
+        const prior=operation,priorAction=chosen.get(day),had=chosen.has(day);
+        if(input.checked)chosen.set(day,action);else chosen.delete(day);
+        // A prepared but never submitted batch is still a selection. Retain all
+        // other request IDs/snapshots; only add/remove this date. An attempted
+        // batch is locked to avoid dropping an unresolved idempotency receipt.
+        if(prior.length){
+          operation=input.checked?[...prior.filter(x=>x.day!==day),prior.find(x=>x.day===day)||{day,action,request:crypto.randomUUID(),state:"idle"}].sort((a,b)=>a.day.localeCompare(b.day)):prior.filter(x=>x.day!==day);
+          if(!persist()){operation=prior;if(had)chosen.set(day,priorAction);else chosen.delete(day);api.showMessage("Журнал операции недоступен. Выбор не изменён.","error");}
+          render();
+        }else syncSelection();
+      });
       card.append(label);
     }
     function args(x,apply=false){return {p_day:x.day,p_action:x.action,p_reason:x.action==='cancel'?x.reason??null:null,...(apply?{p_expected:x.expected,p_request:x.request}: {})};}

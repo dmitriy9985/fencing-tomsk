@@ -26,6 +26,8 @@ on:
       - 'tests/event-calendar.test.*'
       - 'supabase/calendar-*.sql'
       - 'supabase/results-*.sql'
+      - 'supabase/training-*.sql'
+      - 'tests/training-multi-day.test.mjs'
       - 'tests/results-organizer-preview.test.mjs'
       - 'supabase/admin-safety.sql'
       - 'tests/admin-safety.test.mjs'
@@ -104,6 +106,8 @@ jobs:
           node tests/browser/calendar-editor-phase.mjs
           node tests/browser/training-first-visit.mjs
           node tests/browser/training-day.mjs
+          node --test tests/training-multi-day.test.mjs
+          node tests/browser/training-multi-day.mjs
           node tests/browser/news-tables.mjs
           node tests/browser/news-block-editor.mjs
       - name: Start isolated database, API and static site

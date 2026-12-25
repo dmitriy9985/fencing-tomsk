@@ -1532,3 +1532,9 @@ input[type="file"] {
   margin: 0;
   font-size: .85rem;
 }
+
+/* A8: keep the date toggle reachable below the sticky mobile header. */
+.training-multi-choice { display:grid; min-height:44px; margin-top:10px; padding:9px; cursor:pointer; align-items:center; scroll-margin-block:150px 24px; }
+.training-multi-choice input { width:20px; height:20px; padding:0; scroll-margin-block:150px 24px; }
+#training-multi-selected { overflow-wrap:anywhere; }
+#training-multi-dialog [data-multi-items] > section { overflow-wrap:anywhere; }

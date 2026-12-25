@@ -39,15 +39,19 @@
   let selected;
   let action;
   let trigger;
+  let moveGeneration=0, moveAllowed=true, moveTimer;
+  const moveConflict=root.querySelector("#training-move-conflict");
 
   const { refresh, reset } = schedule.bindWeek(root, loadWeek);
+  const multi = window.FFTOTrainingMulti?.setup({root,api,schedule,refresh,isBusy:()=>busy||dialog.open||dayDialog.open});
   api.registerSection("training", {
     activate: reset,
-    discardChanges() { close(); closeDay(); },
+    discardChanges() { close(); closeDay(); multi?.close(); },
     reset() {
       request++;
       close();
       closeDay();
+      multi?.reset();
       notice.hidden = true;
       list.replaceChildren();
       status.textContent = "";
@@ -81,7 +85,11 @@
     }
   }
 
-  function addActions(row, lesson) {
+  function addActions(row, lesson, day) {
+    if (schedule.timestamp(lesson.date, lesson.time) <= Date.now()) {
+      row.append(schedule.element("small","Занятие уже началось — изменения недоступны.","training-day-note"));return;
+    }
+    if(lesson.day!==day && lesson.status!=="moved") return;
     if (lesson.status === "cancelled" && batchLessons.has(lesson.slot.id + "|" + lesson.day)) return;
     const group = schedule.element("div", "", "training-actions");
     const types = lesson.status === "regular" ? ["cancelled", "moved"]
@@ -99,7 +107,7 @@
 
   function addDayActions(card, day, lessons) {
     const restore = batchDays.get(day);
-    if (batchDays.has(day) && !restore) return;
+    if (batchDays.has(day) && !restore) {card.append(schedule.element("p","Срок группового восстановления истёк.","training-day-note"));return;}
     const future = lessons.some((lesson) => lesson.date === day && lesson.status !== "cancelled"
       && schedule.timestamp(lesson.date, lesson.time) > Date.now());
     if (!restore && !future) return;
@@ -110,6 +118,7 @@
     button.addEventListener("click", () => openDay(day, restore, button));
     group.append(button);
     card.append(group);
+    multi?.addChoice(card,day,restore?"restore":"cancel");
   }
 
   function invalidateDayPreview() {
@@ -120,14 +129,14 @@
   }
 
   function openDay(day, restore, button) {
-    if (busy || dialog.open || dayDialog.open) return;
+    if (busy || dialog.open || dayDialog.open || multi?.isOpen()) return;
     dayTrigger = button;
     dayChange = { day, action: restore ? "restore" : "cancel", request: crypto.randomUUID() };
     dayForm.reset();
     dayForm.querySelector("#training-day-title").textContent = button.textContent;
     dayForm.querySelector("#training-day-date").textContent = schedule.dayLabel(day);
     dayReason.parentElement.hidden = dayReason.disabled = restore;
-    dayReason.required = !restore;
+    dayReason.required = false;
     daySubmit.textContent = restore ? "Подтвердить восстановление" : "Подтвердить отмену";
     dayPreview.disabled = false;
     invalidateDayPreview();
@@ -164,6 +173,7 @@
       if (failure) throw failure;
       if (!data?.expected || !data.message) throw new Error("Не удалось получить предпросмотр.");
       dayChange.expected = data.expected;
+      dayForm.querySelector("[data-day-coverage]").textContent=Number.isInteger(data.notice_count)?`Занятий: ${data.count}. Уведомлений к постановке в очередь: ${data.notice_count}. Уже начались: ${data.skipped_started||0}; уже отменены: ${data.skipped_cancelled||0}; перенесены на другую дату: ${data.skipped_moved_out||0}.`:"";
       dayMessage.textContent = data.message;
       dayMessage.parentElement.hidden = false;
     } catch (failure) {
@@ -205,6 +215,7 @@
   });
 
   function open(lesson, type, button) {
+    if(busy || dayDialog.open || multi?.isOpen()) return;
     selected = lesson;
     action = type;
     trigger = button;
@@ -226,6 +237,7 @@
     dialog.querySelector(".training-copy-status").textContent = "";
     updatePreview();
     dialog.showModal();
+    checkMove();
   }
 
   function close() {
@@ -266,14 +278,35 @@
     preview.textContent = lines.join("\n");
   }
 
+  function checkMove() {
+    const version=++moveGeneration;clearTimeout(moveTimer);
+    if(action!=="moved"&&action!=="regular"){moveAllowed=true;moveConflict.hidden=true;submit.disabled=busy;return;}
+    const target=action==="regular"?{date:selected.day,time:selected.start}:draft();
+    moveAllowed=false;submit.disabled=true;moveConflict.hidden=false;
+    if(!schedule.validDay(target.date)||!schedule.validTime(target.time)||schedule.timestamp(target.date,target.time)<=Date.now()){
+      moveConflict.textContent="Укажите будущее время.";return;
+    }
+    moveConflict.textContent="Проверяем пересечения…";
+    moveTimer=setTimeout(async()=>{
+      try{
+        const start=schedule.addDays(target.date,-1),end=schedule.addDays(target.date,1);
+        const r=await api.getClient().from("training_exceptions").select(schedule.columns.training_exceptions).or(schedule.rangeFilter(start,end));
+        if(r.error)throw r.error;if(version!==moveGeneration||!dialog.open)return;
+        const targetStart=schedule.timestamp(target.date,target.time),duration=schedule.timestamp(selected.day,selected.end)-schedule.timestamp(selected.day,selected.start);
+        const conflict=[start,target.date,end].flatMap(day=>schedule.occurrences([selected.slot],r.data||[],day)).some(lesson=>lesson.day!==selected.day&&lesson.status!=="cancelled"&&schedule.timestamp(lesson.date,lesson.time)<targetStart+duration&&schedule.timestamp(lesson.date,lesson.time)+duration>targetStart);
+        moveAllowed=!conflict;submit.disabled=busy||!moveAllowed;moveConflict.textContent=conflict?"Пересечение с другим занятием этого же слота. Выберите другое время.":"Пересечений с этим слотом не найдено. Сервер повторно проверит версию при сохранении.";
+      }catch{if(version===moveGeneration){moveConflict.textContent="Не удалось проверить пересечения. Измените время или обновите расписание.";moveAllowed=false;submit.disabled=true;}}
+    },150);
+  }
   form.addEventListener("input", () => {
     error.textContent = "";
     updatePreview();
+    checkMove();
   });
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const client = api.getClient();
-    if (!client || !api.getUser() || busy || !dialog.open) return;
+    if (!client || !api.getUser() || busy || !dialog.open || !moveAllowed) return;
     const change = draft();
     if (action === "moved" && (!schedule.validDay(change.date) || !schedule.validTime(change.time)
       || schedule.timestamp(change.date, change.time) <= Date.now())) {
@@ -312,7 +345,7 @@
     }
   });
   dialog.addEventListener("cancel", (event) => { if (busy) event.preventDefault(); });
-  dialog.addEventListener("close", () => { if (trigger?.isConnected) trigger.focus(); });
+  dialog.addEventListener("close", () => { moveGeneration++;clearTimeout(moveTimer);if (trigger?.isConnected) trigger.focus(); });
   form.querySelector("[data-close]").addEventListener("click", close);
 
   for (const container of [dialog, notice]) {

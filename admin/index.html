@@ -8,7 +8,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://niyxpscxjqundylwzycv.supabase.co wss://niyxpscxjqundylwzycv.supabase.co; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>Управление сайтом — Федерация фехтования Томской области</title>
   <link rel="icon" type="image/png" sizes="16x16" href="../images/logo/logoffto-16.png"><link rel="icon" type="image/png" sizes="32x32" href="../images/logo/logoffto.png?v=3.1">
-  <link rel="stylesheet" href="admin.css?v=roster-1">
+  <link rel="stylesheet" href="admin.css?v=training-a8-1">
   <link rel="stylesheet" href="../js/news-blocks.css?v=roster-1">
   <link rel="stylesheet" href="../js/news-cover.css?v=2">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js" integrity="sha384-sLWJsCmP+Z4Qn+HgF7Hi64Djta4fZMu0fcgi3uUL3GFV/ubx2G86LPOuMf7+ZIyX" crossorigin="anonymous"></script>
@@ -21,8 +21,9 @@
   <script defer src="../js/competition-partners.js"></script>
   <script defer src="partners.js?v=admin-t2"></script>
   <script defer src="../js/cover-position.js?v=news-fit-1"></script><script defer src="cover-crop.js?v=admin-t2"></script>
-  <script defer src="../js/training-schedule.js?v=training-max-format"></script>
-  <script defer src="training.js?v=training-max-format"></script>
+  <script defer src="../js/training-schedule.js?v=training-a8-1"></script>
+  <script defer src="training-multi.js?v=training-a8-1"></script>
+  <script defer src="training.js?v=training-a8-1"></script>
   <script defer src="../js/sports-season.js?v=event-status-1"></script><script defer src="calendar-filter.js?v=event-status-1"></script>
   <script defer src="calendar.js?v=admin-t2"></script>
   <script defer src="../js/results-import.js?v=regions-1"></script><script defer src="results-batch.js?v=a2-guarded"></script><script defer src="results.js?v=a2-guarded"></script>
@@ -217,7 +218,7 @@
 
           <section class="admin-section" data-admin-section="training" aria-labelledby="training-section-title" hidden>
             <div class="section-heading">
-              <div><h2 id="training-section-title">Тренировки</h2><p>Время Томска. Можно изменить отдельное занятие или целый день.</p></div>
+              <div><h2 id="training-section-title">Тренировки</h2><p>Время Томска. Можно изменить отдельное занятие, целый день или выбрать несколько дат.</p></div>
               <button type="button" class="button button-secondary" id="training-refresh">Обновить</button>
             </div>
             <div class="training-week-controls">
@@ -230,6 +231,12 @@
           <button type="button" class="training-control" data-training-today>Сегодня</button>
         </div>
         <p class="training-status" data-training-status role="status"></p>
+        <section class="training-notification" aria-labelledby="training-multi-title">
+          <h3 id="training-multi-title">Несколько дат</h3>
+          <p>Отметьте даты в карточках текущей или следующей недели. Выбор сохранится при переходе между неделями.</p>
+          <p id="training-multi-selected" role="status">Даты не выбраны.</p>
+          <div class="training-actions"><button type="button" class="button button-primary" id="training-multi-open" disabled>Проверить выбранные даты</button><button type="button" class="button button-secondary" id="training-multi-clear" disabled>Очистить выбор</button></div>
+        </section>
         <div class="training-grid" data-training-list></div>
             <section id="training-notice" class="training-notification" hidden>
               <h3>Сохранённое изменение</h3>
@@ -253,6 +260,7 @@
       <button type="button" data-copy>Скопировать текст</button>
       <p class="training-copy-status" role="status"></p>
     </section>
+    <p id="training-move-conflict" role="status" hidden></p>
     <p id="training-error" role="alert"></p>
     <div class="training-actions">
       <button type="button" data-close autofocus>Назад</button>
@@ -267,10 +275,11 @@
                 <label id="training-day-reason">
                   <span id="training-day-reason-label">Общая причина отмены</span>
                   <textarea name="reason" rows="2" maxlength="200" aria-describedby="training-day-reason-note" aria-labelledby="training-day-reason-label"></textarea>
-                  <small id="training-day-reason-note">Причина видна в публичном расписании и уведомлении MAX.</small>
+                  <small id="training-day-reason-note">Необязательная причина; если указана, видна в публичном расписании и уведомлении MAX.</small>
                 </label>
                 <section class="training-notification" hidden>
                   <h3>Предпросмотр уведомления MAX</h3>
+                  <p data-day-coverage role="status"></p>
                   <pre class="training-message"></pre>
                 </section>
                 <p role="alert" data-day-error></p>
@@ -278,6 +287,22 @@
                   <button type="button" class="button button-secondary" data-day-close>Закрыть</button>
                   <button type="button" class="button button-secondary" data-day-preview>Предпросмотр</button>
                   <button type="submit" class="button button-primary" data-day-submit disabled>Подтвердить</button>
+                </div>
+              </form>
+            </dialog>
+            <dialog id="training-multi-dialog" class="training-dialog" aria-labelledby="training-multi-dialog-title">
+              <form id="training-multi-form">
+                <h2 id="training-multi-dialog-title">Изменить несколько дат</h2>
+                <p>Для каждой даты — отдельное сохранение и не более одного уведомления MAX. Уже успешные даты не повторяются.</p>
+                <label>Общая причина отмены (необязательно)<textarea name="reason" rows="2" maxlength="200"></textarea></label>
+                <p data-multi-summary role="status"></p>
+                <div data-multi-items></div>
+                <p data-multi-error role="alert"></p>
+                <div class="training-actions">
+                  <button type="button" class="button button-secondary" data-multi-close>Закрыть</button>
+                  <button type="button" class="button button-secondary" data-multi-preview>Предпросмотр / перепроверить</button>
+                  <button type="button" class="button button-secondary" data-multi-status>Проверить статус MAX</button>
+                  <button type="submit" class="button button-primary" data-multi-submit disabled>Подтвердить</button>
                 </div>
               </form>
             </dialog>

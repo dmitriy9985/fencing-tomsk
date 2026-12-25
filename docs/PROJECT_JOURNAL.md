@@ -425,3 +425,5 @@
 PR №91, production `5e9b23e4`, CI 51620540443 и Pages 51620901836 успешны. Удалён лишь повтор видимого названия при точном HIS STORY с логотипом и защищённой ссылкой. Внесение карточки в штатной админке выполняется отдельно. Ни одной записи DB/Storage в кодовом релизе.
 
 24.12.2026 — владелец добавил карточку в штатной админке, event11/HIS STORY id1, 1 link/1 PNG. Production Chromium 4 ширины, клики desktop/mobile, SHA256 PNG exact, данные 403/12/361 и три полных хеша unchanged. Статический Pages 51623692747 SUCCESS, fingerprint ec8fcc5f…, одна карточка в SSR. Preview остановлен.
+
+25.12.2026 — T0: утверждённый roadmap T0–T8; base 0035493, remote ba9bab2, Pages fingerprint 3a0f2997…, 403 строки/12 результатов unchanged. Локальная ветка T0/T1, baseline 29+1 skip. Ни одной записи production.

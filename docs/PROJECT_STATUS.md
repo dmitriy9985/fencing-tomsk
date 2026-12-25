@@ -2,6 +2,10 @@
 
 Обновлено 25 декабря 2026 года по Томску.
 
+## 25.12.2026 — T0 базовая сверка модернизации админки
+
+Локальная ветка `local/ffto-roadmap-t0-t1-20261225` от `0035493` (remote/main `ba9bab2`, production hash `3a0f2997…`). [Контракты и эталон T0](FFTO_ROADMAP_T0_2026-12-25.md). Read-only результат: 403 строки/12 результатов, 17 событий; три контрольные суммы прежние. Эталон 29/30 Node/PGlite, 1 пропущенный OOXML browser fixture, 0 ошибок. T1/A1 в разработке на отдельных локальных ветках; production не изменён.
+
 ## 25.12.2026 — список фотоальбомов опубликован
 
 Владелец утвердил `d5f2ac3`, [PR №93](https://github.com/dmitriy9985/fencing-tomsk/pull/93). Production `ba9bab2e3df288b0d34364a9421e9433640023b4` ([коммит](https://github.com/dmitriy9985/fencing-tomsk/commit/ba9bab2e3df288b0d34364a9421e9433640023b4)), [GitHub Pages](https://github.com/dmitriy9985/fencing-tomsk/actions/runs/51635085221) успешно. Diff дерева origin/main и утверждённого кандидата пуст; fingerprint production `3a0f29971e5eb59e20c5142aa939f5cfbedc669f4c45d08a2850bb9bdfbe9917` совпадает с локальным build. CI Chromium успешно, Pages build+deploy успешно. На [действующей галерее](https://fencing-tomsk.ru/gallery/) Playwright 1440/390 px: production полностью совпал с утверждённым предпросмотром по геометрии, текстам, адресам, порядку, габаритам и fit всех шести настоящих обложек. ПК 3×389×292 px, отступ 32 px; телефон прежняя одна колонка 356×223 px, отступ 28 px; overflow отсутствует. Все 6 альбомов и 120 фото в DOM, в альбоме №7 совпали координаты и порядок 20 фотографий Justified Gallery, ссылка HIS STORY, открытие просмотра, перелистывание, закрытие и возврат. Мобильная touch-эмуляция, физический iPhone не проверялся.

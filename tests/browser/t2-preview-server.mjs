@@ -121,6 +121,13 @@ await db.exec(ackSQL.replace(/commit;\s*$/,"rollback;"));
 if(await t4Snapshot()!==t5before||await proc("public.save_admin_operation(uuid,timestamptz,text,jsonb)")!==t5wrapper)throw Error("T5 rollback mismatch");
 await db.exec(draftSQL);await db.exec(ackSQL);
 if(await t4Snapshot()!==t5before||(await db.query("select enabled from ffto_admin_internal.news_draft_control")).rows[0].enabled!==false)throw Error("T5 changed legacy data or enabled production gate");
+const t5newWrapper=await proc("public.save_admin_operation(uuid,timestamptz,text,jsonb)");
+if(!["protocol_revision","event_link","public.admin_revision_write","public.save_competition_result","news_protocol_ack_apply"].every(x=>t5newWrapper.includes(x)))throw Error("T5 lost prior guarded dispatch");
+await db.exec(JSON.parse(t5wrapper).definition);
+await db.exec("drop function ffto_admin_internal.news_protocol_ack_apply(bigint,jsonb); drop function public.news_protocol_options(bigint,bigint); drop function ffto_admin_internal.news_protocol_public_rows(bigint); drop table ffto_admin_internal.news_protocol_acknowledgements; drop function public.news_draft_save(text,bigint,uuid,timestamptz,jsonb); drop function public.news_draft_read(text,bigint); drop function ffto_admin_internal.news_draft_actor(text); drop table ffto_admin_internal.news_draft_versions; drop table ffto_admin_internal.news_draft_control;");
+if(await t4Snapshot()!==t5before||await proc("public.save_admin_operation(uuid,timestamptz,text,jsonb)")!==t5wrapper)throw Error("T5 pre-write inverse mismatch");
+await db.exec(draftSQL);await db.exec(ackSQL);
+if(await t4Snapshot()!==t5before||await proc("public.save_admin_operation(uuid,timestamptz,text,jsonb)")!==t5newWrapper)throw Error("T5 reapply mismatch");
 if(t5){await db.exec("update ffto_admin_internal.news_draft_control set enabled=true");await db.exec(`insert into competition_result_entries(id,competition_result_id,place,participant_name,participant_city) values(108,103,1,'Синтетическая скрытая строка','Омск');insert into competition_result_protocol_versions(result_id,version_no,source_sha256,source_format,confirmed_by,base_updated_at,result_updated_at,before_rows,after_rows,provenance) select id,1,repeat('a',64),'csv','${admin}',updated_at,updated_at,'[]','[]','[]' from competition_results where id in (103,104);`);}
 await db.query("select set_config('request.jwt.claim.sub',$1,false)",[admin]);await db.exec("set role authenticated");
 const rows=async(q,args=[]) => (await db.query(q,args)).rows;

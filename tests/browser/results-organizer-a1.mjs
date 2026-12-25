@@ -13,6 +13,10 @@ try {
   await page.goto(origin+'/admin/#results');
   await expect(page.locator('#results-list')).toContainText('Архивный тестовый протокол');
   const add=page.locator('#results-add-button'), scope=page.locator('#results-scope'),event=page.locator('#results-event'),save=page.locator('#results-save-button'),count=page.locator('#results-scope-count'),confirm=page.locator('#results-scope-confirm');
+  await page.locator('#results-list article').filter({hasText:'Тестовый выезд'}).getByRole('button',{name:'Изменить'}).click();
+  await event.selectOption('103');await expect(count).toContainText('Сохранение заблокировано');await expect(save).toBeDisabled();await page.click('#results-cancel-button');
+  await page.locator('#results-list article').filter({hasText:'Архивный тестовый протокол'}).getByRole('button',{name:'В черновик'}).click();
+  await expect(page.locator('#results-scope-archive-list')).toContainText('публичных 3 → 0');await expect(save).toBeDisabled();await page.click('#results-cancel-button');
   await add.click();await expect(scope).toHaveValue('');await expect(save).toBeDisabled();
   await page.fill('#results-title','Локальный тест A1');await page.fill('#results-city','Томск');await expect(scope).toHaveValue('');
   await event.selectOption('102');await expect(scope).toHaveValue('away');await expect(scope).toBeDisabled();await expect(page.locator('#results-scope-source')).toContainText('Тип подтверждён');

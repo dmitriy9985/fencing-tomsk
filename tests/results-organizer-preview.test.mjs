@@ -17,7 +17,12 @@ test('A1 organizer inheritance, exact RLS preview, archive confirmation and dire
  for(const f of ['results-atomic-save.sql','results-scope-import.sql','results-away-region.sql'])await db.exec(await sql(f));
  await db.exec(`update competition_result_entries set participant_city='Томская область' where id=21; insert into competition_results(id,title,competition_date,published,event_id,result_scope) values(12,'Existing away','2026-12-01',true,1,'away');select setval('competition_results_id_seq',100);select setval('competition_result_entries_id_seq',100);`);
  const snapshot=async()=> (await db.query(`select (select jsonb_agg(to_jsonb(r) order by id) from competition_results r) r,(select jsonb_agg(to_jsonb(e) order by id) from competition_result_entries e) e`)).rows[0];
- const before=await snapshot();await db.exec(await sql('results-organizer-preview.sql'));assert.deepEqual(await snapshot(),before);
+ const before=await snapshot();const migration=await sql('results-organizer-preview.sql');
+ await db.exec(migration.replace(/commit;\s*$/,'rollback;'));
+ assert.deepEqual(await snapshot(),before);
+ assert.equal((await db.query("select count(*)::int n from information_schema.columns where table_schema='public' and table_name='competition_events' and column_name='result_scope'")).rows[0].n,0);
+ assert.equal((await db.query("select has_function_privilege('authenticated','public.save_competition_result(bigint,timestamptz,jsonb,jsonb,bigint[])','EXECUTE') allowed")).rows[0].allowed,true);
+ await db.exec(migration);assert.deepEqual(await snapshot(),before);
  const as=async(role,user,fn)=>{await db.query("select set_config('request.jwt.claim.sub',$1,false)",[user??'']);await db.exec('set role '+role);try{return await fn()}finally{await db.exec('reset role')}};
  const editor=fn=>as('authenticated',admin,fn);
  const payload=(event_id,result_scope,published=true)=>({event_id,result_scope,published,competition_date:'2026-12-01',title:'Synthetic protocol',city:'Томск',category:'',result_text:'',other_participants:null});

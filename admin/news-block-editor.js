@@ -95,6 +95,24 @@
       };
     }
 
+    function snapshot() { return {blocks:copy(blocks),unsupported:copy(unsupported),initialized,active:active()}; }
+    function restore(snapshot) {
+      if(!snapshot||!enabled)return;
+      blocks=copy(snapshot.blocks||[]);unsupported=copy(snapshot.unsupported??null);
+      initialized=Boolean(snapshot.initialized);mode.checked=Boolean(snapshot.active);
+      renderMode();
+    }
+    function hiddenRisk() {
+      if(active()||!initialized)return [];
+      if(unsupported!==null)return ["блоки неизвестной версии"];
+      const losses=[];
+      if(blocks.some(x=>x.type==="table"&&(x.caption?.trim()||x.headers?.some(h=>h.trim())||x.rows?.some(r=>r.some(v=>String(v).trim())))))losses.push("таблицы и составы");
+      if(blocks.some(x=>x.type==="photos"&&x.paths?.length))losses.push("расположение фотографий");
+      const text=blocks.filter(x=>x.type==="text").map(x=>x.text.trim()).filter(Boolean).join("\n\n");
+      if(text&&text!==legacy.value.trim())losses.push("текст блоков");
+      return losses;
+    }
+    function referencesPath(path){return blocks.some(x=>x.type==="photos"&&x.paths?.includes(path));}
     function getPreview() {
       const current = get();
       if (!current || unsupported !== null) return null;
@@ -150,7 +168,7 @@
         initialized = true;
       }
       renderMode();
-      changed(active() ? "Редактор блоков включён." : "Включён обычный текст новости.");
+      changed(active() ? "Редактор блоков включён." : "Включён обычный текст. Таблицы и фотографии сохранены в редакторе до сохранения/возврата формата.");
     });
 
     addButtons.forEach(node => node.addEventListener("click", () => {
@@ -350,7 +368,7 @@
       return part;
     }
 
-    return { set, get, getPreview, setPhotos };
+    return { set, get, getPreview, setPhotos, snapshot, restore, hiddenRisk, referencesPath };
   }
 
   window.FFTONewsBlockEditor = { mount };

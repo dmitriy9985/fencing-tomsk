@@ -71,6 +71,7 @@
   }
 
   function populateForm() {
+    api.stopDraft(sectionName);
     elements.form.reset();
     elements.kicker.value = content && content.hero_kicker ? content.hero_kicker : "";
     elements.title.value = content && content.hero_title ? content.hero_title : "";
@@ -81,6 +82,7 @@
     setPreviewImage(content && content.hero_image_url ? safeImageUrl(content.hero_image_url) : "");
     api.setDirty(sectionName, false);
     updatePreview();
+    api.bindDraft(sectionName,"1",elements.form,{version:content?.updated_at??null,operationScope:"home:home_content:1",restore:()=>updatePreview()});
   }
 
   function handleImageChange() {
@@ -137,27 +139,13 @@
 
     setWorking(true, elements.save, "Сохраняем…");
     api.hideMessage();
-    let uploadedPath = "";
-    let imageUrl = content.hero_image_url || "";
-    let imagePath = content.hero_image_path || null;
-
-    try {
-      if (selectedFile) {
-        const prepared = await api.prepareImage(selectedFile, "hero-image");
-        uploadedPath = api.createStoragePath("home", prepared.type);
-        const { error: uploadError } = await api.getClient().storage.from(bucket).upload(uploadedPath, prepared, {
-          cacheControl: "31536000",
-          contentType: prepared.type,
-          upsert: false
-        });
-        if (uploadError) {
-          throw uploadError;
-        }
-        imageUrl = api.getPublicUrl(bucket, uploadedPath);
-        imagePath = uploadedPath;
+    let imageUrl=content.hero_image_url||"",imagePath=content.hero_image_path||null;
+    let payload;
+    try{
+      if(selectedFile){
+        const upload=await api.uploadAsset(bucket,"home",selectedFile,"hero-image");imagePath=upload.path;imageUrl=upload.url;
       }
-
-      const payload = {
+      payload = {
         hero_kicker: elements.kicker.value.trim(),
         hero_title: elements.title.value.trim(),
         hero_subtitle: elements.subtitle.value.trim(),
@@ -166,34 +154,14 @@
         about_title: elements.aboutTitle.value.trim(),
         about_text: elements.aboutText.value.trim()
       };
-      const { data, error } = await api.getClient()
-        .from("home_content")
-        .update(payload)
-        .eq("id", 1)
-        .select("id,hero_kicker,hero_title,hero_subtitle,hero_image_url,hero_image_path,about_title,about_text,created_at,updated_at")
-        .single();
-      if (error) {
-        throw error;
-      }
-
-      const oldPath = content.hero_image_path;
-      content = data;
-      api.setDirty(sectionName, false);
-      populateForm();
-
-      if (uploadedPath && oldPath && oldPath !== uploadedPath) {
-        const { error: removeError } = await api.getClient().storage.from(bucket).remove([oldPath]);
-        if (removeError) {
-          api.showMessage("Главная сохранена, но старое изображение не удалось удалить из хранилища.", "error");
-          return;
-        }
-      }
-      api.showMessage("Содержимое главной сохранено.", "success");
-    } catch (error) {
-      if (uploadedPath) {
-        await api.getClient().storage.from(bucket).remove([uploadedPath]);
-      }
-      api.showMessage(api.readableError(error, "Не удалось сохранить содержимое главной."), "error");
+      const saved=await api.saveRevision(sectionName,"home_content",content,payload);
+      const oldPath=content.hero_image_path;
+      content={...content,...payload,updated_at:saved.updated_at};
+      api.clearDraft(sectionName);
+      api.setDirty(sectionName,false);populateForm();
+      api.showMessage(oldPath&&oldPath!==imagePath?"Главная сохранена; прежнее изображение оставлено до проверки ссылок.":"Содержимое главной сохранено.","success");
+    }catch(error){
+      if(!(await api.showConflict(error,"home_content",1,payload,elements.form)))api.showMessage(api.readableError(error,"Не удалось сохранить содержимое главной. Правки остались в форме."),"error");
     } finally {
       setWorking(false, elements.save, "Сохранить");
     }
@@ -247,6 +215,7 @@
   }
 
   function reset() {
+    api.stopDraft(sectionName);
     content = null;
     loaded = false;
     working = false;

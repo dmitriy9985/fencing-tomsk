@@ -57,6 +57,7 @@
         if (source) image.src = source;
         else image.removeAttribute("src");
       },
+      restore(stored){ update(cover.valid(stored)?stored:defaults); },
       value: () => position.every((value, axis) => value === defaults[axis]) ? null : position,
       changed: () => position.some((value, axis) => value !== original[axis])
     };

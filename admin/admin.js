@@ -68,7 +68,7 @@
   let newsCoverFitSchema = false;
   let newsPhotosReady = false;
   let retiredPhotoIds = [];
-  let verifyBeforeRetry = false;
+  let recoveredLocalPhotos = [];
   const blockRoot = document.getElementById("news-block-editor");
   const blockEditor = blockRoot && window.FFTONewsBlockEditor?.mount({
     root: blockRoot,
@@ -339,6 +339,7 @@
     if (!elements.editorPanel.hidden && !window.SiteAdmin.confirmDiscard("news")) {
       return;
     }
+    window.SiteAdmin.stopDraft("news");
     editingItem = null;
     resetAdditionalPhotos();
     elements.newsForm.reset();
@@ -352,6 +353,7 @@
     setPreviewImage("");
     elements.editorPanel.hidden = false;
     window.SiteAdmin.setDirty("news", false);
+    bindNewsDraft();
     updatePreview();
     elements.title.focus({ preventScroll: true });
     elements.editorPanel.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -367,6 +369,7 @@
       return;
     }
 
+    window.SiteAdmin.stopDraft("news");
     editingItem = item;
     resetAdditionalPhotos();
     elements.newsForm.reset();
@@ -386,13 +389,42 @@
     updatePreview();
     renderAdditionalLoading();
     await loadAdditionalPhotos(item.id);
+    if(editingItem?.id===item.id)bindNewsDraft();
     elements.editorPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function bindNewsDraft() {
+    window.SiteAdmin.bindDraft("news",editingItem?.id??"new",elements.newsForm,{
+      version:editingItem?.updated_at??null,operationScope:"news:"+(editingItem?.id??"new"),
+      capture:()=>({blocks:blockEditor?.snapshot(),crop:newsCrop.changed()?newsCrop.value():undefined,removed:[...retiredPhotoIds],photos:additionalPhotos.map(p=>({
+        kind:p.kind,id:p.id,imagePath:p.imagePath,caption:p.caption,altText:p.altText,fileName:p.file?.name
+      }))}),
+      restore:d=>{
+        if(!d)return;
+        blockEditor?.restore(d.blocks);
+        if("crop" in d)newsCrop.restore(d.crop);
+        const byId=new Map(additionalPhotos.map(p=>[String(p.id),p]));
+        if(d.photos){
+          const restored=d.photos.filter(p=>p.kind==="existing").map(p=>{
+            const existing=byId.get(String(p.id));return existing&&{...existing,caption:p.caption,altText:p.altText};
+          }).filter(Boolean);
+          const used=new Set(restored.map(p=>String(p.id)));
+          additionalPhotos=[...restored,...additionalPhotos.filter(p=>p.kind==="existing"&&!used.has(String(p.id))&&!d.removed?.some(id=>String(id)===String(p.id)))];
+          retiredPhotoIds=d.removed||[];
+          const lost=d.photos.filter(p=>p.kind==="new");
+          recoveredLocalPhotos=lost;
+          if(lost.length)showMessage("Снова выберите файлы: "+lost.map(p=>p.fileName).join(", ")+". Подписи и ссылки блоков восстановлены.","error");
+        }
+        renderAdditionalPhotos();updatePreview();
+      }
+    });
   }
 
   function closeEditor(skipConfirmation) {
     if (!skipConfirmation && !window.SiteAdmin.confirmDiscard("news")) {
       return;
     }
+    window.SiteAdmin.stopDraft("news");
     editingItem = null;
     resetAdditionalPhotos();
     elements.editorPanel.hidden = true;
@@ -496,7 +528,7 @@
     additionalLoadToken += 1;
     newsPhotosReady = false;
     retiredPhotoIds = [];
-    verifyBeforeRetry = false;
+    recoveredLocalPhotos = [];
     additionalPhotos.forEach((photo) => {
       if (photo.kind === "new" && photo.previewUrl) {
         URL.revokeObjectURL(photo.previewUrl);
@@ -577,14 +609,16 @@
     }
 
     files.forEach((file) => {
+      const old=recoveredLocalPhotos.find(p=>p.fileName===file.name);
+      if(old)recoveredLocalPhotos=recoveredLocalPhotos.filter(p=>p!==old);
       additionalPhotos.push({
         kind: "new",
         key: `new-${++additionalPhotoKey}`,
         file,
         previewUrl: URL.createObjectURL(file),
-        imagePath: createStoragePath(file.type, "additional"),
-        caption: "",
-        altText: ""
+        imagePath: old?.imagePath || createStoragePath(file.type, "additional"),
+        caption: old?.caption || "",
+        altText: old?.altText || ""
       });
     });
     window.SiteAdmin.setDirty("news", true);
@@ -700,61 +734,18 @@
 
   async function removeAdditionalPhoto(photo) {
     if (busy) return;
-    const usedBlocks = blockEditor?.get()?.blocks;
-    if (Array.isArray(usedBlocks) && usedBlocks.some(block =>
-      block?.type === "photos" && Array.isArray(block.paths) && block.paths.includes(photo.imagePath))) {
-      showMessage("Сначала уберите фотографию из блочной статьи. Затем её можно удалить из списка.", "error");
+    if (blockEditor?.referencesPath(photo.imagePath)) {
+      showMessage("Сначала уберите фотографию из блочной статьи, в том числе если блоки временно скрыты.", "error");
       return;
     }
-    if (newsBlockSchema && photo.kind === "existing") {
-      if (!window.confirm("Удалить фотографию при сохранении новости?")) return;
+    if(photo.kind==="existing"){
+      if(!newsBlockSchema){showMessage("Нужен атомарный редактор. Удаление не выполнено.","error");return;}
+      if(!window.confirm("Убрать фотографию из новости при следующем сохранении? Файл останется в хранилище до проверки связей."))return;
       retiredPhotoIds.push(photo.id);
-      additionalPhotos = additionalPhotos.filter(item => item !== photo);
-      window.SiteAdmin.setDirty("news", true);
-      renderAdditionalPhotos();
-      return;
-    }
-    if (photo.kind === "new") {
-      URL.revokeObjectURL(photo.previewUrl);
-      additionalPhotos = additionalPhotos.filter((item) => item !== photo);
-      window.SiteAdmin.setDirty("news", true);
-      renderAdditionalPhotos();
-      return;
-    }
-
-    if (busy || !window.confirm("Удалить эту дополнительную фотографию?")) {
-      return;
-    }
-
-    setBusy(true, elements.saveButton, "Удаляем…");
-    try {
-      const { error } = await client
-        .from("news_photos")
-        .delete()
-        .eq("id", photo.id)
-        .eq("news_id", editingItem.id);
-      if (error) {
-        throw error;
-      }
-
-      additionalPhotos = additionalPhotos.filter((item) => item !== photo);
-      renderAdditionalPhotos();
-
-      if (photo.imagePath) {
-        const { error: storageError } = await client.storage
-          .from(STORAGE_BUCKET)
-          .remove([photo.imagePath]);
-        if (storageError) {
-          showMessage("Фотография удалена из новости, но файл не удалось удалить из хранилища.", "error");
-          return;
-        }
-      }
-      showMessage("Дополнительная фотография удалена.", "success");
-    } catch (error) {
-      showMessage(readableError(error, "Не удалось удалить дополнительную фотографию."), "error");
-    } finally {
-      setBusy(false, elements.saveButton, "Сохранить");
-    }
+    } else URL.revokeObjectURL(photo.previewUrl);
+    additionalPhotos=additionalPhotos.filter(item=>item!==photo);
+    window.SiteAdmin.setDirty("news",true);
+    renderAdditionalPhotos();
   }
 
   async function saveNews(event) {
@@ -778,183 +769,20 @@
       }
     }
 
-    if (newsBlockSchema) {
-      await saveStructuredNews(selectedFile);
+    if (!newsBlockSchema) {
+      showMessage("Атомарное сохранение недоступно. Чтобы не потерять фото, запись заблокирована до обновления схемы.", "error");
       return;
     }
-
-    setBusy(true, elements.saveButton, "Сохраняем…");
-    hideMessage();
-
-    let uploadedPath = "";
-    let newsSaved = false;
-    let additionalRowsCreated = false;
-    let coverCleanupWarning = false;
-    const uploadedAdditionalPaths = [];
-    let imageUrl = editingItem ? editingItem.image_url : "";
-    let imagePath = editingItem ? editingItem.image_path : null;
-
-    try {
-      if (selectedFile) {
-        const preparedFile = await prepareImage(selectedFile);
-        uploadedPath = createStoragePath(preparedFile.type);
-
-        const { error: uploadError } = await client.storage
-          .from(STORAGE_BUCKET)
-          .upload(uploadedPath, preparedFile, {
-            cacheControl: "31536000",
-            contentType: preparedFile.type,
-            upsert: false
-          });
-
-        if (uploadError) {
-          throw uploadError;
-        }
-
-        const { data: publicUrlData } = client.storage
-          .from(STORAGE_BUCKET)
-          .getPublicUrl(uploadedPath);
-
-        imageUrl = publicUrlData.publicUrl;
-        imagePath = uploadedPath;
-      }
-
-      const selectedDate = elements.date.value;
-      const payload = {
-        title: elements.title.value.trim(),
-        date: selectedDate,
-        date_label: editingItem && editingItem.date === selectedDate ? editingItem.date_label : null,
-        summary: elements.summary.value.trim(),
-        content: elements.content.value.trim(),
-        image_url: imageUrl,
-        image_path: imagePath,
-        ...(newsCrop.changed() || (selectedFile && editingItem?.cover_position)
-          ? { cover_position: newsCrop.value() } : {}),
-        published: elements.published.checked
-      };
-
-      let saveResult;
-      if (editingItem) {
-        saveResult = await client
-          .from("news")
-          .update(payload)
-          .eq("id", editingItem.id)
-          .select()
-          .single();
-      } else {
-        saveResult = await client
-          .from("news")
-          .insert(payload)
-          .select()
-          .single();
-      }
-
-      if (saveResult.error) {
-        throw saveResult.error;
-      }
-
-      const previousImagePath = editingItem ? editingItem.image_path : null;
-      const savedNews = saveResult.data;
-      newsSaved = true;
-
-      if (uploadedPath && previousImagePath && previousImagePath !== uploadedPath) {
-        const { error: removeOldError } = await client.storage
-          .from(STORAGE_BUCKET)
-          .remove([previousImagePath]);
-        coverCleanupWarning = Boolean(removeOldError);
-      }
-
-      const newPhotos = additionalPhotos.filter((photo) => photo.kind === "new");
-      const newPhotoRows = [];
-      for (const photo of newPhotos) {
-        const preparedFile = await prepareImage(photo.file);
-        const newPath = createStoragePath(preparedFile.type, "additional");
-        const { error: photoUploadError } = await client.storage
-          .from(STORAGE_BUCKET)
-          .upload(newPath, preparedFile, {
-            cacheControl: "31536000",
-            contentType: preparedFile.type,
-            upsert: false
-          });
-        if (photoUploadError) {
-          throw photoUploadError;
-        }
-
-        uploadedAdditionalPaths.push(newPath);
-        const { data: photoUrlData } = client.storage.from(STORAGE_BUCKET).getPublicUrl(newPath);
-        newPhotoRows.push({
-          news_id: savedNews.id,
-          image_url: photoUrlData.publicUrl,
-          image_path: newPath,
-          caption: photo.caption.trim() || null,
-          alt_text: photo.altText.trim() || null,
-          sort_order: additionalPhotos.indexOf(photo)
-        });
-      }
-
-      if (newPhotoRows.length > 0) {
-        const { error: insertPhotosError } = await client.from("news_photos").insert(newPhotoRows);
-        if (insertPhotosError) {
-          throw insertPhotosError;
-        }
-        additionalRowsCreated = true;
-      }
-
-      const existingPhotos = additionalPhotos.filter((photo) => photo.kind === "existing");
-      for (const photo of existingPhotos) {
-        const { error: updatePhotoError } = await client
-          .from("news_photos")
-          .update({
-            caption: photo.caption.trim() || null,
-            alt_text: photo.altText.trim() || null,
-            sort_order: additionalPhotos.indexOf(photo)
-          })
-          .eq("id", photo.id)
-          .eq("news_id", savedNews.id);
-        if (updatePhotoError) {
-          throw updatePhotoError;
-        }
-      }
-
-      window.SiteAdmin.setDirty("news", false);
-      closeEditor(true);
-      await loadNews();
-
-      if (coverCleanupWarning) {
-        showMessage("Новость сохранена, но старую обложку не удалось удалить из хранилища.", "error");
-        return;
-      }
-
-      showMessage("Новость сохранена.", "success");
-    } catch (error) {
-      if (!newsSaved && uploadedPath) {
-        await client.storage.from(STORAGE_BUCKET).remove([uploadedPath]);
-      }
-      if (!additionalRowsCreated && uploadedAdditionalPaths.length > 0) {
-        await client.storage.from(STORAGE_BUCKET).remove(uploadedAdditionalPaths);
-      }
-
-      if (newsSaved) {
-        window.SiteAdmin.setDirty("news", false);
-        closeEditor(true);
-        await loadNews();
-        showMessage(
-          `Основные данные новости сохранены, но дополнительные фотографии обработаны не полностью: ${readableError(error, "неизвестная ошибка")}`,
-          "error"
-        );
-      } else {
-        showMessage(readableError(error, "Не удалось сохранить новость."), "error");
-      }
-    } finally {
-      setBusy(false, elements.saveButton, "Сохранить");
+    if(recoveredLocalPhotos.length){
+      showMessage("Перед сохранением выберите повторно файлы из восстановленного черновика: "+recoveredLocalPhotos.map(p=>p.fileName).join(", "),"error");
+      return;
     }
+    const risk=blockEditor?.hiddenRisk()||[];
+    if(risk.length&&!window.confirm("При сохранении в обычном формате в опубликованную версию не попадут: "+risk.join(", ")+". Локальная копия останется в этой вкладке. Продолжить?"))return;
+    await saveStructuredNews(selectedFile, Boolean(risk.length));
   }
 
-  async function saveStructuredNews(selectedFile) {
-    if (verifyBeforeRetry) {
-      showMessage("Перед повтором откройте новость заново и проверьте, сохранилась ли предыдущая попытка.", "error");
-      return;
-    }
+  async function saveStructuredNews(selectedFile,keepDraft=false) {
     if (editingItem && !newsPhotosReady) {
       showMessage("Не удалось получить список дополнительных фотографий. Откройте новость заново перед сохранением.", "error");
       return;
@@ -984,77 +812,36 @@
     if (newsCrop.changed() || (selectedFile && editingItem?.cover_position)) payload.cover_position = newsCrop.value();
     const requestedPhotos = additionalPhotos.map(photo => ({ ...photo }));
     const removedIds = [...retiredPhotoIds];
-    const newlyUploaded = [];
-    let rpcSent = false;
-    let knownRejected = false;
-    let saved = false;
     elements.newsForm.inert = true;
     setBusy(true, elements.saveButton, "Сохраняем…");
     hideMessage();
-    async function upload(file, path) {
-      const prepared = await prepareImage(file);
-      const bucket = client.storage.from(STORAGE_BUCKET);
-      const { error } = await bucket.upload(path, prepared, {
-        cacheControl: "31536000", contentType: prepared.type, upsert: false
-      });
-      if (error) throw error;
-      newlyUploaded.push(path);
-      return bucket.getPublicUrl(path).data.publicUrl;
-    }
     try {
       if (selectedFile) {
-        payload.image_path = createStoragePath(selectedFile.type);
-        payload.image_url = await upload(selectedFile, payload.image_path);
+        const cover=await window.SiteAdmin.uploadAsset(STORAGE_BUCKET,"",selectedFile,"news-cover");
+        payload.image_path=cover.path;payload.image_url=cover.url;
       }
       const photos = [];
       for (const photo of requestedPhotos) {
         const record = { id: photo.id ?? null, image_path: photo.imagePath,
           caption: photo.caption.trim() || null, alt_text: photo.altText.trim() || null };
-        if (photo.kind === "new") record.image_url = await upload(photo.file, photo.imagePath);
+        if (photo.kind === "new") record.image_url=(await window.SiteAdmin.uploadAsset(STORAGE_BUCKET,"additional",photo.file,"news-photo",photo.imagePath)).url;
         photos.push(record);
       }
-      rpcSent = true;
-      const response = await client.rpc("save_news_article", {
-        p_id: editingItem?.id ?? null,
-        p_expected_updated_at: editingItem?.updated_at ?? null,
-        p_news: payload, p_blocks: doc, p_photos: photos, p_removed_ids: removedIds,
-        ...(newsCoverFitSchema && { p_cover_fit: elements.coverFit.value || null })
+      const response=await window.SiteAdmin.saveOperation("news:"+(editingItem?.id??"new"),"news",{
+        p_id:editingItem?.id??null,p_expected_updated_at:editingItem?.updated_at??null,
+        p_news:payload,p_blocks:doc,p_photos:photos,p_removed_ids:removedIds,
+        p_cover_fit:newsCoverFitSchema?elements.coverFit.value||null:null
       });
-      if (response.error) {
-        knownRejected = /^[A-Z0-9]{5}$|^PGRST[0-9]+$/.test(response.error.code || "");
-        throw response.error;
-      }
-      if (!Number.isSafeInteger(response.data?.id) || !Array.isArray(response.data.retired_paths)) {
-        throw new Error("Сервер не подтвердил сохранение.");
-      }
-      saved = true;
-      let cleanupWarning = false;
-      if (response.data.retired_paths.length) {
-        try {
-          const cleanup = await client.storage.from(STORAGE_BUCKET).remove(response.data.retired_paths);
-          cleanupWarning = Boolean(cleanup.error);
-        } catch { cleanupWarning = true; }
-      }
+      // Returned retired paths are deliberately retained. No irreversible Storage
+      // delete during a content write; a separate verified orphan cleanup is required.
+      if(!keepDraft)window.SiteAdmin.clearDraft("news");
       window.SiteAdmin.setDirty("news", false);
       closeEditor(true);
       await loadNews();
-      showMessage(cleanupWarning
-        ? "Новость сохранена, но прежние файлы не удалось убрать из хранилища."
-        : "Новость сохранена.", cleanupWarning ? "error" : "success");
-    } catch (error) {
-      // A lost response can follow a successful commit. Never remove potentially referenced assets.
-      if (!saved && (!rpcSent || knownRejected) && newlyUploaded.length) {
-        try {
-          const cleanup = await client.storage.from(STORAGE_BUCKET).remove(newlyUploaded);
-          if (cleanup.error) verifyBeforeRetry = true;
-        } catch { verifyBeforeRetry = true; }
-      }
-      if (rpcSent && !knownRejected && !saved) verifyBeforeRetry = true;
-      showMessage(error.code === "PT409"
-        ? "Новость или её фотографии уже изменились. Скопируйте свои правки и откройте свежую версию."
-        : verifyBeforeRetry
-          ? "Состояние файлов или сохранения не подтверждено. Не повторяйте сохранение до проверки свежей версии."
-          : readableError(error, "Не удалось сохранить новость. Правки остались в форме."), "error");
+      showMessage(response.retired_paths?.length?"Новость сохранена. Прежние файлы оставлены до проверки ссылок.":"Новость сохранена.","success");
+    } catch(error){
+      if(!(await window.SiteAdmin.showConflict(error,"news",editingItem?.id,{...payload,blocks:doc,photos:requestedPhotos.map(p=>({id:p.id,imagePath:p.imagePath,caption:p.caption,altText:p.altText}))},elements.newsForm)))
+        showMessage(readableError(error,"Не удалось сохранить новость. Правки и выбранные материалы остались в форме; повтор не создаст дубль."),"error");
     } finally {
       elements.newsForm.inert = false;
       setBusy(false, elements.saveButton, "Сохранить");
@@ -1062,70 +849,30 @@
   }
 
   async function deleteNews(id) {
-    if (!client || !currentUser || busy) {
-      return;
-    }
-
-    const item = newsItems.find((candidate) => String(candidate.id) === String(id));
-    if (!item) {
-      showMessage("Новость не найдена. Обновите список.", "error");
-      return;
-    }
-
-    const confirmed = window.confirm(`Удалить новость «${item.title}»? Это действие нельзя отменить.`);
-    if (!confirmed) {
-      return;
-    }
-
-    busy = true;
-    window.SiteAdmin.setSectionBusy("news", true);
-    setListButtonsDisabled(true);
-    hideMessage();
-
+    if(!client||!currentUser||busy)return;
+    const item=newsItems.find(x=>String(x.id)===String(id));
+    if(!item)return;
+    if(!elements.editorPanel.hidden&&!window.SiteAdmin.confirmDiscard("news"))return;
+    busy=true;window.SiteAdmin.setSectionBusy("news",true);setListButtonsDisabled(true);
     try {
-      const { data: relatedPhotos, error: photosError } = await client
-        .from("news_photos")
-        .select("image_path")
-        .eq("news_id", item.id);
-      if (photosError && !isMissingNewsPhotosTable(photosError)) {
-        throw photosError;
+      const [refs,images]=await Promise.all([
+        client.from("competition_results").select("id,title").eq("news_id",item.id),
+        client.from("news_photos").select("id,image_path").eq("news_id",item.id)
+      ]);
+      if(refs.error||images.error)throw refs.error||images.error;
+      if(refs.data?.length){
+        if(item.published&&window.confirm("Новость связана с результатами: "+refs.data.map(r=>r.title).join("; ")+". Скрыть вместо удаления?")){
+          await window.SiteAdmin.saveRevision("news","news",item,{published:false});
+          await loadNews();showMessage("Новость скрыта; связи сохранены.","success");
+        }else showMessage("Удаление недоступно: есть связанные результаты.","error");
+        return;
       }
-
-      const { error } = await client.from("news").delete().eq("id", item.id);
-      if (error) {
-        throw error;
-      }
-
-      const imagePaths = Array.from(new Set([
-        item.image_path,
-        ...(relatedPhotos || []).map((photo) => photo.image_path)
-      ].filter(Boolean)));
-      let imageWarning = false;
-      if (imagePaths.length > 0) {
-        const { error: imageError } = await client.storage
-          .from(STORAGE_BUCKET)
-          .remove(imagePaths);
-        imageWarning = Boolean(imageError);
-      }
-
-      if (editingItem && String(editingItem.id) === String(item.id)) {
-        closeEditor(true);
-      }
-
-      await loadNews();
-      showMessage(
-        imageWarning
-          ? "Новость удалена, но один или несколько файлов не удалось удалить из хранилища."
-          : "Новость удалена.",
-        imageWarning ? "error" : "success"
-      );
-    } catch (error) {
-      showMessage(readableError(error, "Не удалось удалить новость."), "error");
-    } finally {
-      busy = false;
-      window.SiteAdmin.setSectionBusy("news", false);
-      setListButtonsDisabled(false);
-    }
+      if(!window.confirm("Удалить новость «"+item.title+"» и "+images.data.length+" записи фотографий? Файлы останутся в хранилище до проверки ссылок."))return;
+      await window.SiteAdmin.deleteRevision("news","news",item);
+      if(editingItem?.id===item.id){window.SiteAdmin.clearDraft("news");closeEditor(true);}
+      await loadNews();showMessage("Новость удалена. Файлы не удалялись автоматически.","success");
+    }catch(error){showMessage(window.SiteAdmin.readableError(error,"Не удалось удалить новость. Проверьте её текущую версию."),"error");}
+    finally{busy=false;window.SiteAdmin.setSectionBusy("news",false);setListButtonsDisabled(false);}
   }
 
   function validateImage(file) {

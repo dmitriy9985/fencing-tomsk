@@ -45,6 +45,9 @@
   let editingAlbum = null;
   let editingPhoto = null;
   let loaded = false;
+  let uploadQueue=[];
+  let deferredUploadRows=[];
+  let loadedPhotoToken=0;
   let working = false;
 
   const galleryCrop = window.createCoverCropEditor(document.getElementById("gallery-cover-crop"), {
@@ -65,8 +68,19 @@
     elements.closeAlbum.addEventListener("click", closeSelectedAlbum);
     elements.uploadForm.addEventListener("submit", uploadPhotos);
     elements.files.addEventListener("change", () => {
-      if (elements.files.files.length > 0) {
-        api.setDirty(sectionName, true);
+      if(elements.files.files.length>0){
+        const picked=Array.from(elements.files.files);
+        const remembered=[...uploadQueue.map(x=>({...x,name:x.file.name,size:x.file.size,lastModified:x.file.lastModified})),...deferredUploadRows];
+        const matched=new Set();
+        const next=picked.map(file=>{
+          const prior=remembered.find(x=>!matched.has(x)&&x.name===file.name&&x.size===file.size&&(x.lastModified==null||x.lastModified===file.lastModified));
+          if(prior)matched.add(prior);
+          return {...prior,file,albumId:selectedAlbum?.id,path:prior?.path||api.createStoragePath("albums/"+selectedAlbum.id,file.type)};
+        });
+        const unmatched=remembered.filter(x=>!matched.has(x));
+        if(unmatched.length&&!window.confirm("Часть незавершённых файлов не выбрана. Отложить их до повторного выбора?")){elements.files.value="";return;}
+        uploadQueue=next;deferredUploadRows=unmatched.map(x=>({name:x.name,size:x.size,lastModified:x.lastModified,path:x.path,order:x.order}));
+        persistUploadQueue();elements.files.required=true;api.setDirty(sectionName,true);
       }
     });
     elements.photoClose.addEventListener("click", () => closePhotoEditor(true));
@@ -109,7 +123,7 @@
         if (!selectedAlbum) {
           clearSelectedAlbum();
         } else {
-          elements.selectedTitle.textContent = selectedAlbum.title;
+          setUploadTarget();
         }
       }
       const events = await client.from("competition_events").select("id,title,start_date,published")
@@ -187,6 +201,7 @@
       return;
     }
     closePhotoEditor(false);
+    api.stopDraft(sectionName);
     editingAlbum = null;
     elements.albumForm.reset();
     elements.albumOrder.value = "0";
@@ -194,6 +209,7 @@
     elements.albumEditorTitle.textContent = "Новый альбом";
     elements.albumEditor.hidden = false;
     api.setDirty(sectionName, false);
+    api.bindDraft(sectionName,"album:"+(editingAlbum?.id??"new"),elements.albumForm,{version:editingAlbum?.updated_at??null,operationScope:"gallery:gallery_albums:"+(editingAlbum?.id??"new")});
     focusPanel(elements.albumEditor, elements.albumTitle);
   }
 
@@ -202,6 +218,7 @@
       return;
     }
     closePhotoEditor(false);
+    api.stopDraft(sectionName);
     editingAlbum = album;
     elements.albumForm.reset();
     elements.albumTitle.value = album.title || "";
@@ -213,6 +230,7 @@
     elements.albumEditorTitle.textContent = "Изменение альбома";
     elements.albumEditor.hidden = false;
     api.setDirty(sectionName, false);
+    api.bindDraft(sectionName,"album:"+(editingAlbum?.id??"new"),elements.albumForm,{version:editingAlbum?.updated_at??null,operationScope:"gallery:gallery_albums:"+(editingAlbum?.id??"new")});
     focusPanel(elements.albumEditor, elements.albumTitle);
   }
 
@@ -224,6 +242,7 @@
     if (ask && !api.confirmDiscard(sectionName)) {
       return;
     }
+    api.stopDraft(sectionName);
     editingAlbum = null;
     elements.albumEditor.hidden = true;
     elements.albumForm.reset();
@@ -252,23 +271,25 @@
     setWorking(true, elements.albumSave, "Сохраняем…");
     api.hideMessage();
     try {
-      const query = editingAlbum
-        ? api.getClient().from("gallery_albums").update(payload).eq("id", editingAlbum.id)
-        : api.getClient().from("gallery_albums").insert(payload);
-      const { data, error } = await query.select("id,title,description,event_date,event_id,published,sort_order,created_at,updated_at").single();
-      if (error) {
-        throw error;
-      }
-      if (selectedAlbum && editingAlbum && String(selectedAlbum.id) === String(editingAlbum.id)) {
-        selectedAlbum = data;
-        elements.selectedTitle.textContent = data.title;
-      }
-      api.setDirty(sectionName, false);
-      closeAlbumEditor(false);
+      const creating=!editingAlbum;
+      const data=await api.saveRevision(sectionName,"gallery_albums",editingAlbum,payload);
+      api.clearDraft(sectionName);api.setDirty(sectionName,false);closeAlbumEditor(false);
       await loadAlbums();
-      api.showMessage("Альбом сохранён.", "success");
-    } catch (error) {
-      api.showMessage(api.readableError(error, "Не удалось сохранить альбом."), "error");
+      const savedAlbum=albums.find(a=>String(a.id)===String(data.id));
+      if(!savedAlbum){
+        if(creating)clearSelectedAlbum();
+        api.showMessage("Альбом сохранён, ID "+data.id+". Не удалось подтвердить его в списке; загрузка закрыта до обновления.","error");
+        return;
+      }
+      if(creating){
+        // Target based exclusively on the returned ID, never the prior open album.
+        await openAlbum(savedAlbum,true);
+      }else if(String(selectedAlbum?.id)===String(savedAlbum.id)){
+        selectedAlbum=savedAlbum;setUploadTarget();
+      }
+      api.showMessage("Альбом «"+savedAlbum.title+"» сохранён.","success");
+    }catch(error){
+      if(!(await api.showConflict(error,"gallery_albums",editingAlbum?.id,payload,elements.albumForm)))api.showMessage(api.readableError(error,"Не удалось сохранить альбом."),"error");
     } finally {
       setWorking(false, elements.albumSave, "Сохранить");
     }
@@ -280,10 +301,7 @@
     }
     setWorking(true);
     try {
-      const { error } = await api.getClient().from("gallery_albums").update({ published: !album.published }).eq("id", album.id);
-      if (error) {
-        throw error;
-      }
+      await api.saveRevision(sectionName,"gallery_albums",album,{published:!album.published});
       await loadAlbums();
       api.showMessage(album.published ? "Альбом снят с публикации." : "Альбом опубликован.", "success");
     } catch (error) {
@@ -293,13 +311,26 @@
     }
   }
 
-  async function openAlbum(album) {
-    if (!api.confirmDiscard(sectionName)) {
+  function setUploadTarget(){
+    if(!selectedAlbum)return;
+    elements.selectedTitle.textContent=selectedAlbum.title;
+    if(!working)elements.upload.textContent="Загрузить в «"+selectedAlbum.title+"»";
+  }
+
+  function persistUploadQueue() {
+    if(!selectedAlbum)return;
+    const rows=[...uploadQueue.map(x=>({name:x.file.name,size:x.file.size,lastModified:x.file.lastModified,path:x.path,order:x.order})),...deferredUploadRows];
+    api.writeLocal("gallery-upload:"+selectedAlbum.id,rows.length?rows:null);
+  }
+  async function openAlbum(album,internal=false) {
+    if (!internal && !api.confirmDiscard(sectionName)) {
       return;
     }
     discardEditors();
     selectedAlbum = album;
-    elements.selectedTitle.textContent = album.title;
+    deferredUploadRows=api.readLocal("gallery-upload:"+album.id)||[];
+    if(deferredUploadRows.length)api.showMessage("Есть незавершённая загрузка в «"+album.title+"». Выберите снова: "+deferredUploadRows.map(x=>x.name).join(", ")+". Уже записанные снимки не продублируются.","error");
+    setUploadTarget();
     elements.photosPanel.hidden = false;
     renderAlbums();
     await loadPhotos();
@@ -310,18 +341,20 @@
     if (!selectedAlbum || !api.getClient()) {
       return;
     }
+    const albumId=selectedAlbum.id,token=++loadedPhotoToken;
     elements.photoList.replaceChildren(api.createStateBlock("Загружаем фотографии…", "loading-state"));
     try {
       const { data, error } = await window.FFTOCover.read(fields => api.getClient()
         .from("gallery_photos")
         .select(fields)
-        .eq("album_id", selectedAlbum.id)
+        .eq("album_id", albumId)
         .order("sort_order", { ascending: true })
         .order("created_at", { ascending: true })
         .order("id", { ascending: true }), "id,album_id,image_url,image_path,caption,alt_text,sort_order,created_at,updated_at");
       if (error) {
         throw error;
       }
+      if(token!==loadedPhotoToken||String(albumId)!==String(selectedAlbum?.id))return;
       photos = Array.isArray(data) ? data : [];
       renderPhotos();
     } catch (error) {
@@ -378,28 +411,14 @@
     if (working || !selectedAlbum || photos[0]?.id === photo.id || !prepareForFormChange()) {
       return;
     }
-    const albumId = selectedAlbum.id;
-    const previousZeroes = photos.filter((item) => item.id !== photo.id && item.sort_order === 0);
-    const client = api.getClient();
-    discardEditors();
-    setWorking(true);
-    api.hideMessage();
-    try {
-      const { data, error } = await client.from("gallery_photos").update({ sort_order: 0 })
-        .eq("album_id", albumId).eq("id", photo.id).eq("sort_order", photo.sort_order).select("id");
-      if (error) throw error;
-      if (data?.length !== 1) throw new Error("Порядок снимков изменился. Проверьте обновлённый список.");
-
-      if (previousZeroes.length > 0) {
-        const { error: orderError } = await client.from("gallery_photos").update({ sort_order: 1 })
-          .eq("album_id", albumId).eq("sort_order", 0).in("id", previousZeroes.map((item) => item.id));
-        if (orderError) throw orderError;
-      }
-      await loadPhotos();
-      if (photos[0]?.id !== photo.id) {
-        throw new Error("Не удалось подтвердить обложку. Проверьте порядок снимков.");
-      }
-      api.showMessage("Обложка альбома обновлена.", "success");
+    const albumId=selectedAlbum.id;
+    const expected=photos.map(p=>({id:p.id,updated_at:p.updated_at})).sort((a,b)=>a.id-b.id);
+    discardEditors();setWorking(true);api.hideMessage();
+    try{
+      await api.saveOperation("gallery:cover:"+albumId,"gallery_cover",{album:albumId,target:photo.id,expected});
+      await loadPhotos();await loadAlbums();
+      if(photos[0]?.id!==photo.id)throw new Error("Не удалось подтвердить обложку. Проверьте порядок снимков.");
+      api.showMessage("Обложка альбома обновлена.","success");
     } catch (error) {
       await loadPhotos();
       api.showMessage(api.readableError(error, "Не удалось изменить обложку. Проверьте порядок снимков."), "error");
@@ -410,67 +429,36 @@
 
   async function uploadPhotos(event) {
     event.preventDefault();
-    if (working || !selectedAlbum || !elements.uploadForm.reportValidity()) {
-      return;
+    if(working||!selectedAlbum)return;
+    if(!uploadQueue.length)uploadQueue=Array.from(elements.files.files||[]).map(file=>({file,albumId:selectedAlbum.id,path:api.createStoragePath("albums/"+selectedAlbum.id,file.type)}));
+    if(!uploadQueue.length)return;
+    if(uploadQueue.some(x=>String(x.albumId)!==String(selectedAlbum.id))){
+      api.showMessage("Очередь относится к другому альбому. Вернитесь в него; файлы не загружены.","error");return;
     }
-    const files = Array.from(elements.files.files || []);
-    const validationError = files.map(api.validateImage).find(Boolean);
-    if (validationError) {
-      api.showMessage(validationError, "error");
-      return;
-    }
-
-    setWorking(true, elements.upload, `Загружаем 0 из ${files.length}…`);
-    api.hideMessage();
-    let uploadedCount = 0;
-    const failedNames = [];
-    const initialOrder = photos.reduce((maximum, photo) => Math.max(maximum, Number(photo.sort_order) || 0), -1) + 1;
-
-    for (let index = 0; index < files.length; index += 1) {
-      const file = files[index];
-      let uploadedPath = "";
-      elements.upload.textContent = `Загружаем ${index + 1} из ${files.length}…`;
-      try {
-        const prepared = await api.prepareImage(file, "gallery-image");
-        uploadedPath = api.createStoragePath(`albums/${selectedAlbum.id}`, prepared.type);
-        const { error: uploadError } = await api.getClient().storage.from(bucket).upload(uploadedPath, prepared, {
-          cacheControl: "31536000",
-          contentType: prepared.type,
-          upsert: false
-        });
-        if (uploadError) {
-          throw uploadError;
-        }
-        const payload = {
-          album_id: selectedAlbum.id,
-          image_url: api.getPublicUrl(bucket, uploadedPath),
-          image_path: uploadedPath,
-          caption: "",
-          alt_text: "",
-          sort_order: initialOrder + index
-        };
-        const { error: insertError } = await api.getClient().from("gallery_photos").insert(payload);
-        if (insertError) {
-          throw insertError;
-        }
-        uploadedCount += 1;
-      } catch (error) {
-        failedNames.push(file.name);
-        if (uploadedPath) {
-          await api.getClient().storage.from(bucket).remove([uploadedPath]);
-        }
+    const error=uploadQueue.map(x=>api.validateImage(x.file)).find(Boolean);if(error){api.showMessage(error,"error");return;}
+    const target=selectedAlbum.id,total=uploadQueue.length,initialOrder=photos.reduce((m,p)=>Math.max(m,Number(p.sort_order)||0),-1)+1;
+    uploadQueue.forEach((entry,i)=>{if(entry.order==null)entry.order=initialOrder+i;});
+    persistUploadQueue();
+    setWorking(true,elements.upload,"Загружаем 0 из "+total+"…");api.hideMessage();
+    let count=0;const failed=[];
+    try{
+      for(const entry of uploadQueue){
+        elements.upload.textContent="Загружаем "+(count+failed.length+1)+" из "+total+"…";
+        try{
+          const asset=await api.uploadAsset(bucket,"albums/"+target,entry.file,"gallery-image",entry.path);
+          const payload={album_id:target,image_url:asset.url,image_path:asset.path,caption:"",alt_text:"",sort_order:entry.order};
+          await api.saveRevision(sectionName,"gallery_photos",null,payload,"gallery:upload:"+asset.path);
+          count++;
+        }catch(error){failed.push(entry);}
       }
-    }
-
-    elements.uploadForm.reset();
-    api.setDirty(sectionName, false);
-    await loadPhotos();
-    setWorking(false, elements.upload, "Загрузить");
-    if (failedNames.length > 0) {
-      api.showMessage(`Загружено ${uploadedCount} из ${files.length}. Не удалось загрузить: ${failedNames.join(", ")}.`, "error");
-    } else {
-      api.showMessage(`Загружено фотографий: ${uploadedCount}.`, "success");
-    }
+      uploadQueue=failed;
+      persistUploadQueue();
+      elements.uploadForm.reset();
+      elements.files.required=failed.length===0;
+      api.setDirty(sectionName,failed.length>0);
+      await loadPhotos();await loadAlbums();
+      api.showMessage(failed.length?"Загружено "+count+" из "+total+". Остались: "+failed.map(x=>x.file.name).join(", ")+". Нажмите загрузку снова — повторятся только эти файлы.":"Загружено фотографий: "+count+".",failed.length?"error":"success");
+    }finally{setWorking(false,elements.upload,"Загрузить в «"+selectedAlbum.title+"»");}
   }
 
   function openPhotoEditor(photo) {
@@ -478,6 +466,7 @@
       return;
     }
     closeAlbumEditor(false);
+    api.stopDraft(sectionName);
     editingPhoto = photo;
     elements.photoForm.reset();
     galleryCrop.show(safeImageUrl(photo.image_url), photo.cover_position);
@@ -490,6 +479,7 @@
     elements.photoOrder.value = String(photo.sort_order || 0);
     elements.photoEditor.hidden = false;
     api.setDirty(sectionName, false);
+    api.bindDraft(sectionName,"photo:"+photo.id,elements.photoForm,{version:photo.updated_at,operationScope:"gallery:gallery_photos:"+photo.id,capture:()=>({crop:galleryCrop.changed()?galleryCrop.value():undefined}),restore:d=>{if(d&&"crop" in d)galleryCrop.restore(d.crop);}});
     focusPanel(elements.photoEditor, elements.photoCaption);
   }
 
@@ -497,6 +487,7 @@
     if (ask && !api.confirmDiscard(sectionName)) {
       return;
     }
+    api.stopDraft(sectionName);
     editingPhoto = null;
     elements.photoEditor.hidden = true;
     elements.photoForm.reset();
@@ -517,16 +508,14 @@
     };
     setWorking(true, elements.photoSave, "Сохраняем…");
     try {
-      const { error } = await api.getClient().from("gallery_photos").update(payload).eq("id", editingPhoto.id);
-      if (error) {
-        throw error;
-      }
+      await api.saveRevision(sectionName,"gallery_photos",editingPhoto,payload);
+      api.clearDraft(sectionName);
       api.setDirty(sectionName, false);
       closePhotoEditor(false);
       await loadPhotos();
       api.showMessage("Фотография сохранена.", "success");
     } catch (error) {
-      api.showMessage(api.readableError(error, "Не удалось сохранить фотографию."), "error");
+      if(!(await api.showConflict(error,"gallery_photos",editingPhoto?.id,payload,elements.photoForm)))api.showMessage(api.readableError(error,"Не удалось сохранить фотографию."),"error");
     } finally {
       setWorking(false, elements.photoSave, "Сохранить");
     }
@@ -538,23 +527,10 @@
     }
     setWorking(true);
     try {
-      const { error } = await api.getClient().from("gallery_photos").delete().eq("id", photo.id);
-      if (error) {
-        throw error;
-      }
-      let storageWarning = false;
-      if (photo.image_path) {
-        const { error: removeError } = await api.getClient().storage.from(bucket).remove([photo.image_path]);
-        storageWarning = Boolean(removeError);
-      }
-      if (editingPhoto && String(editingPhoto.id) === String(photo.id)) {
-        closePhotoEditor(false);
-      }
-      await loadPhotos();
-      api.showMessage(
-        storageWarning ? "Запись фотографии удалена, но файл не удалось удалить из хранилища." : "Фотография удалена.",
-        storageWarning ? "error" : "success"
-      );
+      await api.deleteRevision(sectionName,"gallery_photos",photo);
+      if(editingPhoto?.id===photo.id){api.clearDraft(sectionName);closePhotoEditor(false);}
+      await loadPhotos();await loadAlbums();
+      api.showMessage("Запись фотографии удалена. Файл оставлен до проверки ссылок.","success");
     } catch (error) {
       api.showMessage(api.readableError(error, "Не удалось удалить фотографию."), "error");
     } finally {
@@ -563,50 +539,27 @@
   }
 
   async function deleteAlbum(album) {
-    if (working || !window.confirm(`Удалить альбом «${album.title}» и все его фотографии? Это действие нельзя отменить.`)) {
-      return;
-    }
-    setWorking(true);
-    api.hideMessage();
-    let storageWarning = false;
-    try {
-      const { data: albumPhotos, error: photosError } = await api.getClient()
-        .from("gallery_photos")
-        .select("image_path")
-        .eq("album_id", album.id);
-      if (photosError) {
-        throw photosError;
-      }
-      const paths = (albumPhotos || []).map((photo) => photo.image_path).filter(Boolean);
-      if (paths.length > 0) {
-        const { error: removeError } = await api.getClient().storage.from(bucket).remove(paths);
-        storageWarning = Boolean(removeError);
-      }
-
-      const { error: deleteError } = await api.getClient().from("gallery_albums").delete().eq("id", album.id);
-      if (deleteError) {
-        if (!storageWarning && paths.length > 0) {
-          throw new Error("Файлы удалены из хранилища, но альбом удалить не удалось. Обновите страницу и проверьте альбом.");
+    if(working||!api.confirmDiscard(sectionName))return;
+    setWorking(true);api.hideMessage();
+    try{
+      const {data:albumPhotos,error}=await api.getClient().from("gallery_photos").select("id,image_path").eq("album_id",album.id);
+      if(error)throw error;
+      const message="В альбоме «"+album.title+"» фотографий: "+albumPhotos.length+(album.event_id?". Альбом связан с турниром #"+album.event_id+".":".");
+      if((albumPhotos.length||album.event_id)&&album.published){
+        if(window.confirm(message+" Скрыть альбом вместо удаления?")){
+          await api.saveRevision(sectionName,"gallery_albums",album,{published:false});
+          await loadAlbums();api.showMessage("Альбом скрыт. Фотографии и связи сохранены.","success");
         }
-        throw deleteError;
+        return;
       }
-
-      if (selectedAlbum && String(selectedAlbum.id) === String(album.id)) {
-        clearSelectedAlbum();
-      }
-      if (editingAlbum && String(editingAlbum.id) === String(album.id)) {
-        closeAlbumEditor(false);
-      }
-      await loadAlbums();
-      api.showMessage(
-        storageWarning ? "Альбом удалён, но часть файлов не удалось удалить из хранилища." : "Альбом удалён.",
-        storageWarning ? "error" : "success"
-      );
-    } catch (error) {
-      api.showMessage(api.readableError(error, "Не удалось удалить альбом."), "error");
-    } finally {
-      setWorking(false);
-    }
+      if(album.event_id){api.showMessage(message+" Сначала снимите привязку к турниру.","error");return;}
+      if(!window.confirm(message+" Удалить записи альбома и фотографий? Файлы останутся в хранилище до проверки ссылок."))return;
+      await api.deleteRevision(sectionName,"gallery_albums",album);
+      if(selectedAlbum?.id===album.id)clearSelectedAlbum();
+      if(editingAlbum?.id===album.id){api.clearDraft(sectionName);closeAlbumEditor(false);}
+      await loadAlbums();api.showMessage("Альбом удалён. Файлы не удалялись автоматически.","success");
+    }catch(error){api.showMessage(api.readableError(error,"Не удалось удалить альбом."),"error");}
+    finally{setWorking(false);}
   }
 
   function closeSelectedAlbum() {
@@ -618,6 +571,10 @@
   }
 
   function clearSelectedAlbum() {
+    loadedPhotoToken++;
+    uploadQueue=[];
+    deferredUploadRows=[];
+    elements.files.required=true;
     selectedAlbum = null;
     photos = [];
     elements.photosPanel.hidden = true;
@@ -627,6 +584,10 @@
   }
 
   function discardEditors() {
+    api.stopDraft(sectionName);
+    uploadQueue=[];
+    deferredUploadRows=[];
+    elements.files.required=true;
     editingAlbum = null;
     editingPhoto = null;
     elements.albumEditor.hidden = true;
@@ -675,12 +636,15 @@
   function setWorking(value, button, busyText) {
     working = value;
     api.setSectionBusy(sectionName, value);
+    elements.uploadForm.inert=value;elements.albumForm.inert=value;elements.photoForm.inert=value;
     document.querySelectorAll('[data-admin-section="gallery"] button').forEach((control) => {
       control.disabled = value;
     });
     if (button) {
       button.textContent = value ? busyText : button === elements.upload ? "Загрузить" : "Сохранить";
     }
+    if(!value)setUploadTarget();
+
   }
 
   function reset() {

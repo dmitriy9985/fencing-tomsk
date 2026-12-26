@@ -399,6 +399,13 @@ try {
     assert.equal(await women.evaluate(el=>el.open),true);
     assert.deepEqual(await places(men),["1-е место","2-е место","3-е место","3-е место","5-е место","6-е место","7-е место","8-е место"]);
     assert.deepEqual(await places(women),await places(men));
+    const geometry=await compact.evaluate(el=>{
+      const sections=[...el.querySelectorAll('.result-section')],r=sections.map(x=>x.getBoundingClientRect());
+      return {columns: Math.abs(r[0].y-r[1].y)<3?2:1, font:[...el.querySelectorAll('.result-places b')].map(e=>parseFloat(getComputedStyle(e).fontSize)), overflow:document.documentElement.scrollWidth>innerWidth+1};
+    });
+    assert.equal(geometry.columns,width>=1000?2:1);
+    assert.ok(geometry.font.every(size=>size>=15));
+    assert.equal(geometry.overflow,false);
     assert.match(await men.textContent(),/Омск/); // no origin restriction for home
     assert.equal(await list.locator("#result-302 .result-section").evaluate(el=>el.open),false);
     assert.equal(await list.locator("#result-303 .result-section").evaluate(el=>el.open),true);

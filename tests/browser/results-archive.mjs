@@ -110,6 +110,16 @@ try {
         const item = (id, entries, city="Томск") => ({...rows[0],id,title:"Домашний "+id,event_id:null,event:null,result_scope:"ffto",city,entries});
         stub.data = [item(301,[...group(21,"Мужчины"),...group(9,"Женщины")]), item(302,group(41,"Крупный")),item(303,group(40,"Граница")),item(304,group(9,"Не дома"),"Омск")];
       }
+      if (location.search === "?regions-preview") {
+        const row = (place, name, category, origin) => ({...rows[0].entries[0],place,participant_name:name,participant_city:origin,age_category:category});
+        const item = (id, scope, entries, city) => ({...rows[0],id,title:"Регион "+id,event_id:null,event:null,result_scope:scope,city,entries});
+        stub.data = [
+          item(401,"ffto",[row(1,"Единый первый","Мужчины","Томск"),row(9,"Единый девятый","Мужчины","Томская область"),row(1,"Женский первый","Женщины","Томская область"),row(9,"Женский девятый","Женщины","г. Томск")],"Томск"),
+          item(402,"away",[row(1,"Выездной первый","Мужчины","г. Томск"),row(9,"Выездной девятый","Мужчины","Томская область"),row(2,"Чужой не публикуется","Мужчины","Омск")],"Новосибирск"),
+          item(403,"ffto",[row(1,"Смешанный первый","Мужчины","Томск"),row(9,"Смешанный девятый","Мужчины","Омск")],"Томск"),
+          item(404,"ffto",[row(1,"Неизвестный первый","Мужчины","Томск"),row(9,"Неизвестный девятый","Мужчины",null)],"Томск")
+        ];
+      }
       window.supabase = {createClient: () => ({from: () => stub})};
     }, data);
     await page.route("**/*", async r => {
@@ -142,7 +152,8 @@ try {
     assert.match(await page.evaluate(() => window.fixtureQuery), /participant_city/);
     assert.match(await page.evaluate(() => window.fixtureQuery), /result_scope/);
     assert(!/Чужой победитель|Без города|Скрытый текст|Скрытое имя|Не тот город|Непубличный участник|Выездная смешанная скрыта/.test(await list.textContent()));
-    assert.equal(await list.locator("#result-13 .result-section .result-city-tomsk").count(), 4);
+    assert.equal(await list.locator("#result-13 .result-section .result-entry-city").count(), 0);
+    assert.match(await list.locator("#result-13 .result-section-region").textContent(), /Томская область/);
     assert.match(await list.textContent(), /Выездной регион/);
     const originFilter = page.getByLabel("Регион участника");
     const more = page.locator("#results-extra-filters");
@@ -399,6 +410,13 @@ try {
     assert.equal(await women.evaluate(el=>el.open),true);
     assert.deepEqual(await places(men),["1-е место","2-е место","3-е место","3-е место","5-е место","6-е место","7-е место","8-е место"]);
     assert.deepEqual(await places(women),await places(men));
+    const geometry=await compact.evaluate(el=>{
+      const sections=[...el.querySelectorAll('.result-section')],r=sections.map(x=>x.getBoundingClientRect());
+      return {columns: Math.abs(r[0].y-r[1].y)<3?2:1, font:[...el.querySelectorAll('.result-places b')].map(e=>parseFloat(getComputedStyle(e).fontSize)), overflow:document.documentElement.scrollWidth>innerWidth+1};
+    });
+    assert.equal(geometry.columns,width>=1000?2:1);
+    assert.ok(geometry.font.every(size=>size>=15));
+    assert.equal(geometry.overflow,false);
     assert.match(await men.textContent(),/Омск/); // no origin restriction for home
     assert.equal(await list.locator("#result-302 .result-section").evaluate(el=>el.open),false);
     assert.equal(await list.locator("#result-303 .result-section").evaluate(el=>el.open),true);
@@ -413,6 +431,31 @@ try {
     assert.deepEqual(await places(men),["21-е место"]);
     await search.fill("");
     assert.equal((await places(men)).length,8);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await page.goto(origin + "/results/?regions-preview");
+    await page.waitForFunction(()=>document.querySelectorAll(".result-tournament").length===4);
+    const same=list.locator("#result-401"),awaySame=list.locator("#result-402"),mixed=list.locator("#result-403"),unknown=list.locator("#result-404");
+    assert.equal(await same.locator(".result-section-region").count(),2);
+    assert.equal(await same.locator(".result-entry-city").count(),0);
+    assert.ok(await same.locator(".result-section-count").evaluateAll(nodes=>nodes.every(el=>getComputedStyle(el).whiteSpace==="nowrap")));
+    assert.equal(await awaySame.locator(".result-section-region").count(),1);
+    assert.equal(await awaySame.locator(".result-entry-city").count(),0);
+    assert.equal(await mixed.locator(".result-section-region").count(),0);
+    assert.equal(await unknown.locator(".result-section-region").count(),0);
+    assert.equal(await mixed.locator(".result-entry-city").textContent(),"Томск");
+    await mixed.getByRole("button",{name:"Показать все результаты"}).click();
+    assert.deepEqual(await mixed.locator(".result-entry-city").allTextContents(),["Томск","Омск"]);
+    await search.fill("Смешанный первый");
+    assert.equal(await mixed.locator(".result-section-region").count(),0);
+    assert.equal(await mixed.locator(".result-entry-city").textContent(),"Томск");
+    await search.fill("Единый девятый");
+    assert.deepEqual(await same.locator(".result-place").allTextContents(),["9-е место"]);
+    assert.equal(await same.locator(".result-section-region").count(),1);
+    assert.equal(await same.locator(".result-entry-city").count(),0);
+    await search.fill("");
+    await awaySame.getByRole("button",{name:"Показать все результаты"}).click();
+    assert.deepEqual(await awaySame.locator(".result-place").allTextContents(),["1-е место","9-е место"]);
+    assert.equal(await awaySame.locator(".result-entry-city").count(),0);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     await page.goto(origin + "/results/?offline");
     await page.waitForFunction(()=>document.querySelector("#results-count").textContent.includes("Не удалось загрузить"));

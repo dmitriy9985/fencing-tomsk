@@ -30,5 +30,19 @@
     const key = fold(value);
     return key === "томская область" || /^(?:г\.\s*|г\s+|город\s+)?томск$/u.test(key);
   }
-  window.FFTOResultRegions = {groups, isTomskOrigin, tomsk: "Томская область"};
+  // Presentation only. Never infer a region from the venue, a partial name,
+  // or a filtered subset; missing/unknown/compound origins keep labels inline.
+  function commonRegion(origins) {
+    if (!Array.isArray(origins) || !origins.length) return "";
+    let region = "";
+    for (const raw of origins) {
+      if (typeof raw !== "string" || raw.includes("/")) return "";
+      const recognized = groups(raw);
+      if (recognized.length !== 1 || !recognized[0].known) return "";
+      if (region && region !== recognized[0].value) return "";
+      region = recognized[0].value;
+    }
+    return region;
+  }
+  window.FFTOResultRegions = {groups, commonRegion, isTomskOrigin, tomsk: "Томская область"};
 })();

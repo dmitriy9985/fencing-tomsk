@@ -509,3 +509,5 @@ Read-only реальный чемпионат 8+8→21+9→8+8, смешанны
 ### 26.12.2026 — согласованный объединённый предрелизный кандидат
 
 От production `4a6fa91` сведены A1–A9 (`62d4d6d`), `4805c53` и `67ea6c0`; runtime `4dd37f9`, CI `2b2e76a`. 93/93 Node/PGlite/XLSX, полный actual synthetic A1–A9/T5 и browser public regression, real static build 13/17/43, actual public results 5 widths — PASS. Новые gate flags не включены, QA-серверы остановлены. По разрешению владельца только после независимой проверки свежего зашифрованного backup/restore, live schema и девяти миграций можно продолжить к публикации. Production ещё не изменялся этой веткой.
+
+Дополнительный read-only smoke объединённого артефакта: контраст главной, ближайший старт, 7 актуальных альбомов (5 widths, геометрия и просмотрщик неизменны), 16 real HIS STORY / 2 SSR no-JS, 12 synthetic multi-partner layouts — PASS. Старый gallery тест был рассчитан на предыдущее число альбомов, временная адаптация только в QA. Никаких изменений runtime либо production.

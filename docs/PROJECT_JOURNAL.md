@@ -517,3 +517,6 @@ Read-only реальный чемпионат 8+8→21+9→8+8, смешанны
 
 
 **26.12.2026 19:28 Томск — production migrations 9/9.** После повторного разрешения оставшиеся 5 применены; после каждого шага контрольные суммы всех старых полей и Storage совпали, 433 результата/13 новостей/128 фото галереи/35 news photos/149 storage objects. Гейты закрыты, новые таблицы истории/предпочтений пусты. Публикация объединённого frontend следует после CI.
+
+
+**26.12.2026 19:37 Томск — A1–A9 опубликованы.** Production [9f4fa8c](https://github.com/dmitriy9985/fencing-tomsk/commit/9f4fa8cb428eb45dba29cba735ed3eb28e298cf8), [PR 95](https://github.com/dmitriy9985/fencing-tomsk/pull/95), [Pages 51948475934](https://github.com/dmitriy9985/fencing-tomsk/actions/runs/51948475934), CI PASS; девять миграций, after each + post-deploy data hashes unchanged, 433 anon ID hash identical. Live 12/12 desktop/mobile, 13/13 OG cover, 10 routes HTTP 200, admin DB-role read-only PASS, signed-out UI login gate PASS; actual authenticated browser check deferred. Gate false. Отдельное исправление жестов не опубликовано, никаких новых работ/финансов, Work/Codex.

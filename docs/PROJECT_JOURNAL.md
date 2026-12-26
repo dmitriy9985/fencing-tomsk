@@ -523,3 +523,6 @@ Read-only реальный чемпионат 8+8→21+9→8+8, смешанны
 
 
 **26.12.2026 — жесты фото и MAX только в админке, предрелизная проверка.** От актуального production 9f4fa8c; собственное масштабирование/панорамирование/свайп/double tap, публичные кнопки MAX удалены из обоих путей новости, canonical/OG и админский copy/ready/fallback сохранены. Local runtime 7e42a28, 93/93, Chromium и Yandex по 8/8, system WebKit 2/2, actual public routes 16×3 и admin copy/pending/manual PASS; новые проверки в CI. Физический iPhone отдельно. Никаких изменений в БД и MAX.
+
+
+**26.12.2026 — жесты фото и MAX только в админке опубликованы.** [PR 96](https://github.com/dmitriy9985/fencing-tomsk/pull/96), production `9419c21`, [Pages](https://github.com/dmitriy9985/fencing-tomsk/actions/runs/51953946578), [CI PASS](https://github.com/dmitriy9985/fencing-tomsk/actions/runs/51953256964). Live 43 URL × 1440/390, все 13 canonical/OG и обложки, реальные жесты альбома 8 и новости 18, 7 альбомов; публичных служебных кнопок нет. SHA проверены, 433 результата/ID MD5 совпали, 13 новостей/7 альбомов/128 фото. БД/MAX untouched; физический iPhone не проверялся.

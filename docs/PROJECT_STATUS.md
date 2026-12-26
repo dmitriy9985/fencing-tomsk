@@ -2,6 +2,14 @@
 
 Обновлено 26 декабря 2026 года по Томску.
 
+## 26.12.2026 — жесты фото и MAX только в админке опубликованы и проверены
+
+Production [9419c21](https://github.com/dmitriy9985/fencing-tomsk/commit/9419c21b3b0fa057af0b66ecf3617e54270b098a), [PR 96](https://github.com/dmitriy9985/fencing-tomsk/pull/96), [полный Chromium CI 51953256964](https://github.com/dmitriy9985/fencing-tomsk/actions/runs/51953256964) success, [Pages 51953946578](https://github.com/dmitriy9985/fencing-tomsk/actions/runs/51953946578) build/deploy success. Tree побайтно совпадает с предрелизным `db9c0a2`. Live fingerprint `66c9a1eb710438901fe0795108a21182c379459ee6e26d2adbb0154aa7199ffe`; SHA256 `gallery-viewer.js`, `gallery-viewer-zoom.css`, `news-page.js`, `news-share.js`, `admin/admin.js` совпадают с Git. No SQL changes.
+
+Read-only production Chromium: все 43 sitemap URL на 1440 и 390 px, 13 canonical/OG title/desc/image/url, все OG covers HTTP image; публичные служебные кнопки отсутствуют, 7 альбомов реально отображаются. Actual touch 390: `/gallery/#album-8` и `/news/18/` — swipe, pinch, pan одного пальца, double tap, закрытие PASS. Новый тест actual admin entry copy/ready/pending/manual на 1440/390/320 прошёл изолированно; live авторизацию не выполняли. Реальные iOS Safari/Яндекс на физическом iPhone не проверялись, только Chromium/Yandex эмуляция и macOS WebKit. Старый сравнительный gallery layout test имеет устаревшее ожидание 6 альбомов (не применим к актуальному архиву), фактические 7 проверены. Smoke test исправлен в части `Response.ok` (свойство), повтор полный PASS.
+
+Публичные ID/count после выпуска, только GET: 433 результатов, MD5 `3e1f174f21275a0d323aa9a294101d85` совпал с ранее подтверждённым; 13 новостей, 7 альбомов, 128 фото. База, MAX, закрытые функции, пользователи и другие настройки не изменялись. Work/Codex не запускались; временных локальных серверов и QA браузеров нет. Этот коммит — локальная финальная документация без отдельного push/deploy.
+
 ## 26.12.2026 — жесты фото и админская ссылка MAX, предрелизный пакет
 
 От production `9f4fa8c` с прежней локальной документацией `55991dd`; объединён точный runtime patch жестов `938d0dc` (ранее зафиксирован `43b131f`) и новая правка public-news; runtime commit `7e42a28`. Pinch 1–4× в собственном stage, pan одним пальцем даже после отпускания второго, ограничение по размерам фото, swipe листает только при масштабе 1×, double tap 1→2.5→1, сброс при смене/закрытии. Desktop и safe area/counter/keyboard/focus сохранены. В публичных новостях удалены обе вставки «Ссылка для MAX» (сгенерированная и динамическая), helper больше не загружается; в админке helper, проверка готовности canonical/OG, копирование и ручной fallback неизменны. Других подобных служебных кнопок в публичных разделах не обнаружено; обычные кнопки копирования банковских реквизитов сохранены.

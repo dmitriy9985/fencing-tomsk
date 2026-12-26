@@ -33,6 +33,7 @@ try {
     await page.goto(origin+"/admin/");
     await page.evaluate(photos => {
       document.querySelector("#dashboard").hidden=false;
+      document.querySelector('[data-admin-section="news"]').hidden=false;
       document.querySelector("#editor-panel").hidden=false;
       const preview = document.querySelector("#preview-full-text");
       const editor = window.fixturesEditor = FFTONewsBlockEditor.mount({

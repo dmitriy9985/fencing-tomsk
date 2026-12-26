@@ -16,6 +16,7 @@
 
   if (requestedId !== null) {
     if (!staticId) enterDetailMode();
+    else if (window.FFTONewsShare) detailContainer.querySelector(".news-detail-header")?.append(window.FFTONewsShare.button(staticId));
   } else {
     enterListMode();
   }
@@ -409,6 +410,7 @@
     const photoLinks = article.querySelectorAll("a[data-photo-view]");
     if (photoLinks.length) addPhotoHint(photoLinks[0], photoLinks.length);
     container.hidden = true;
+    if (window.FFTONewsShare) header.append(window.FFTONewsShare.button(item.id, window.FFTONewsShare.expected(item)));
     detailContainer.replaceChildren(article);
     detailContainer.hidden = false;
     document.title = `${item.title || "Новость"} · Федерация фехтования Томской области`;

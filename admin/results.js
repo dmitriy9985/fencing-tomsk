@@ -30,7 +30,16 @@
   let nextEntryKey = 1;
   let editingItem = null;
   let loaded = false;
-  let working = false;
+  let working = false, tournamentContext=null, tournamentOrigin=null;
+  let scopePreview = null, previewGeneration = 0, previewTimer = null, previewKey = null, selectedEvent = "";
+  const scopeSource = document.getElementById("results-scope-source");
+  const scopeCount = document.getElementById("results-scope-count");
+  const scopeReasons = document.getElementById("results-scope-reasons");
+  const scopeRows = document.getElementById("results-scope-row-list");
+  const scopeArchive = document.getElementById("results-scope-archive");
+  const scopeArchiveRows = document.getElementById("results-scope-archive-list");
+  const scopeConfirm = document.getElementById("results-scope-confirm");
+  const reasonLabels = {draft:"Черновик",scope_unconfirmed:"Тип не подтверждён",all_participants:"ФФТО — все участники",confirmed_tomsk:"Томск / Томская область",mixed_origin:"Смешанное происхождение",unknown_origin:"Происхождение не указано",other_region:"Другой регион",archive_preserved:"Историческая видимость сохранена"};
 
   const sports = window.FFTOSportsSeason;
   const season = document.getElementById("results-season");
@@ -42,6 +51,7 @@
   let entryPage = 0;
   const batch = window.FFTOResultEditor.setup({
     entries: () => formEntries, scope: () => scope.value,
+    onChange:()=>{if(!elements.editor.hidden){api.setDirty(sectionName,true);updatePreview();}},
     append: rows => {
       const first = formEntries.length;
       formEntries.push(...rows.map(createFormEntry));
@@ -50,10 +60,17 @@
       renderEntryEditor(); updatePreview(); api.setDirty(sectionName, true);
     }
   });
+  const correction=window.FFTOProtocolEditor?.setup({
+    item:()=>editingItem,entries:()=>formEntries,
+    isClean:()=>Boolean(editingItem)&&!removedEntryIds.size&&JSON.stringify(formEntries.map(window.FFTOProtocolRevision.row))===JSON.stringify(editingItem.entries.map(window.FFTOProtocolRevision.row)),
+    apply:rows=>{formEntries=rows.map(createFormEntry);entrySearch.value="";entryPage=0;renderEntryEditor();updatePreview();api.setDirty(sectionName,true);},
+    onChange:()=>{if(!elements.editor.hidden){api.setDirty(sectionName,true);updatePreview();}}
+  })||{reset(){},load(){},restore(){},snapshot(){return null;},metadata(){return null;},hasPending(){return false;},valid(){return true;}};
   entrySearch.addEventListener("input", () => { entryPage = 0; renderEntryEditor(); });
   scope.addEventListener("change", () => batch.render());
+  scopeConfirm.addEventListener("change", updateSaveAvailability);
   bindEvents();
-  api.registerSection(sectionName, { activate, reset, discardChanges });
+  api.registerSection(sectionName, { activate, openRoute, reset, discardChanges });
 
   function bindEvents() {
     elements.add.addEventListener("click", openCreateForm);
@@ -68,15 +85,38 @@
     elements.form.addEventListener("change", handleFormInput);
   }
 
-  async function activate() {
-    if (!loaded) {
-      await loadAll();
+  async function activate(){await loadAll();}
+  function openRoute(route,stillActive){
+    if(!loaded||!stillActive())return;
+    const event=route.event&&route.event!=="none"?eventById.get(String(route.event)):null;
+    if(route.event&&route.event!=="none"&&!event){api.showMessage("Турнир не найден. Запись не привязана.","error");return;}
+    if(route.id==="new"){openCreateForm(null,event);return;}
+    if(route.id!=null){
+      const item=items.find(x=>Number(x.id)===Number(route.id));if(!item){api.showMessage("Протокол не найден.","error");return;}
+      openEditForm(item);
+      if(route.event==="none"||event){
+        if(editingItem!==item)return;
+        if(event&&item.event_id&&Number(item.event_id)!==Number(event.id)){api.showMessage("Протокол уже относится к другому турниру. Сначала проверьте прежнюю связь в редакторе.","error");return;}
+        tournamentOrigin=event?.id||item.event_id;elements.event.value=event?String(event.id):"";
+        syncOrganizer(true);renderResultContext(event,route.event==="none");
+        api.setDirty(sectionName,true);updatePreview();
+      }
     }
+  }
+  function renderResultContext(event,detaching=false){
+    elements.form.querySelector(".t3-context")?.remove();
+    if(!event&&!detaching)return;
+    const panel=api.createElement("div",{className:"t3-context"});
+    panel.append(api.createElement("strong",{text:detaching?"Снятие связи с турниром: проверьте тип и видимость.":"Турнир: "+event.title}));
+    if(event)panel.append(api.createElement("p",{text:"Место по карточке: "+(event.location||"не указано")+". Проверьте город и категорию. "+(!window.FFTOAdminRoute?.exactDay(event)?"Укажите день зачёта вручную.":"Проверьте предложенную дату зачёта.")}));
+    if(tournamentOrigin){const a=api.createElement("a",{text:"Материалы турнира"});a.href="#tournament/"+tournamentOrigin;panel.append(a);}
+    elements.form.prepend(panel);
   }
 
   async function loadAll() {
     const client = api.getClient();
     if (!client) return;
+    loaded=false;elements.add.disabled=true;
     elements.list.replaceChildren(api.createStateBlock("Загружаем результаты…", "loading-state"));
     elements.refresh.disabled = true;
     try {
@@ -90,7 +130,7 @@
           )
         `).order("competition_date", { ascending: false }).order("created_at", { ascending: false }),
         client.from("competition_events")
-          .select("id,title,start_date,end_date,date_precision,date_month,date_year,sort_date,location,published")
+          .select("id,title,start_date,end_date,date_precision,date_month,date_year,sort_date,location,category_label,weapon_label,published,result_scope")
           .order("sort_date", { ascending: false }),
         client.from("news").select("id,title,date,published").order("date", { ascending: false }).order("created_at", { ascending: false })
       ]);
@@ -103,7 +143,7 @@
       sports.options(season, items.map(item => sports.forResult(withEvent(item))), season.value || sports.current());
       newsItems = Array.isArray(newsResponse.data) ? newsResponse.data : [];
       populateReferenceOptions();
-      loaded = true;
+      loaded = true;elements.add.disabled=false;
       renderList();
     } catch (error) {
       elements.list.replaceChildren(api.createStateBlock("Не удалось загрузить результаты."));
@@ -122,7 +162,7 @@
   function populateReferenceOptions() {
     replaceSelectOptions(elements.event, "Не связано с календарём", calendarEvents.map((item) => ({
       value: String(item.id),
-      label: `${formatEventDate(item)} — ${item.title}${item.location ? `, ${item.location}` : ""}`
+      label: `${formatEventDate(item)} — ${item.title}${item.location ? `, ${item.location}` : ""}${item.result_scope ? ` · ${item.result_scope === "away" ? "Выездное" : "ФФТО"}` : " · Тип не подтверждён"}`
     })));
     replaceSelectOptions(elements.news, "Без связанной новости", newsItems.map((item) => ({
       value: String(item.id),
@@ -194,15 +234,20 @@
     return row;
   }
 
-  function openCreateForm() {
+  function openCreateForm(_click,event=null) {
     if (!prepareForAnotherForm()) return;
     editingItem = null;
     resetFormState();
-    elements.date.value = api.todayAsInputValue();
+    tournamentContext=event;tournamentOrigin=event?.id??null;
+    elements.date.value=event?(window.FFTOAdminRoute?.exactDay(event)||""):api.todayAsInputValue();
+    if(event){elements.event.value=String(event.id);elements.title.value=event.title;elements.category.value=event.category_label||"";const location=String(event.location||"").trim();if(/^[\p{L}.-]+(?: [\p{L}.-]+){0,2}$/u.test(location)&&!/(?:улица|ул\.|зал|дом|дворец|центр)/iu.test(location))elements.city.value=location;renderResultContext(event);}
+    syncOrganizer(false);
     elements.editorTitle.textContent = "Новый результат";
     elements.editor.hidden = false;
     api.setDirty(sectionName, false);
     updatePreview();
+    bindResultDraft();
+    window.FFTOAdminRoute?.remember({section:"results",id:"new",event:event?.id});
     focusEditor();
   }
 
@@ -228,20 +273,60 @@
     history.querySelector("div").replaceChildren(...notes.map(note=>api.createElement("p", {
       className:"preserve-lines", text:[api.formatDate(note.saved_at.slice(0,10)), note.result_text, note.other_participants].filter(Boolean).join("\n")
     })));
+    syncOrganizer(false);
     formEntries = item.entries.map((entry) => createFormEntry(entry));
     renderEntryEditor();
+    correction.load();
     elements.editorTitle.textContent = "Изменение результата";
     elements.editor.hidden = false;
     api.setDirty(sectionName, false);
     updatePreview();
+    bindResultDraft();
+    window.FFTOAdminRoute?.remember({section:"results",id:item.id});
+    const backup=api.readLocal?.("result-format-backup:"+item.id);
+    if(backup?.entries?.length){
+      const panel=api.createElement("details",{className:"t2-format-backup"});
+      panel.append(api.createElement("summary",{text:"Локальная копия составов из ранее сменённого формата"}));
+      const pre=api.createElement("pre",{text:backup.entries.map(e=>e.participant_name+"\n"+e.team_members).join("\n\n")});
+      pre.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere";panel.append(pre);
+      elements.form.prepend(panel);
+    }
     focusEditor();
   }
 
+  function bindResultDraft(){
+    api.bindDraft?.(sectionName,editingItem?.id??("new"+(tournamentContext?"@"+tournamentContext.id:"")),elements.form,{
+      version:editingItem?.updated_at??null,
+      operationScope:"result:"+(editingItem?.id??"new"),
+      // Never restore a checked archive confirmation or a cached token: re-review T1.
+      exclude:["results-scope-confirm","protocol-revision-approval","protocol-pdf-text","results-import-pdf-approval","results-import-pdf-text"],
+      capture:()=>({entries:structuredClone(formEntries),removed:[...removedEntryIds],page:entryPage,
+        search:entrySearch.value,batch:batch.snapshot(),correction:correction.snapshot()}),
+      restore:d=>{
+        if(!d)return;
+        if(Array.isArray(d.entries)){
+          formEntries=d.entries.map(e=>({...e,key:nextEntryKey++}));
+          removedEntryIds=new Set(d.removed||[]);
+        }
+        entrySearch.value=d.search||"";entryPage=Number(d.page)||0;
+        syncOrganizer(false);clearScopePreview();renderEntryEditor();
+        batch.restore(d.batch);correction.restore(d.correction);updatePreview();
+      }
+    });
+  }
+
   function resetFormState() {
+    api.stopDraft?.(sectionName);
+    elements.form.querySelector(".t2-format-backup")?.remove();
+    elements.form.querySelector(".t3-context")?.remove();tournamentContext=null;tournamentOrigin=null;
     elements.form.reset();
+    selectedEvent = "";
+    scope.disabled = false;
+    scope.value = "";
+    clearScopePreview();
     const history = document.getElementById("results-legacy-history");
     history.hidden=true; history.open=false; history.querySelector("div").replaceChildren();
-    entryPage = 0; entrySearch.value = ""; batch.clear();
+    entryPage = 0; entrySearch.value = ""; batch.clear();correction.reset();
     const archived = Boolean(editingItem && !editingItem.result_scope);
     scope.required = !archived;
     scope.options[0].disabled = !archived;
@@ -343,6 +428,7 @@
     membersLabel.hidden = entry.competition_format !== "team";
     membersLabel.append(members);
     card.append(heading, firstGrid, secondGrid, membersLabel);
+    if(entry.competition_format!=="team"&&entry.team_members.trim())card.append(api.createElement("p",{className:"muted",text:"Состав сохранён в черновике. Верните командный формат, чтобы использовать его."}));
     return card;
   }
 
@@ -381,6 +467,7 @@
     [formEntries[index], formEntries[target]] = [formEntries[target], formEntries[index]];
     renderEntryEditor();
     api.setDirty(sectionName, true);
+    updatePreview();
   }
 
   function removeEntry(index) {
@@ -399,12 +486,14 @@
       if (entry) {
         entry[field] = field === "place" ? numberValue(event.target.value) : event.target.value;
         if (field === "competition_format") {
-          if (entry.competition_format !== "team") entry.team_members = "";
+          // Keep team composition during reversible format switches; only the selected
+          // server format determines the persisted team_members on deliberate save.
           renderEntryEditor();
         }
       }
     }
-    if (event.target === entrySearch || event.target.id === "results-import-file") return;
+    if (event.target === entrySearch || event.target.id === "results-import-file" || event.target === scopeConfirm) return;
+    if (event.target === elements.event) {syncOrganizer(true);if(tournamentContext||tournamentOrigin)renderResultContext(eventById.get(elements.event.value),!elements.event.value);}
     if (field && batch.hasPending()) batch.render();
     if (!elements.editor.hidden) {
       api.setDirty(sectionName, true);
@@ -427,6 +516,86 @@
     elements.previewCategory.textContent = [elements.city.value.trim(), elements.category.value.trim()].filter(Boolean).join(" · ");
     elements.previewCategory.hidden = !elements.previewCategory.textContent;
     setStatus(elements.previewStatus, elements.published.checked);
+    scheduleScopePreview();
+  }
+
+  function syncOrganizer(changed) {
+    const eventId = elements.event.value;
+    const inherited = eventById.get(eventId)?.result_scope;
+    const previous = scope.value;
+    const switched = changed && selectedEvent !== eventId;
+    selectedEvent = eventId;
+    if (inherited === "away" || inherited === "ffto") {
+      // Moving an existing, already classified protocol to a conflicting event must not silently rewrite its type.
+      if (editingItem?.result_scope && editingItem.result_scope !== inherited) {
+        scope.value = editingItem.result_scope;
+        scope.disabled = false;
+        scopeSource.textContent = "Конфликт: у турнира подтверждён другой тип. Сохранение возможно только после устранения конфликта.";
+      } else {
+        scope.value = inherited;
+        scope.disabled = true;
+        scopeSource.textContent = "Тип подтверждён в карточке турнира: " + (inherited === "away" ? "выездное" : "ФФТО") + ".";
+      }
+    } else {
+      scope.disabled = false;
+      if (switched) scope.value = "";
+      scopeSource.textContent = editingItem && !scope.value ? "Архив: тип пока не подтверждён." : "Тип турнира не подтверждён. Выберите явно.";
+    }
+    if (previous !== scope.value) batch.render();
+  }
+  function buildScopeArgs() {
+    return {p_id:editingItem?.id ?? null,p_result:{
+      result_scope: scope.value || null, competition_date: elements.date.value, date_label: elements.dateLabel.value.trim() || null,
+      title: elements.title.value.trim(), city: elements.city.value.trim(), category: elements.category.value.trim(),
+      event_id: optionalNumber(elements.event.value), news_id: optionalNumber(elements.news.value),
+      protocol_url: elements.protocol.value.trim() || null, result_text: elements.text.value.trim(),
+      other_participants: elements.otherParticipants.value.trim() || null, published: elements.published.checked
+    },p_entries:formEntries.map((entry,index)=>({...entryPayload(entry,index),id:entry.id})),p_removed_ids:[...removedEntryIds]};
+  }
+  function updateSaveAvailability() {
+    elements.save.disabled = working || Boolean(elements.save.dataset.t2Resolved) || !scopePreview || Boolean(scopePreview.conflict) ||
+      (!scope.value && !editingItem) || (scopePreview.requires_confirmation && !scopeConfirm.checked);
+  }
+  function clearScopePreview() {
+    previewGeneration++; clearTimeout(previewTimer); previewKey=null; scopePreview=null; scopeConfirm.checked=false;
+    scopeArchive.hidden=true; scopeReasons.hidden=true; scopeRows.replaceChildren(); scopeArchiveRows.replaceChildren();
+    scopeCount.textContent="Ожидается проверка сервера."; updateSaveAvailability();
+  }
+  function scheduleScopePreview() {
+    if (elements.editor.hidden) return;
+    const key=JSON.stringify(buildScopeArgs());
+    if(key===previewKey) return;
+    clearScopePreview();
+    previewKey=key;
+    if (!scope.value && !editingItem) {scopeCount.textContent="Укажите организатора. Сохранение недоступно."; return;}
+    const version=previewGeneration;
+    previewTimer=setTimeout(()=>refreshScopePreview(version),250);
+  }
+  async function refreshScopePreview(version) {
+    try {
+      const {data,error}=await api.getClient().rpc("preview_competition_result_scope",buildScopeArgs());
+      if (version!==previewGeneration || elements.editor.hidden) return;
+      if(error) throw error;
+      if(!data || typeof data.public_count!=="number" || typeof data.hidden_count!=="number") throw Error("Некорректный ответ проверки.");
+      renderScopePreview(data);
+    } catch(error) {
+      if(version!==previewGeneration) return;
+      previewKey=null;
+      scopeCount.textContent="Проверка видимости недоступна: "+api.readableError(error,"повторите после изменения формы");
+      updateSaveAvailability();
+    }
+  }
+  function renderScopePreview(data) {
+    scopePreview=data;
+    scopeCount.textContent=(data.conflict ? `Сохранение заблокировано: ${data.conflict}. ` : "")+
+      `Всего: ${data.total}. Публичных: ${data.public_count}. Скрытых: ${data.hidden_count}.`+
+      (elements.published.checked ? "" : " Черновик не виден посетителям.");
+    scopeRows.replaceChildren(...(data.rows||[]).map((r,i)=>api.createElement("li",{text:`${i+1}. ${formEntries[r.index]?.participant_name || (r.id ? "Строка №"+r.id : "Строка")} — ${r.public?"публичная":"скрытая"}: ${reasonLabels[r.reason]||r.reason||"проверьте данные"}`})));
+    scopeReasons.hidden=!scopeRows.children.length;
+    scopeArchiveRows.replaceChildren(...(data.archive||[]).map(r=>api.createElement("li",{text:`${r.title||"Протокол"} (№${r.id}): публичных ${r.before_public} → ${r.after_public}${r.hidden_ids?.length?`, скрываемых строк: ${r.hidden_ids.length}`:""}${r.has_text?", имеется архивный текст":""}.`} )));
+    scopeArchive.hidden=!data.requires_confirmation && !scopeArchiveRows.children.length;
+    scopeConfirm.disabled=!data.requires_confirmation || Boolean(data.conflict);
+    updateSaveAvailability();
   }
 
   async function saveItem(event) {
@@ -444,6 +613,8 @@
       elements.protocol.setCustomValidity("");
       return;
     }
+    if (!correction.valid()) {api.showMessage("Строки после сверки изменились. Восстановите проверенные значения или отмените форму и повторите сравнение.", "error");return;}
+    if (correction.hasPending()) {api.showMessage("Завершите или отмените сравнение протокола.", "error"); return;}
     if (batch.hasPending()) {api.showMessage("Добавьте проверенные строки или отмените импорт перед сохранением.", "error"); return;}
     if (!scope.value && formEntries.some(e => e.id == null || editingItem?.entries.some(old =>
       old.id === e.id && (old.participant_name !== e.participant_name.trim() || (old.participant_city || "") !== e.participant_city.trim())))) {
@@ -459,36 +630,51 @@
       api.showMessage(`Строка ${invalid + 1}: проверьте место (1–999), имя и город / регион.`, "error");
       return;
     }
-    const payload = {
-      result_scope: scope.value || null, competition_date: elements.date.value, date_label: elements.dateLabel.value.trim() || null,
-      title: elements.title.value.trim(), city: elements.city.value.trim(), category: elements.category.value.trim(),
-      event_id: optionalNumber(elements.event.value), news_id: optionalNumber(elements.news.value),
-      protocol_url: elements.protocol.value.trim() || null, result_text: elements.text.value.trim(),
-      other_participants: elements.otherParticipants.value.trim() || null,
-      published: elements.published.checked
-    };
+    if (!scopePreview || scopePreview.conflict || (scopePreview.requires_confirmation && !scopeConfirm.checked)) {
+      api.showMessage("Сначала дождитесь проверки видимости и подтвердите изменения архива.","error");return;
+    }
+    const args=buildScopeArgs();
+    const confirmed=scopePreview.requires_confirmation ? scopePreview.confirmation_token : null;
+    const operationScope="result:"+(editingItem?.id??"new");
+    const metadata=correction.metadata(),operation=metadata?"protocol_revision":"result";
+    const operationPayload={...args,p_expected_updated_at:editingItem?.updated_at??null,p_scope_confirmation:confirmed,...(metadata||{})};
+    const pending=api.hasExactPendingOperation?.(operationScope,operation,operationPayload);
+    const hiddenMembers=formEntries.filter(x=>x.competition_format!=="team"&&x.team_members.trim());
+    if(!pending&&hiddenMembers.length&&!window.confirm("В личный формат не будут записаны составы команд в "+hiddenMembers.length+" строках. Локальная копия останется в этой вкладке. Продолжить?"))return;
     setWorking(true, elements.save, "Сохраняем…");
-    api.hideMessage();
+    api.hideMessage();let returnEvent=null;
     try {
-      const { error } = await api.getClient().rpc("save_competition_result", {
-        p_id: editingItem?.id ?? null,
-        p_expected_updated_at: editingItem?.updated_at ?? null,
-        p_result: payload,
-        p_entries: formEntries.map((entry, index) => ({ ...entryPayload(entry, index), id: entry.id })),
-        p_removed_ids: [...removedEntryIds]
-      });
-      if (error) throw error;
+      if(!pending){
+        const check=await api.getClient().rpc("preview_competition_result_scope",args);
+        if(check.error) throw check.error;
+        if (JSON.stringify(buildScopeArgs())!==JSON.stringify(args)) {
+          api.showMessage("Форма изменилась. Проверьте видимость заново.","error"); return;
+        }
+        if(!check.data || check.data.conflict || (check.data.requires_confirmation && (!confirmed || confirmed!==check.data.confirmation_token))) {
+          scopeConfirm.checked=false;renderScopePreview(check.data||{conflict:"Проверка не выполнена",total:0,public_count:0,hidden_count:0});
+          api.showMessage("Последствия изменились. Проверьте видимость и подтвердите заново.","error");return;
+        }
+      }
+      // Exact replay can return the committed receipt before re-running the T1 guard;
+      // if no receipt exists, the guarded server function still recomputes confirmation.
+      const result=await api.saveOperation(operationScope,operation,operationPayload);
+      if(tournamentOrigin)returnEvent=operationPayload.p_result.event_id||tournamentOrigin;
+      if(hiddenMembers.length)api.writeLocal("result-format-backup:"+result.id,{entries:hiddenMembers.map(e=>({id:e.id,participant_name:e.participant_name,team_members:e.team_members}))});
+      else api.clearDraft(sectionName);
       api.setDirty(sectionName, false);
       discardChanges();
       await loadAll();
-      api.showMessage("Результат сохранён.", "success");
+      api.showMessage(result.duplicate_source?"Этот файл уже подтверждён: повторная запись не сделана.":metadata?"Исправление сохранено. Проверьте связанные новости; авторский текст не изменён.":"Результат сохранён.", "success");
     } catch (error) {
-      const message = error.code === "PT409"
-        ? "Запись уже изменилась. Скопируйте свои правки и откройте обновлённый результат."
-        : api.readableError(error, "Не удалось сохранить результат.");
-      api.showMessage(message, "error");
+      if(error.code==="PT409"){
+        scopeConfirm.checked=false;clearScopePreview();scheduleScopePreview();
+      }
+      if(!(await api.showConflict(error,"competition_results",editingItem?.id,operationPayload,elements.form,"*,entries:competition_result_entries(*)")))
+        api.showMessage(api.readableError(error,"Не удалось сохранить результат. Правки остались в форме."),"error");
+
     } finally {
       setWorking(false, elements.save, "Сохранить");
+      if(returnEvent)window.FFTOAdminRoute.navigate({section:"tournament",id:returnEvent});
     }
   }
 
@@ -504,13 +690,17 @@
 
   async function togglePublished(item) {
     if (working) return;
-    if (!item.published && !item.result_scope) {
-      openEditForm(item); api.showMessage("Укажите тип архивного соревнования и сохраните протокол с отметкой «Опубликовано».", "error"); return;
+    if (!item.result_scope) {
+      openEditForm(item);
+      if (editingItem !== item || elements.editor.hidden) return;
+      elements.published.checked = !item.published;
+      updatePreview();
+      api.setDirty(sectionName,true);
+      api.showMessage("Проверьте последствия изменения видимости архивного протокола и подтвердите их перед сохранением.", "error"); return;
     }
     setWorking(true);
     try {
-      const { error } = await api.getClient().from("competition_results").update({ published: !item.published }).eq("id", item.id);
-      if (error) throw error;
+      await api.saveRevision(sectionName,"competition_results",item,{published:!item.published});
       await loadAll();
       api.showMessage(item.published ? "Результат снят с публикации." : "Результат опубликован.", "success");
     } catch (error) {
@@ -519,17 +709,23 @@
   }
 
   async function deleteItem(item) {
-    if (working || !window.confirm(`Удалить результат «${item.title}»? Призовые места также будут удалены. Это действие нельзя отменить.`)) return;
+    if(working)return;
+    if(item.published){
+      if(window.confirm("Результат «"+item.title+"» опубликован. Связанные строки: "+item.entries.length+". Скрыть вместо удаления?")){
+        await togglePublished(item);
+      }
+      return;
+    }
+    const links=[item.event_id&&"турнир №"+item.event_id,item.news_id&&"новость №"+item.news_id].filter(Boolean);
+    if(!window.confirm("Удалить черновик «"+item.title+"» и "+item.entries.length+" строк протокола? "+(links.length?"Будут сняты связи: "+links.join(", ")+". ":"")+"Связанные материалы останутся. Действие необратимо."))return;
+    if(editingItem?.id===item.id&&!api.confirmDiscard(sectionName))return;
     setWorking(true);
-    try {
-      const { error } = await api.getClient().from("competition_results").delete().eq("id", item.id);
-      if (error) throw error;
-      if (editingItem && String(editingItem.id) === String(item.id)) discardChanges();
-      await loadAll();
-      api.showMessage("Результат удалён.", "success");
-    } catch (error) {
-      api.showMessage(api.readableError(error, "Не удалось удалить результат."), "error");
-    } finally { setWorking(false); }
+    try{
+      await api.deleteRevision(sectionName,"competition_results",item);
+      if(editingItem?.id===item.id){api.clearDraft(sectionName);discardChanges();}
+      await loadAll();api.showMessage("Результат удалён.","success");
+    }catch(error){api.showMessage(api.readableError(error,"Не удалось удалить результат. Протокол с историей исправлений необходимо снять с публикации, история не удаляется."),"error");}
+    finally{setWorking(false);}
   }
 
   function createButton(text, className, handler, ariaLabel) {
@@ -547,8 +743,10 @@
   function setWorking(value, button, busyText) {
     working = value;
     api.setSectionBusy(sectionName, value);
+    elements.form.inert=value;
     document.querySelectorAll('[data-admin-section="results"] button').forEach((control) => { control.disabled = value; });
     if (button) button.textContent = value ? busyText : "Сохранить";
+    if (!value) updateSaveAvailability();
   }
   function formatEventDate(item) {
     if (item.date_precision === "month" && item.date_month && item.date_year) {

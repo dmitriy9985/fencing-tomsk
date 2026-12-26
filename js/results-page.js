@@ -53,7 +53,7 @@
     return [legacySectionKey(node), node.closest(".result-format-group")?.querySelector("h4")?.textContent || ""].join("|");
   }
   function legacySectionKey(node) {
-    return [node.dataset.resultSection,node.querySelector("summary")?.textContent || ""].join("|");
+    return [node.dataset.resultSection,node.dataset.resultSectionLabel ?? (node.querySelector("summary")?.textContent || "")].join("|");
   }
   function restoreView() {
     try {
@@ -489,7 +489,12 @@
     for (const item of visible) {
       const groups = groupEntries(item.entries);
       const id = `result-${item.id}`;
-      for (const group of groups.values()) resultGroups.push({ id, entries: group, away: autoExpandAway(item) });
+      const originalGroups = groupEntries(items.find(source => source.id === item.id)?.entries || []);
+      for (const [key, group] of groups) {
+        const fullGroup = originalGroups.get(key) || [];
+        const commonRegion = regionsApi.commonRegion(fullGroup.map(entry => entry.participant_city));
+        resultGroups.push({ id, entries: group, away: autoExpandAway(item), commonRegion });
+      }
 
       const otherParticipants = getOtherParticipants(item);
       if (!groups.size || otherParticipants.length > 0) {
@@ -517,7 +522,7 @@
       const heading = document.createElement("h4");
       heading.textContent = title;
       column.append(heading);
-      for (const { id, entries, away } of groups) {
+      for (const { id, entries, away, commonRegion } of groups) {
         const first = entries[0];
         const description = [first.weapon || "Оружие не указано", first.age_category || "Возрастная категория не указана"].join(" · ");
         // Explicit away scope or audited legacy geography may open only a confirmed
@@ -527,9 +532,9 @@
           && [1, 2, 3, 4, 5, 6, 7, 8].includes(Number(entry.place))) : [];
         const preview = !query && topEight.length > 0 && topEight.length < entries.length;
         const previewKey = JSON.stringify([id, first.competition_format, first.weapon || "", first.age_category || ""]);
-        const content = preview ? createTopEightPreview(entries, topEight, query, matchesName, previewKey)
-          : createPlaces(entries, query, matchesName);
-        column.append(createResultSection(id, description, content, !standalone && !anchors.has(id), Boolean(query) || topEight.length > 0, entries.length));
+        const content = preview ? createTopEightPreview(entries, topEight, query, matchesName, previewKey, commonRegion)
+          : createPlaces(entries, query, matchesName, commonRegion);
+        column.append(createResultSection(id, description, content, !standalone && !anchors.has(id), Boolean(query) || topEight.length > 0, entries.length, commonRegion));
         anchors.add(id);
       }
       formatGroups.append(column);
@@ -546,16 +551,23 @@
     return article;
   }
 
-  function createResultSection(id, title, content, isFirst, open, rows) {
+  function createResultSection(id, title, content, isFirst, open, rows, commonRegion = "") {
     const details = document.createElement("details");
     details.className = "result-section";
     details.dataset.resultSection = id;
+    details.dataset.resultSectionLabel = title + (rows === undefined ? "" : String(rows));
     details.open = open;
     if (isFirst) details.id = id;
     const summary = document.createElement("summary");
     const label = document.createElement("span");
     label.className = "result-section-title";
     label.textContent = title;
+    if (commonRegion) {
+      const region = document.createElement("span");
+      region.className = "result-section-region";
+      region.textContent = " " + commonRegion;
+      label.append(region);
+    }
     summary.append(label);
     if (rows !== undefined) {
       const badge = document.createElement("span");
@@ -712,7 +724,7 @@
     return left.entries.length - right.entries.length;
   }
 
-  function createTopEightPreview(entries, topEight, query, matchesName, key) {
+  function createTopEightPreview(entries, topEight, query, matchesName, key, commonRegion) {
     const block = document.createElement("div");
     block.className = "result-top-eight-preview";
     const rows = document.createElement("div");
@@ -725,7 +737,7 @@
     toggle.setAttribute("aria-controls", rows.id);
     let expanded = expandedRows.has(key);
     function render() {
-      rows.replaceChildren(createPlaces(expanded ? entries : topEight, query, matchesName));
+      rows.replaceChildren(createPlaces(expanded ? entries : topEight, query, matchesName, commonRegion));
       toggle.setAttribute("aria-expanded", String(expanded));
       toggle.textContent = expanded ? "Свернуть до первых 8 мест" : "Показать все результаты";
     }
@@ -742,7 +754,7 @@
     return block;
   }
 
-  function createPlaces(entries, query, matchesName) {
+  function createPlaces(entries, query, matchesName, commonRegion = "") {
     const list = document.createElement("ol");
     list.className = "result-places";
     const renderRows = (start) => list.replaceChildren(...entries.slice(start, start + pageSize).map((entry) => {
@@ -757,7 +769,7 @@
       const name = document.createElement("b");
       name.textContent = entry.participant_name || "Участник не указан";
       content.append(name);
-      if (entry.participant_city) {
+      if (entry.participant_city && !commonRegion) {
         const city = document.createElement("span");
         city.className = "result-entry-city";
         if (regionsApi.isTomskOrigin(entry.participant_city)) city.classList.add("result-city-tomsk");

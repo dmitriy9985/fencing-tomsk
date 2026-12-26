@@ -24,7 +24,7 @@
   function entryKey(x) {
     return JSON.stringify([x.participant_name, city(x.participant_city), x.weapon, x.age_category, x.competition_format || "individual"].map(fold));
   }
-  function preview(matrix, existing = []) {
+  function preview(matrix, existing = [], options = {}) {
     const rows = [], errors = [];
     if (!Array.isArray(matrix) || !matrix.length) return {rows, errors:["Файл пуст."]};
     if (matrix.length > limits.rows + 1) return {rows, errors:["Не более 1000 строк данных на один файл."]};
@@ -65,8 +65,8 @@
         if (/^[=+@]/.test(value) || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/u.test(value)) { err("формулы и управляющие символы не поддерживаются"); break; }
       }
       const key = entryKey(entry);
-      if (known.has(key)) err("дубликат (" + known.get(key) + ")");
-      if (errors.length === start) { rows.push(entry); known.set(key,"строка "+(i+1)); }
+      if (known.has(key) && !options.revision) err("дубликат (" + known.get(key) + ")");
+      if (errors.length === start) { rows.push(options.revision?{...entry,source_row:i+1,source_page:null}:entry); known.set(key,"строка "+(i+1)); }
     }
     if (!rows.length && !errors.length) errors.push("В файле нет строк с результатами.");
     return {rows,errors};

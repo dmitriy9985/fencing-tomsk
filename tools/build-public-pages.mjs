@@ -7,6 +7,7 @@ import { competitionLinks, groupRelatedResults, newsCompetitionLinks } from "../
 import { build as calendarFile, googleCalendarUrl } from "../js/event-calendar.mjs";
 
 import markdown from "../js/editor-markdown.js";
+import newsShare from "../js/news-share.js";
 import newsBlocks from "../js/news-blocks.js";
 import "../js/sports-season.js";
 const sports = globalThis.FFTOSportsSeason;
@@ -100,12 +101,25 @@ function detailPage(template, { item, kind, description, image, content }) {
   const canonical = origin + route(kind, item.id);
   const og = { type: kind === "news" ? "article" : "website", locale: "ru_RU", site_name: federation, title: item.title,
     description, url: canonical };
-  if (image) Object.assign(og, { image, "image:alt": item.title });
+  if (image) {
+    Object.assign(og, { image, "image:alt": item.title });
+    if (kind === "news") {
+      og["image:secure_url"] = image;
+      const type = newsShare.imageType(image);
+      if (type) og["image:type"] = type;
+    }
+  }
   const meta = [
     `<meta name="description" content="${escape(description)}">`,
     `<link rel="canonical" href="${canonical}">`,
     ...Object.entries(og).map(([key, value]) => `<meta property="og:${key}" content="${escape(value)}">`)
   ];
+  if (kind === "news") {
+    meta.push(`<meta name="twitter:card" content="${image ? "summary_large_image" : "summary"}">`,
+      `<meta name="twitter:title" content="${escape(item.title)}">`,
+      `<meta name="twitter:description" content="${escape(description)}">`);
+    if (image) meta.push(`<meta name="twitter:image" content="${escape(image)}">`);
+  }
   let page = template.replace(/^\s*<link rel="canonical"[^>]+>/m, "");
   page = replaceRequired(page, /<meta name="description" content="[^"]*">/, meta.join("\n  "));
   page = replaceRequired(page, /<title>[^<]*<\/title>/, `<title>${escape(item.title)} · ${federation}</title>`);
@@ -158,7 +172,7 @@ function newsContent(item, sourceFiles, links = [], partners = []) {
   const withHint = count ? articleMedia.replace(/(<a [^>]*data-photo-view[^>]*><img [^>]*>)(<\/a>)/, '$1<span class="news-photo-hint">⌕ Увеличить · '+count+' фото</span>$2') : articleMedia;
   const protocolNav = structured ? newsBlocks.protocolNavigation(item.content_blocks) : "";
   return {
-    description: compact(markdown.plainText(summary) || item.title),
+    description: newsShare.description(markdown.plainText(summary) || item.title),
     image: cover || photos[0]?.url,
     content: `<article class="news-detail-article"><a class="news-back-link" href="/news/">← Все новости</a>
 <header class="news-detail-header"><time datetime="${escape(item.date)}">${escape(time)}</time><h1>${escape(item.title)}</h1>${subtitle}</header>

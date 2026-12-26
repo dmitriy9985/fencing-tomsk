@@ -95,6 +95,25 @@
       };
     }
 
+    function snapshot() { return {blocks:copy(blocks),unsupported:copy(unsupported),initialized,active:active()}; }
+    function restore(snapshot) {
+      if(!snapshot||!enabled)return;
+      blocks=copy(snapshot.blocks||[]);unsupported=copy(snapshot.unsupported??null);
+      initialized=Boolean(snapshot.initialized);mode.checked=Boolean(snapshot.active);
+      renderMode();
+    }
+    function hiddenRisk() {
+      if(active()||!initialized)return [];
+      if(unsupported!==null)return ["блоки неизвестной версии"];
+      const losses=[];
+      if(blocks.some(x=>x.type==="table"&&(x.caption?.trim()||x.headers?.some(h=>h.trim())||x.rows?.some(r=>r.some(v=>String(v).trim())))))losses.push("таблицы и составы");
+      if(blocks.some(x=>x.type==="photos"&&x.paths?.length))losses.push("расположение фотографий");
+      const text=blocks.filter(x=>x.type==="text").map(x=>x.text.trim()).filter(Boolean).join("\n\n");
+      if(text&&text!==legacy.value.trim())losses.push("текст блоков");
+      return losses;
+    }
+    function referencesPath(path){return blocks.some(x=>x.type==="photos"&&x.paths?.includes(path));}
+    function removePath(path){if(unsupported!==null)return false;let changedPath=false;for(const b of blocks){if(b.type==="photos"&&b.paths?.includes(path)){b.paths=b.paths.filter(x=>x!==path);changedPath=true;}}if(changedPath){renderMode();changed("Фото исключено из блоков по отзыву разрешения.");}return true;}
     function getPreview() {
       const current = get();
       if (!current || unsupported !== null) return null;
@@ -150,7 +169,7 @@
         initialized = true;
       }
       renderMode();
-      changed(active() ? "Редактор блоков включён." : "Включён обычный текст новости.");
+      changed(active() ? "Редактор блоков включён." : "Включён обычный текст. Таблицы и фотографии сохранены в редакторе до сохранения/возврата формата.");
     });
 
     addButtons.forEach(node => node.addEventListener("click", () => {
@@ -350,7 +369,14 @@
       return part;
     }
 
-    return { set, get, getPreview, setPhotos };
+    function appendProtocolTable(block){
+      if(!enabled||unsupported!==null)throw Error("Формат статьи не поддерживает новую таблицу.");
+      const checked=window.FFTONewsBlocks.validate({version:1,blocks:[block]},{paths:[],authoringRosters:true});if(!checked.ok)throw Error(checked.errors[0]||"Проверьте выбранные строки протокола.");
+      if(!initialized){blocks=legacyBlocks(legacy.value,photos);initialized=true;}
+      if(blocks.length>=maxBlocks)throw Error("Достигнут предел блоков статьи.");
+      mode.checked=true;const same=blocks.some(b=>b.type==="table"&&b.caption===block.caption&&JSON.stringify(b.headers)===JSON.stringify(block.headers)&&JSON.stringify(b.rows)===JSON.stringify(block.rows));if(!same)blocks.push(copy(block));renderMode();changed(same?"Таблица уже существует.":"Подтверждённая таблица добавлена отдельно; авторский текст сохранён.");
+    }
+    return { set, get, getPreview, setPhotos, snapshot, restore, hiddenRisk, referencesPath, removePath, appendProtocolTable };
   }
 
   window.FFTONewsBlockEditor = { mount };

@@ -23,7 +23,8 @@ try{
       }};
       window.FFTOTextPreview=(el,x)=>{el.textContent=x;};
       window.SiteAdmin={registerSection:(n,h)=>{window.calendarModule=h;},getClient:()=>client,createElement:make,createStateBlock:text=>make("p",{text}),confirmDiscard:()=>true,
-        hideMessage(){},showMessage(x,type){if(type==="error")throw Error(x);},readableError:e=>String(e),setDirty(){},setSectionBusy(){}};
+        hideMessage(){},showMessage(x,type){if(type==="error")throw Error(x);},readableError:e=>String(e),setDirty(){},setSectionBusy(){},clearDraft(){},saveRevision:async(section,table,existing,payload)=>{assertMock(table,existing);window.lastPayload=payload;row={...row,...payload};return{id:12};},showConflict:async()=>false};
+      function assertMock(table,existing){if(table!=="competition_events"||existing.id!==12)throw Error("wrong revision target");}
     },legacy);
     for(const f of ["js/editor-markdown.js","js/competition-schedule.js","js/sports-season.js","admin/calendar-filter.js","admin/calendar.js"])await page.addScriptTag({content:await file(f)});
     await page.evaluate(()=>window.calendarModule.activate());

@@ -292,6 +292,7 @@ input[type="file"] {
 }
 
 .button {
+  text-decoration: none;
   min-height: 44px;
   padding: 0 17px;
   border-radius: 999px;
@@ -1532,3 +1533,35 @@ input[type="file"] {
   margin: 0;
   font-size: .85rem;
 }
+
+/* A8: keep the date toggle reachable below the sticky mobile header. */
+.training-multi-choice { display:grid; min-height:44px; margin-top:10px; padding:9px; cursor:pointer; align-items:center; scroll-margin-block:150px 24px; }
+.training-multi-choice input { width:20px; height:20px; padding:0; scroll-margin-block:150px 24px; }
+#training-multi-selected { overflow-wrap:anywhere; }
+#training-multi-dialog [data-multi-items] > section { overflow-wrap:anywhere; }
+/* A9 home editor: actual public block preview in a responsive, isolated viewport. */
+.home-editor-panel { min-width: 0; }
+.home-comparison, .home-full-preview { min-width: 0; padding-top: 10px; border-top: 1px solid var(--border); }
+.home-change-item { min-width:0; margin: 8px 0; background:#f6f8fc; border:1px solid var(--border); padding:10px; border-radius:10px; overflow-wrap:anywhere; }
+.home-change-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:6px; }
+.home-change-pair p { margin:0; white-space:pre-wrap; }
+.home-change-pair b { display:block; color:var(--muted); font-size:12px; }
+.home-preview-toolbar { display:flex; align-items:end; flex-wrap:wrap; gap:8px; margin-bottom:8px; }
+.home-preview-toolbar [aria-pressed="true"] { background:var(--navy); color:#fff; }
+.home-preview-toolbar label { min-width:130px; flex:1; max-width:200px; }
+#home-preview-stage { position:relative; max-width:100%; overflow:hidden; border:1px solid var(--border); border-radius:10px; background:#fff; }
+#home-preview-frame { display:block; position:absolute; top:0; left:0; border:0; transform-origin:top left; background:#fff; }
+.home-live-warning { padding:12px; border-radius:10px; background:var(--warning-bg); color:var(--text); }
+@media(max-width:500px){.home-change-pair { grid-template-columns:1fr; }}
+.home-reference-map { margin-top:20px; min-width:0; }
+.home-reference-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr)); gap:12px; margin:16px 0; }
+.home-reference-grid article { padding:12px; border:1px solid var(--border); border-radius:10px; overflow-wrap:anywhere; }
+.home-reference-grid h4 { margin:0 0 8px; color:var(--navy); }
+.home-reference-grid p { margin:7px 0; line-height:1.45; }
+/* T5 local private-draft toolbar and one photo selection. */
+.news-draft-tools,.news-media-sheet{display:grid;gap:.65rem;padding:1rem;border:1px solid var(--border,#d9e1ef);border-radius:12px;margin:0 0 1rem;min-width:0;background:var(--panel,#fff)}
+.news-draft-tools[hidden],.news-media-sheet[hidden]{display:none}
+.news-draft-buttons{display:flex;gap:.5rem;flex-wrap:wrap}.news-draft-tools p,.news-media-sheet p{margin:0;overflow-wrap:anywhere}.news-draft-tools pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:18rem;overflow:auto}.news-draft-tools [data-draft-review]{min-width:0}.news-media-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:.75rem}.news-media-item{border:1px solid var(--border,#d9e1ef);border-radius:8px;padding:.65rem;display:grid;gap:.45rem;min-width:0;overflow-wrap:anywhere}.news-media-item img{width:100%;height:100px;object-fit:contain;background:#e9eef4;border-radius:4px}.news-media-item input,.news-media-item select{min-width:0;width:100%}.news-media-item input[type=checkbox]{width:auto}.news-media-common{display:grid;gap:.5rem}.news-media-order,.news-media-roles{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center}.news-media-order button{min-height:44px}.news-media-order input{max-width:5rem}.news-media-roles label{display:flex;gap:.3rem;align-items:center}.news-media-item [data-media-crop]{display:grid;gap:.25rem}
+@media(max-width:768px){.news-draft-tools{position:sticky;top:0;z-index:5;padding:.5rem;box-shadow:0 2px 6px #0001}.news-draft-tools [data-draft-review]{max-height:35vh;overflow:auto}.news-draft-buttons .button{flex:1;min-height:44px;padding:.4rem}.news-media-grid{grid-template-columns:1fr}.news-media-sheet{padding:.75rem}}
+
+.news-protocol-option{border-top:1px solid var(--border,#d9e1ef);padding:.65rem 0;display:grid;gap:.45rem;min-width:0}.news-protocol-option details{max-height:24rem;overflow:auto;overflow-wrap:anywhere}.news-protocol-option .button{justify-self:start;max-width:100%;white-space:normal}.news-protocol-option .checkbox-label{margin:.35rem 0}

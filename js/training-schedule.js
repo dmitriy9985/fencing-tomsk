@@ -106,7 +106,7 @@
           row.append(element("p", (cancelled ? "Отменено: " : "Стало: ") + dayLabel(lesson.date) + ", " + timeRange(lesson)));
         }
         if (lesson.reason) row.append(element("p", lesson.reason));
-        if (addActions && lesson.day === day && timestamp(lesson.date, lesson.time) > Date.now()) addActions(row, lesson);
+        if (addActions) addActions(row, lesson, day);
         card.append(row);
       }
       if (addDayActions) addDayActions(card, day, lessons);
@@ -163,7 +163,7 @@
   }
 
   window.FFTOTraining = { regularSlots, columns, today, dayLabel, addDays, timestamp, validDay, validTime,
-    showWeek, element, timeRange, rangeFilter, bindWeek, notificationDay, notificationReason };
+    showWeek, occurrences, element, timeRange, rangeFilter, bindWeek, notificationDay, notificationReason };
 
   const root = document.querySelector("[data-training-public]");
   if (!root) return;

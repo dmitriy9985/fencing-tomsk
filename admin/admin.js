@@ -7,7 +7,7 @@
   const MAX_ADDITIONAL_PHOTOS = 10;
   const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
   const STORAGE_BUCKET = "news-images";
-  const ADMIN_SECTIONS = new Set(["news", "calendar", "results", "gallery", "home", "training", "partners"]);
+  const ADMIN_SECTIONS = new Set(["desk","tournament","news", "calendar", "results", "gallery", "home", "training", "partners"]);
 
   const elements = {
     message: document.getElementById("message"),
@@ -55,25 +55,26 @@
 
   let client = null;
   let currentUser = null;
-  let newsItems = [];
+  let newsItems = [],newsLoadedOk=false;
   let editingItem = null;
   let previewObjectUrl = "";
   let additionalPhotos = [];
   let additionalPhotoKey = 0;
   let additionalLoadToken = 0;
   let busy = false;
-  let activeSection = "";
+  let activeSection = "",activeRoute=null,routeGeneration=0,newsEventContext=null;
 
   let newsBlockSchema = false;
   let newsCoverFitSchema = false;
   let newsPhotosReady = false;
   let retiredPhotoIds = [];
-  let verifyBeforeRetry = false;
+  let recoveredLocalPhotos = [], recoveredCoverNeeded=false, unifiedCover=null, unifiedCoverHash=null, unifiedCoverPath=null, lastNewsFocus=null;
+  let draftController=null, mediaSelection=null,protocolController=null;
   const blockRoot = document.getElementById("news-block-editor");
   const blockEditor = blockRoot && window.FFTONewsBlockEditor?.mount({
     root: blockRoot,
     onChange() {
-      if (!elements.editorPanel.hidden) window.SiteAdmin.setDirty("news", true);
+      if (!elements.editorPanel.hidden) { window.SiteAdmin.setDirty("news", true); draftController?.changed(); }
       updatePreview();
     }
   });
@@ -92,8 +93,11 @@
     if (!elements.editorPanel.hidden) updatePreview();
   }
 
-  window.SiteAdmin.registerSection("news", { discardChanges: () => closeEditor(true) });
+  window.SiteAdmin.registerSection("news", { activate:loadNews,openRoute:openNewsRoute,discardChanges: () => closeEditor(true) });
   bindEvents();
+  draftController=window.FFTONewsPrivateDraft?.setup({root:document.getElementById("news-draft-tools"),form:elements.newsForm,panel:elements.editorPanel,api:window.SiteAdmin,capture:capturePrivateNewsDraft,restore:restorePrivateNewsDraft,canEdit:()=>!busy,isPublished:()=>Boolean(editingItem?.published),publishedSnapshot:()=>editingItem?{title:editingItem.title,summary:editingItem.summary,content:editingItem.content,blocks:editingItem.content_blocks,cover_fit:editingItem.cover_fit}:null});
+  mediaSelection=window.FFTONewsMediaSelection?.setup({root:document.getElementById("news-media-sheet"),api:window.SiteAdmin,applyToNews:applyUnifiedMedia,revokeFromNews:revokeUnifiedMedia,isBusy:()=>busy});
+  protocolController=window.FFTONewsProtocolInsert?.setup({root:document.getElementById("news-protocol-warning"),api:window.SiteAdmin,append:block=>blockEditor.appendProtocolTable(block),onChange:()=>{window.SiteAdmin.setDirty("news",true);draftController?.changed();updatePreview();}});
   start();
 
   async function start() {
@@ -137,6 +141,7 @@
     elements.closeEditorButton.addEventListener("click", () => closeEditor(false));
     elements.cancelButton.addEventListener("click", () => closeEditor(false));
     elements.newsForm.addEventListener("submit", saveNews);
+    elements.newsForm.addEventListener("focusin",e=>{lastNewsFocus=e.target;});
 
     [elements.title, elements.date, elements.summary, elements.content, elements.published]
       .forEach((field) => field.addEventListener("input", () => {
@@ -150,7 +155,7 @@
       applyCoverPreview();
       if (!elements.editorPanel.hidden) window.SiteAdmin.setDirty("news", true);
     });
-    elements.image.addEventListener("change", handlePreviewImage);
+    elements.image.addEventListener("change", () => {unifiedCover=null;unifiedCoverHash=null;unifiedCoverPath=null;handlePreviewImage();});
     elements.additionalImages.addEventListener("change", handleAdditionalImages);
     elements.previewImage.addEventListener("error", () => setPreviewImage(""));
     window.addEventListener("hashchange", updateSectionFromHash);
@@ -205,8 +210,7 @@
     window.SiteAdmin.setSession(client, user);
     elements.accountLabel.textContent = user.email ? `Вы вошли как ${user.email}` : "Выполнен вход администратора";
     showOnly("dashboard");
-    updateSectionFromHash();
-    await loadNews();
+    await updateSectionFromHash();
   }
 
   async function handleLogout() {
@@ -222,11 +226,13 @@
     try {
       await client.auth.signOut();
     } finally {
+      draftController?.logout();
       currentUser = null;
-      newsItems = [];
+      newsItems = [];newsLoadedOk=false;
       closeEditor(true);
       window.SiteAdmin.clearSession();
-      activeSection = "";
+      activeSection = "";activeRoute=null;routeGeneration++;
+      window.dispatchEvent(new Event("ffto-admin-logout"));
       showOnly("login");
       setBusy(false, elements.logoutButton, "Выйти");
       showMessage("Вы вышли из админки.", "success");
@@ -239,7 +245,7 @@
     }
 
     renderLoading();
-    elements.refreshButton.disabled = true;
+    newsLoadedOk=false;elements.addButton.disabled=true;elements.refreshButton.disabled = true;
 
     try {
       const query = fields => client.from("news").select(fields)
@@ -255,7 +261,7 @@
         throw error;
       }
 
-      newsItems = Array.isArray(data) ? data : [];
+      newsItems = Array.isArray(data) ? data : [];newsLoadedOk=true;elements.addButton.disabled=false;
       renderNewsList();
     } catch (error) {
       elements.newsList.replaceChildren(createStateBlock("Не удалось загрузить список новостей.", "empty-state"));
@@ -335,29 +341,56 @@
     return row;
   }
 
-  function openCreateForm() {
+  function renderNewsEventContext(event){
+    elements.newsForm.querySelector(".t3-news-event-context")?.remove();
+    if(!event)return;
+    const panel=document.createElement("div");panel.className="t3-context t3-news-event-context";
+    panel.append(document.createTextNode("Новая новость будет связана с турниром: "+event.title+". Дата новости остаётся отдельной."));
+    const p=document.createElement("p"),a=document.createElement("a");a.href="#tournament/"+event.id;a.textContent="Материалы турнира";p.append(a);panel.append(p);
+    elements.newsForm.prepend(panel);
+  }
+  async function openNewsRoute(route,stillActive){
+    if(!newsLoadedOk||!stillActive())return;
+    if(route.id==="new"){
+      let event=null;
+      if(route.event){
+        const response=await client.from("competition_events").select("id,title,updated_at").eq("id",route.event).maybeSingle();
+        if(response.error||!response.data){showMessage("Турнир не найден или недоступен. Новость не создаётся без подтверждённой связи.","error");return;}
+        event=response.data;
+      }
+      if(stillActive())openCreateForm(null,event);
+    }else if(route.id!=null&&stillActive())await openEditForm(route.id);
+  }
+
+  function openCreateForm(_click,event=null) {
+    if(mediaSelection?.isBusy())return;
     if (!elements.editorPanel.hidden && !window.SiteAdmin.confirmDiscard("news")) {
       return;
     }
-    editingItem = null;
+    window.SiteAdmin.stopDraft("news");
+    editingItem = null;newsEventContext=event;
     resetAdditionalPhotos();
-    elements.newsForm.reset();
+    elements.newsForm.reset();renderNewsEventContext(event);
+    if(event)elements.title.value=event.title;
     newsPhotosReady = true;
     setCoverFit(null);
     blockEditor?.set(null, "", newsBlockSchema);
     elements.date.value = todayAsInputValue();
     elements.editorTitle.textContent = "Новая новость";
-    elements.imageHelp.textContent = "JPG, JPEG, PNG или WEBP. Для новой новости фотография обязательна. До 10 МБ.";
+    elements.imageHelp.textContent = "JPG, JPEG, PNG или WEBP. Обложка нужна для публикации; приватный черновик можно сохранить без неё. До 10 МБ.";
     clearPreviewObjectUrl();
     setPreviewImage("");
     elements.editorPanel.hidden = false;
     window.SiteAdmin.setDirty("news", false);
+    bindNewsDraft();mediaSelection?.open(event?.id);protocolController?.open(null,event?.id);
+    window.FFTOAdminRoute?.remember({section:"news",id:"new",event:event?.id});
     updatePreview();
     elements.title.focus({ preventScroll: true });
     elements.editorPanel.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   async function openEditForm(id) {
+    if(mediaSelection?.isBusy())return;
     if (!elements.editorPanel.hidden && !window.SiteAdmin.confirmDiscard("news")) {
       return;
     }
@@ -367,7 +400,8 @@
       return;
     }
 
-    editingItem = item;
+    window.SiteAdmin.stopDraft("news");
+    editingItem = item;newsEventContext=null;renderNewsEventContext(null);protocolController?.open(item.id,null);
     resetAdditionalPhotos();
     elements.newsForm.reset();
     elements.title.value = item.title || "";
@@ -386,14 +420,37 @@
     updatePreview();
     renderAdditionalLoading();
     await loadAdditionalPhotos(item.id);
+    if(editingItem?.id===item.id){bindNewsDraft();mediaSelection?.open(null);window.FFTOAdminRoute?.remember({section:"news",id:item.id});}
     elements.editorPanel.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
+  function newsDraftKey(){return String(editingItem?.id??("new"+(newsEventContext?"@"+newsEventContext.id:"")));}
+  function captureNewsExtras(){return {protocolAcks:protocolController?.snapshot()||[],blocks:blockEditor?.snapshot(),crop:newsCrop.changed()?newsCrop.value():undefined,removed:[...retiredPhotoIds],coverPending:Boolean(unifiedCover||elements.image.files?.[0]||recoveredCoverNeeded),coverFileName:(unifiedCover||elements.image.files?.[0])?.name,photos:additionalPhotos.map(p=>({kind:p.kind,id:p.id,imagePath:p.imagePath,caption:p.caption,altText:p.altText,unifiedHash:p.unifiedHash,fileName:p.file?.name})).concat(recoveredLocalPhotos)};}
+  function restoreNewsExtras(d){
+    if(!d)return;protocolController?.restore(d.protocolAcks);blockEditor?.restore(d.blocks);if("crop" in d)newsCrop.restore(d.crop);
+    recoveredCoverNeeded=Boolean(d.coverPending&&!(unifiedCover||elements.image.files?.[0]));
+    const byId=new Map(additionalPhotos.map(p=>[String(p.id),p]));
+    if(d.photos){additionalPhotos.filter(p=>p.kind==="new"&&p.previewUrl).forEach(p=>URL.revokeObjectURL(p.previewUrl));const restored=d.photos.filter(p=>p.kind==="existing").map(p=>{const existing=byId.get(String(p.id));return existing&&{...existing,caption:p.caption,altText:p.altText};}).filter(Boolean);
+      const used=new Set(restored.map(p=>String(p.id)));additionalPhotos=[...restored,...additionalPhotos.filter(p=>p.kind==="existing"&&!used.has(String(p.id))&&!d.removed?.some(id=>String(id)===String(p.id)))];
+      retiredPhotoIds=d.removed||[];recoveredLocalPhotos=d.photos.filter(p=>p.kind==="new");
+      if(recoveredLocalPhotos.length||recoveredCoverNeeded)showMessage("Файлы не хранятся в черновике. Выберите заново обложку/фото в прежнем порядке; подписи и ссылки блоков восстановлены.","error");
+    }renderAdditionalPhotos();updatePreview();
+  }
+  function capturePrivateNewsDraft(){const fields=Array.from(elements.newsForm.elements).filter(x=>x.id&&["news-title","news-date","news-summary","news-content","news-cover-fit","news-block-mode","news-published"].includes(x.id)).map(x=>[x.id,x.type==="checkbox"?x.checked:x.value]);
+    const cards=[...blockRoot.querySelectorAll(".news-block-card")],card=lastNewsFocus?.closest?.(".news-block-card");return {fields,extra:captureNewsExtras(),position:card?cards.indexOf(card):null};}
+  function restorePrivateNewsDraft(snapshot){for(const [id,value] of snapshot.fields||[]){const node=document.getElementById(id);if(!node||!elements.newsForm.contains(node)||!["news-title","news-date","news-summary","news-content","news-cover-fit","news-block-mode","news-published"].includes(id))continue;if(node.type==="checkbox")node.checked=Boolean(value);else node.value=value;}
+    // Restoring a draft is not permission to publish it. Keep current published status and require usual explicit save.
+    elements.published.checked=Boolean(editingItem?.published);restoreNewsExtras(snapshot.extra);applyCoverPreview();updatePreview();if(Number.isInteger(snapshot.position)){const card=blockRoot.querySelectorAll(".news-block-card")[snapshot.position];if(card){card.scrollIntoView({block:"center"});lastNewsFocus=card.querySelector("textarea,input,button");}}}
+  function bindNewsDraft(){window.SiteAdmin.bindDraft("news",newsDraftKey(),elements.newsForm,{version:editingItem?.updated_at??null,operationScope:"news:"+(editingItem?.id??"new"),capture:captureNewsExtras,restore:restoreNewsExtras});draftController?.open(newsDraftKey(),editingItem?.updated_at??null);}
+
   function closeEditor(skipConfirmation) {
+    if(mediaSelection?.isBusy())return;
     if (!skipConfirmation && !window.SiteAdmin.confirmDiscard("news")) {
       return;
     }
-    editingItem = null;
+    draftController?.close();mediaSelection?.close();protocolController?.close();
+    window.SiteAdmin.stopDraft("news");
+    editingItem = null;newsEventContext=null;renderNewsEventContext(null);const warning=document.getElementById("news-protocol-warning");if(warning){warning.hidden=true;warning.replaceChildren();}
     resetAdditionalPhotos();
     elements.editorPanel.hidden = true;
     elements.newsForm.reset();
@@ -417,7 +474,7 @@
     } else {
       window.FFTOTextPreview(elements.previewFullText, elements.content.value, "Полный текст появится здесь.", 3);
     }
-    elements.previewStatus.textContent = elements.published.checked ? "Опубликовано" : "Черновик";
+    elements.previewStatus.textContent = elements.published.checked ? (editingItem?.published?"Опубликовано · предпросмотр правок":"Будет опубликовано после сохранения") : "Черновик";
     elements.previewStatus.className = elements.published.checked
       ? "status status-published"
       : "status status-draft";
@@ -425,7 +482,7 @@
 
   function handlePreviewImage() {
     clearPreviewObjectUrl();
-    const file = elements.image.files && elements.image.files[0];
+    const file = unifiedCover || (elements.image.files && elements.image.files[0]);
 
     if (!file) {
       setPreviewImage(editingItem ? resolveAdminImageUrl(editingItem.image_url) : "");
@@ -440,6 +497,7 @@
       return;
     }
 
+    recoveredCoverNeeded=false;
     previewObjectUrl = URL.createObjectURL(file);
     setPreviewImage(previewObjectUrl, null);
     window.SiteAdmin.setDirty("news", true);
@@ -457,7 +515,7 @@
     defaults: [50, 27],
     onChange() {
       applyCoverPreview();
-      window.SiteAdmin.setDirty("news", true);
+      window.SiteAdmin.setDirty("news", true);draftController?.changed();
     }
   });
 
@@ -496,7 +554,7 @@
     additionalLoadToken += 1;
     newsPhotosReady = false;
     retiredPhotoIds = [];
-    verifyBeforeRetry = false;
+    recoveredLocalPhotos = [];recoveredCoverNeeded=false;unifiedCover=null;unifiedCoverHash=null;unifiedCoverPath=null;lastNewsFocus=null;
     additionalPhotos.forEach((photo) => {
       if (photo.kind === "new" && photo.previewUrl) {
         URL.revokeObjectURL(photo.previewUrl);
@@ -576,20 +634,39 @@
       }
     }
 
-    files.forEach((file) => {
+    const anonymous=recoveredLocalPhotos.filter(p=>!p.fileName);
+    if(anonymous.length&&anonymous.length===files.length&&!window.confirm("Связать выбранные файлы с отсутствующими местами черновика в указанном порядке? Проверьте соответствие исходных снимков."))return;
+    if(anonymous.length&&anonymous.length!==files.length){showMessage("Для черновика с другого устройства выберите все отсутствующие фото в прежнем порядке.","error");return;}
+    files.forEach((file,index) => {
+      const old=recoveredLocalPhotos.find(p=>p.fileName===file.name)||anonymous[index];
+      if(old)recoveredLocalPhotos=recoveredLocalPhotos.filter(p=>p!==old);
       additionalPhotos.push({
         kind: "new",
         key: `new-${++additionalPhotoKey}`,
-        file,
+        file,unifiedHash:old?.unifiedHash,
         previewUrl: URL.createObjectURL(file),
-        imagePath: createStoragePath(file.type, "additional"),
-        caption: "",
-        altText: ""
+        imagePath: old?.imagePath || createStoragePath(file.type, "additional"),
+        caption: old?.caption || "",
+        altText: old?.altText || ""
       });
     });
-    window.SiteAdmin.setDirty("news", true);
+    window.SiteAdmin.setDirty("news", true);draftController?.changed();
     renderAdditionalPhotos();
   }
+
+  function applyUnifiedMedia({cover,photos}){
+    const additions=photos.filter(r=>!additionalPhotos.some(p=>p.unifiedHash===r.hash));
+    if(additionalPhotos.length+additions.length>MAX_ADDITIONAL_PHOTOS)throw Error("В статье не более 10 дополнительных фотографий. Сократите выбор.");
+    if(cover&&unifiedCoverHash!==cover.hash){unifiedCover=new File([cover.file],cover.file.name,{type:cover.file.type,lastModified:cover.file.lastModified});unifiedCoverHash=cover.hash;const k="news-a5-cover:"+newsDraftKey()+":"+cover.hash;unifiedCoverPath=window.SiteAdmin.readLocal(k)||createStoragePath(cover.file.type,"");if(!window.SiteAdmin.writeLocal(k,unifiedCoverPath)){unifiedCover=null;unifiedCoverHash=null;unifiedCoverPath=null;throw Error("Журнал обложки недоступен. Файл не назначен.");}elements.image.value="";handlePreviewImage();}
+    for(const row of additions){const file=new File([row.file],row.file.name,{type:row.file.type,lastModified:row.file.lastModified});const previous=recoveredLocalPhotos.find(p=>p.unifiedHash===row.hash);if(previous)recoveredLocalPhotos=recoveredLocalPhotos.filter(p=>p!==previous);
+      additionalPhotos.push({kind:"new",key:`new-${++additionalPhotoKey}`,file,unifiedHash:row.hash,previewUrl:URL.createObjectURL(file),imagePath:previous?.imagePath||createStoragePath(file.type,"additional"),caption:row.caption,altText:row.alt});}
+    for(const row of photos){const existing=additionalPhotos.find(p=>p.unifiedHash===row.hash);if(existing){existing.caption=row.caption;existing.altText=row.alt;}}
+    const ordered=photos.map(r=>additionalPhotos.find(p=>p.unifiedHash===r.hash)).filter(Boolean);let position=0;additionalPhotos=additionalPhotos.map(p=>ordered.includes(p)?ordered[position++]:p);
+    window.SiteAdmin.setDirty("news",true);draftController?.changed();renderAdditionalPhotos();return "Фото назначены редактору. Разместите их в блоках статьи; файлы не отправлены.";}
+
+  function revokeUnifiedMedia(row){if(unifiedCoverHash===row.hash){unifiedCover=null;unifiedCoverHash=null;unifiedCoverPath=null;clearPreviewObjectUrl();setPreviewImage(editingItem?resolveAdminImageUrl(editingItem.image_url):"");}
+    const denied=additionalPhotos.filter(p=>p.unifiedHash===row.hash);for(const photo of denied){if(blockEditor?.removePath(photo.imagePath)===false){showMessage("Формат блока неизвестен; публикация заблокирована до проверки ссылок.","error");}if(photo.previewUrl)URL.revokeObjectURL(photo.previewUrl);}
+    additionalPhotos=additionalPhotos.filter(p=>p.unifiedHash!==row.hash);window.SiteAdmin.setDirty("news",true);draftController?.changed();renderAdditionalPhotos();}
 
   function renderAdditionalPhotos() {
     if (!elements.additionalPhotos) {
@@ -694,78 +771,39 @@
     const selected = additionalPhotos[index];
     additionalPhotos[index] = additionalPhotos[nextIndex];
     additionalPhotos[nextIndex] = selected;
-    window.SiteAdmin.setDirty("news", true);
+    window.SiteAdmin.setDirty("news", true);draftController?.changed();
     renderAdditionalPhotos();
   }
 
   async function removeAdditionalPhoto(photo) {
     if (busy) return;
-    const usedBlocks = blockEditor?.get()?.blocks;
-    if (Array.isArray(usedBlocks) && usedBlocks.some(block =>
-      block?.type === "photos" && Array.isArray(block.paths) && block.paths.includes(photo.imagePath))) {
-      showMessage("Сначала уберите фотографию из блочной статьи. Затем её можно удалить из списка.", "error");
+    if (blockEditor?.referencesPath(photo.imagePath)) {
+      showMessage("Сначала уберите фотографию из блочной статьи, в том числе если блоки временно скрыты.", "error");
       return;
     }
-    if (newsBlockSchema && photo.kind === "existing") {
-      if (!window.confirm("Удалить фотографию при сохранении новости?")) return;
+    if(photo.kind==="existing"){
+      if(!newsBlockSchema){showMessage("Нужен атомарный редактор. Удаление не выполнено.","error");return;}
+      if(!window.confirm("Убрать фотографию из новости при следующем сохранении? Файл останется в хранилище до проверки связей."))return;
       retiredPhotoIds.push(photo.id);
-      additionalPhotos = additionalPhotos.filter(item => item !== photo);
-      window.SiteAdmin.setDirty("news", true);
-      renderAdditionalPhotos();
-      return;
-    }
-    if (photo.kind === "new") {
-      URL.revokeObjectURL(photo.previewUrl);
-      additionalPhotos = additionalPhotos.filter((item) => item !== photo);
-      window.SiteAdmin.setDirty("news", true);
-      renderAdditionalPhotos();
-      return;
-    }
-
-    if (busy || !window.confirm("Удалить эту дополнительную фотографию?")) {
-      return;
-    }
-
-    setBusy(true, elements.saveButton, "Удаляем…");
-    try {
-      const { error } = await client
-        .from("news_photos")
-        .delete()
-        .eq("id", photo.id)
-        .eq("news_id", editingItem.id);
-      if (error) {
-        throw error;
-      }
-
-      additionalPhotos = additionalPhotos.filter((item) => item !== photo);
-      renderAdditionalPhotos();
-
-      if (photo.imagePath) {
-        const { error: storageError } = await client.storage
-          .from(STORAGE_BUCKET)
-          .remove([photo.imagePath]);
-        if (storageError) {
-          showMessage("Фотография удалена из новости, но файл не удалось удалить из хранилища.", "error");
-          return;
-        }
-      }
-      showMessage("Дополнительная фотография удалена.", "success");
-    } catch (error) {
-      showMessage(readableError(error, "Не удалось удалить дополнительную фотографию."), "error");
-    } finally {
-      setBusy(false, elements.saveButton, "Сохранить");
-    }
+    } else URL.revokeObjectURL(photo.previewUrl);
+    additionalPhotos=additionalPhotos.filter(item=>item!==photo);
+    window.SiteAdmin.setDirty("news",true);draftController?.changed();
+    renderAdditionalPhotos();
   }
 
   async function saveNews(event) {
     event.preventDefault();
-    if (!client || !currentUser || busy || !elements.newsForm.reportValidity()) {
+    if (!client || !currentUser || busy || mediaSelection?.isBusy() || !elements.newsForm.reportValidity()) {
       return;
     }
 
-    const selectedFile = elements.image.files && elements.image.files[0];
-    if (!editingItem && !selectedFile) {
-      showMessage("Для новой новости выберите фотографию.", "error");
+    const selectedFile = unifiedCover || (elements.image.files && elements.image.files[0]);
+    if(recoveredCoverNeeded&&!selectedFile){showMessage("Выберите обложку заново или отмените восстановленные правки.","error");return;}
+    if(!elements.published.checked&&(unifiedCover||additionalPhotos.some(p=>p.unifiedHash)||(window.SUPABASE_CONFIG?.unifiedMedia===true&&(selectedFile||additionalPhotos.some(p=>p.kind==="new"))))){showMessage("Фото подборки остаются на устройстве до публикации. Используйте кнопку «Черновик» для текста и структуры.","error");return;}
+    if(window.SUPABASE_CONFIG?.unifiedMedia===true&&elements.published.checked&&(selectedFile||additionalPhotos.some(p=>p.kind==="new"))&&!window.confirm("Подтверждаете права на публичную публикацию всех новых фотографий? Изображения попадут в публичное хранилище."))return;
+    if(editingItem?.published&&elements.published.checked&&!window.confirm("Сохранение изменит опубликованный материал. Проверьте предпросмотр. Продолжить?"))return;
+    if ((!editingItem || !editingItem.image_url) && !selectedFile) {
+      showMessage("Для сохранения новости нужна обложка. Без неё используйте «Черновик».", "error");
       elements.image.focus();
       return;
     }
@@ -778,183 +816,20 @@
       }
     }
 
-    if (newsBlockSchema) {
-      await saveStructuredNews(selectedFile);
+    if (!newsBlockSchema) {
+      showMessage("Атомарное сохранение недоступно. Чтобы не потерять фото, запись заблокирована до обновления схемы.", "error");
       return;
     }
-
-    setBusy(true, elements.saveButton, "Сохраняем…");
-    hideMessage();
-
-    let uploadedPath = "";
-    let newsSaved = false;
-    let additionalRowsCreated = false;
-    let coverCleanupWarning = false;
-    const uploadedAdditionalPaths = [];
-    let imageUrl = editingItem ? editingItem.image_url : "";
-    let imagePath = editingItem ? editingItem.image_path : null;
-
-    try {
-      if (selectedFile) {
-        const preparedFile = await prepareImage(selectedFile);
-        uploadedPath = createStoragePath(preparedFile.type);
-
-        const { error: uploadError } = await client.storage
-          .from(STORAGE_BUCKET)
-          .upload(uploadedPath, preparedFile, {
-            cacheControl: "31536000",
-            contentType: preparedFile.type,
-            upsert: false
-          });
-
-        if (uploadError) {
-          throw uploadError;
-        }
-
-        const { data: publicUrlData } = client.storage
-          .from(STORAGE_BUCKET)
-          .getPublicUrl(uploadedPath);
-
-        imageUrl = publicUrlData.publicUrl;
-        imagePath = uploadedPath;
-      }
-
-      const selectedDate = elements.date.value;
-      const payload = {
-        title: elements.title.value.trim(),
-        date: selectedDate,
-        date_label: editingItem && editingItem.date === selectedDate ? editingItem.date_label : null,
-        summary: elements.summary.value.trim(),
-        content: elements.content.value.trim(),
-        image_url: imageUrl,
-        image_path: imagePath,
-        ...(newsCrop.changed() || (selectedFile && editingItem?.cover_position)
-          ? { cover_position: newsCrop.value() } : {}),
-        published: elements.published.checked
-      };
-
-      let saveResult;
-      if (editingItem) {
-        saveResult = await client
-          .from("news")
-          .update(payload)
-          .eq("id", editingItem.id)
-          .select()
-          .single();
-      } else {
-        saveResult = await client
-          .from("news")
-          .insert(payload)
-          .select()
-          .single();
-      }
-
-      if (saveResult.error) {
-        throw saveResult.error;
-      }
-
-      const previousImagePath = editingItem ? editingItem.image_path : null;
-      const savedNews = saveResult.data;
-      newsSaved = true;
-
-      if (uploadedPath && previousImagePath && previousImagePath !== uploadedPath) {
-        const { error: removeOldError } = await client.storage
-          .from(STORAGE_BUCKET)
-          .remove([previousImagePath]);
-        coverCleanupWarning = Boolean(removeOldError);
-      }
-
-      const newPhotos = additionalPhotos.filter((photo) => photo.kind === "new");
-      const newPhotoRows = [];
-      for (const photo of newPhotos) {
-        const preparedFile = await prepareImage(photo.file);
-        const newPath = createStoragePath(preparedFile.type, "additional");
-        const { error: photoUploadError } = await client.storage
-          .from(STORAGE_BUCKET)
-          .upload(newPath, preparedFile, {
-            cacheControl: "31536000",
-            contentType: preparedFile.type,
-            upsert: false
-          });
-        if (photoUploadError) {
-          throw photoUploadError;
-        }
-
-        uploadedAdditionalPaths.push(newPath);
-        const { data: photoUrlData } = client.storage.from(STORAGE_BUCKET).getPublicUrl(newPath);
-        newPhotoRows.push({
-          news_id: savedNews.id,
-          image_url: photoUrlData.publicUrl,
-          image_path: newPath,
-          caption: photo.caption.trim() || null,
-          alt_text: photo.altText.trim() || null,
-          sort_order: additionalPhotos.indexOf(photo)
-        });
-      }
-
-      if (newPhotoRows.length > 0) {
-        const { error: insertPhotosError } = await client.from("news_photos").insert(newPhotoRows);
-        if (insertPhotosError) {
-          throw insertPhotosError;
-        }
-        additionalRowsCreated = true;
-      }
-
-      const existingPhotos = additionalPhotos.filter((photo) => photo.kind === "existing");
-      for (const photo of existingPhotos) {
-        const { error: updatePhotoError } = await client
-          .from("news_photos")
-          .update({
-            caption: photo.caption.trim() || null,
-            alt_text: photo.altText.trim() || null,
-            sort_order: additionalPhotos.indexOf(photo)
-          })
-          .eq("id", photo.id)
-          .eq("news_id", savedNews.id);
-        if (updatePhotoError) {
-          throw updatePhotoError;
-        }
-      }
-
-      window.SiteAdmin.setDirty("news", false);
-      closeEditor(true);
-      await loadNews();
-
-      if (coverCleanupWarning) {
-        showMessage("Новость сохранена, но старую обложку не удалось удалить из хранилища.", "error");
-        return;
-      }
-
-      showMessage("Новость сохранена.", "success");
-    } catch (error) {
-      if (!newsSaved && uploadedPath) {
-        await client.storage.from(STORAGE_BUCKET).remove([uploadedPath]);
-      }
-      if (!additionalRowsCreated && uploadedAdditionalPaths.length > 0) {
-        await client.storage.from(STORAGE_BUCKET).remove(uploadedAdditionalPaths);
-      }
-
-      if (newsSaved) {
-        window.SiteAdmin.setDirty("news", false);
-        closeEditor(true);
-        await loadNews();
-        showMessage(
-          `Основные данные новости сохранены, но дополнительные фотографии обработаны не полностью: ${readableError(error, "неизвестная ошибка")}`,
-          "error"
-        );
-      } else {
-        showMessage(readableError(error, "Не удалось сохранить новость."), "error");
-      }
-    } finally {
-      setBusy(false, elements.saveButton, "Сохранить");
+    if(recoveredLocalPhotos.length){
+      showMessage("Перед сохранением выберите повторно файлы из восстановленного черновика: "+recoveredLocalPhotos.map(p=>p.fileName).join(", "),"error");
+      return;
     }
+    const risk=blockEditor?.hiddenRisk()||[];
+    if(risk.length&&!window.confirm("При сохранении в обычном формате в опубликованную версию не попадут: "+risk.join(", ")+". Локальная копия останется в этой вкладке. Продолжить?"))return;
+    await saveStructuredNews(selectedFile, Boolean(risk.length));
   }
 
-  async function saveStructuredNews(selectedFile) {
-    if (verifyBeforeRetry) {
-      showMessage("Перед повтором откройте новость заново и проверьте, сохранилась ли предыдущая попытка.", "error");
-      return;
-    }
+  async function saveStructuredNews(selectedFile,keepDraft=false) {
     if (editingItem && !newsPhotosReady) {
       showMessage("Не удалось получить список дополнительных фотографий. Откройте новость заново перед сохранением.", "error");
       return;
@@ -967,6 +842,7 @@
         return;
       }
     }
+    let protocolAcks=[];try{protocolAcks=protocolController?.payload(doc)||[];}catch(error){showMessage(error.message,"error");return;}
     const date = elements.date.value;
     const fallback = doc?.blocks.filter(block => block.type === "text").map(block => block.text).join("\n\n").trim();
     const payload = {
@@ -984,148 +860,73 @@
     if (newsCrop.changed() || (selectedFile && editingItem?.cover_position)) payload.cover_position = newsCrop.value();
     const requestedPhotos = additionalPhotos.map(photo => ({ ...photo }));
     const removedIds = [...retiredPhotoIds];
-    const newlyUploaded = [];
-    let rpcSent = false;
-    let knownRejected = false;
-    let saved = false;
+    const context=newsEventContext;let returnEvent=null;
     elements.newsForm.inert = true;
     setBusy(true, elements.saveButton, "Сохраняем…");
     hideMessage();
-    async function upload(file, path) {
-      const prepared = await prepareImage(file);
-      const bucket = client.storage.from(STORAGE_BUCKET);
-      const { error } = await bucket.upload(path, prepared, {
-        cacheControl: "31536000", contentType: prepared.type, upsert: false
-      });
-      if (error) throw error;
-      newlyUploaded.push(path);
-      return bucket.getPublicUrl(path).data.publicUrl;
-    }
     try {
       if (selectedFile) {
-        payload.image_path = createStoragePath(selectedFile.type);
-        payload.image_url = await upload(selectedFile, payload.image_path);
+        const cover=await window.SiteAdmin.uploadAsset(STORAGE_BUCKET,"",selectedFile,"news-cover",selectedFile===unifiedCover?unifiedCoverPath:null);
+        payload.image_path=cover.path;payload.image_url=cover.url;
       }
       const photos = [];
       for (const photo of requestedPhotos) {
         const record = { id: photo.id ?? null, image_path: photo.imagePath,
           caption: photo.caption.trim() || null, alt_text: photo.altText.trim() || null };
-        if (photo.kind === "new") record.image_url = await upload(photo.file, photo.imagePath);
+        if (photo.kind === "new") record.image_url=(await window.SiteAdmin.uploadAsset(STORAGE_BUCKET,"additional",photo.file,"news-photo",photo.imagePath)).url;
         photos.push(record);
       }
-      rpcSent = true;
-      const response = await client.rpc("save_news_article", {
-        p_id: editingItem?.id ?? null,
-        p_expected_updated_at: editingItem?.updated_at ?? null,
-        p_news: payload, p_blocks: doc, p_photos: photos, p_removed_ids: removedIds,
-        ...(newsCoverFitSchema && { p_cover_fit: elements.coverFit.value || null })
+      const response=await window.SiteAdmin.saveOperation("news:"+(editingItem?.id??"new"),"news",{
+        p_id:editingItem?.id??null,p_expected_updated_at:editingItem?.updated_at??null,
+        p_news:payload,p_blocks:doc,p_photos:photos,p_removed_ids:removedIds,
+        p_cover_fit:newsCoverFitSchema?elements.coverFit.value||null:null,
+        ...(protocolAcks.length?{p_protocol_acks:protocolAcks}:{}),
+        ...(context&&!editingItem?{p_event_id:context.id,p_event_expected:context.updated_at}:{})
       });
-      if (response.error) {
-        knownRejected = /^[A-Z0-9]{5}$|^PGRST[0-9]+$/.test(response.error.code || "");
-        throw response.error;
-      }
-      if (!Number.isSafeInteger(response.data?.id) || !Array.isArray(response.data.retired_paths)) {
-        throw new Error("Сервер не подтвердил сохранение.");
-      }
-      saved = true;
-      let cleanupWarning = false;
-      if (response.data.retired_paths.length) {
-        try {
-          const cleanup = await client.storage.from(STORAGE_BUCKET).remove(response.data.retired_paths);
-          cleanupWarning = Boolean(cleanup.error);
-        } catch { cleanupWarning = true; }
-      }
+      // Returned retired paths are deliberately retained. No irreversible Storage
+      // delete during a content write; a separate verified orphan cleanup is required.
+      if(!keepDraft)window.SiteAdmin.clearDraft("news");
       window.SiteAdmin.setDirty("news", false);
       closeEditor(true);
+      if(context)returnEvent=context.id;
       await loadNews();
-      showMessage(cleanupWarning
-        ? "Новость сохранена, но прежние файлы не удалось убрать из хранилища."
-        : "Новость сохранена.", cleanupWarning ? "error" : "success");
-    } catch (error) {
-      // A lost response can follow a successful commit. Never remove potentially referenced assets.
-      if (!saved && (!rpcSent || knownRejected) && newlyUploaded.length) {
-        try {
-          const cleanup = await client.storage.from(STORAGE_BUCKET).remove(newlyUploaded);
-          if (cleanup.error) verifyBeforeRetry = true;
-        } catch { verifyBeforeRetry = true; }
-      }
-      if (rpcSent && !knownRejected && !saved) verifyBeforeRetry = true;
-      showMessage(error.code === "PT409"
-        ? "Новость или её фотографии уже изменились. Скопируйте свои правки и откройте свежую версию."
-        : verifyBeforeRetry
-          ? "Состояние файлов или сохранения не подтверждено. Не повторяйте сохранение до проверки свежей версии."
-          : readableError(error, "Не удалось сохранить новость. Правки остались в форме."), "error");
+      showMessage(response.retired_paths?.length?"Новость сохранена. Прежние файлы оставлены до проверки ссылок.":"Новость сохранена.","success");
+    } catch(error){
+      if(!(await window.SiteAdmin.showConflict(error,"news",editingItem?.id,{...payload,blocks:doc,photos:requestedPhotos.map(p=>({id:p.id,imagePath:p.imagePath,caption:p.caption,altText:p.altText}))},elements.newsForm)))
+        showMessage(readableError(error,"Не удалось сохранить новость. Правки и выбранные материалы остались в форме; повтор не создаст дубль."),"error");
     } finally {
       elements.newsForm.inert = false;
       setBusy(false, elements.saveButton, "Сохранить");
+      if(returnEvent)window.FFTOAdminRoute.navigate({section:"tournament",id:returnEvent});
     }
   }
 
   async function deleteNews(id) {
-    if (!client || !currentUser || busy) {
-      return;
-    }
-
-    const item = newsItems.find((candidate) => String(candidate.id) === String(id));
-    if (!item) {
-      showMessage("Новость не найдена. Обновите список.", "error");
-      return;
-    }
-
-    const confirmed = window.confirm(`Удалить новость «${item.title}»? Это действие нельзя отменить.`);
-    if (!confirmed) {
-      return;
-    }
-
-    busy = true;
-    window.SiteAdmin.setSectionBusy("news", true);
-    setListButtonsDisabled(true);
-    hideMessage();
-
+    if(!client||!currentUser||busy)return;
+    const item=newsItems.find(x=>String(x.id)===String(id));
+    if(!item)return;
+    if(!elements.editorPanel.hidden&&!window.SiteAdmin.confirmDiscard("news"))return;
+    busy=true;window.SiteAdmin.setSectionBusy("news",true);setListButtonsDisabled(true);
     try {
-      const { data: relatedPhotos, error: photosError } = await client
-        .from("news_photos")
-        .select("image_path")
-        .eq("news_id", item.id);
-      if (photosError && !isMissingNewsPhotosTable(photosError)) {
-        throw photosError;
+      const [refs,images,direct]=await Promise.all([
+        client.from("competition_results").select("id,title").eq("news_id",item.id),
+        client.from("news_photos").select("id,image_path").eq("news_id",item.id),
+        client.from("competition_event_news").select("event_id").eq("news_id",item.id)
+      ]);
+      if(refs.error||images.error||direct.error)throw refs.error||images.error||direct.error;
+      if(refs.data?.length||direct.data?.length){
+        if(item.published&&window.confirm("Новость связана с материалами: "+[...refs.data.map(r=>r.title),...direct.data.map(x=>"турнир №"+x.event_id)].join("; ")+". Скрыть вместо удаления?")){
+          await window.SiteAdmin.saveRevision("news","news",item,{published:false});
+          await loadNews();showMessage("Новость скрыта; связи сохранены.","success");
+        }else showMessage("Удаление недоступно: есть связанные материалы.","error");
+        return;
       }
-
-      const { error } = await client.from("news").delete().eq("id", item.id);
-      if (error) {
-        throw error;
-      }
-
-      const imagePaths = Array.from(new Set([
-        item.image_path,
-        ...(relatedPhotos || []).map((photo) => photo.image_path)
-      ].filter(Boolean)));
-      let imageWarning = false;
-      if (imagePaths.length > 0) {
-        const { error: imageError } = await client.storage
-          .from(STORAGE_BUCKET)
-          .remove(imagePaths);
-        imageWarning = Boolean(imageError);
-      }
-
-      if (editingItem && String(editingItem.id) === String(item.id)) {
-        closeEditor(true);
-      }
-
-      await loadNews();
-      showMessage(
-        imageWarning
-          ? "Новость удалена, но один или несколько файлов не удалось удалить из хранилища."
-          : "Новость удалена.",
-        imageWarning ? "error" : "success"
-      );
-    } catch (error) {
-      showMessage(readableError(error, "Не удалось удалить новость."), "error");
-    } finally {
-      busy = false;
-      window.SiteAdmin.setSectionBusy("news", false);
-      setListButtonsDisabled(false);
-    }
+      if(!window.confirm("Удалить новость «"+item.title+"» и "+images.data.length+" записи фотографий? Файлы останутся в хранилище до проверки ссылок."))return;
+      await window.SiteAdmin.deleteRevision("news","news",item);
+      if(editingItem?.id===item.id){window.SiteAdmin.clearDraft("news");closeEditor(true);}
+      await loadNews();showMessage("Новость удалена. Файлы не удалялись автоматически.","success");
+    }catch(error){showMessage(window.SiteAdmin.readableError(error,"Не удалось удалить новость. Проверьте её текущую версию."),"error");}
+    finally{busy=false;window.SiteAdmin.setSectionBusy("news",false);setListButtonsDisabled(false);}
   }
 
   function validateImage(file) {
@@ -1281,47 +1082,52 @@
     );
   }
 
-  function updateSectionFromHash() {
-    const requestedSection = window.location.hash.slice(1).toLowerCase();
-    const nextSection = ADMIN_SECTIONS.has(requestedSection) ? requestedSection : "news";
-    const expectedHash = `#${nextSection}`;
-
-    if (window.location.hash !== expectedHash) {
-      window.history.replaceState(
-        null,
-        "",
-        `${window.location.pathname}${window.location.search}${expectedHash}`
-      );
+  const navStateFields={training:["admin-training-date"],calendar:["calendar-period","calendar-publication","calendar-season"],results:["results-sort","results-season"],partners:["partner-event-search"]};
+  function saveNavState(section){
+    if(!section)return;
+    const fields=(navStateFields[section]||[]).map(id=>[id,document.getElementById(id)?.value]);
+    window.SiteAdmin.writeLocal("t3-nav:"+section,{scroll:Math.max(0,window.scrollY||0),fields});
+  }
+  function restoreNavState(section){
+    const saved=window.SiteAdmin.readLocal("t3-nav:"+section);
+    if(!saved)return;
+    for(const [id,value] of saved.fields||[]){
+      const field=document.getElementById(id);
+      if(!field||value==null||(field.tagName==="SELECT"&&![...field.options].some(x=>x.value===value)))continue;
+      if(field.value!==value){field.value=value;field.dispatchEvent(new Event("change",{bubbles:true}));if(field.tagName==="INPUT")field.dispatchEvent(new Event("input",{bubbles:true}));}
     }
-
-    if (activeSection && activeSection !== nextSection && !window.SiteAdmin.confirmDiscard(activeSection)) {
-      window.history.replaceState(
-        null,
-        "",
-        `${window.location.pathname}${window.location.search}#${activeSection}`
-      );
-      return;
+    requestAnimationFrame(()=>window.scrollTo({top:Number(saved.scroll)||0,behavior:"instant"}));
+  }
+  function updateNavDisclosure(open){
+    const nav=document.getElementById("admin-sections-nav"),button=document.getElementById("admin-nav-toggle");
+    nav.classList.toggle("t3-nav-open",open);
+    button.setAttribute("aria-expanded",String(open));
+  }
+  document.getElementById("admin-nav-toggle")?.addEventListener("click",e=>updateNavDisclosure(e.currentTarget.getAttribute("aria-expanded")!=="true"));
+  async function updateSectionFromHash() {
+    if(!currentUser)return;
+    const routes=window.FFTOAdminRoute;
+    const route=routes.parse(window.location.hash);
+    if(activeRoute?.hash===route.hash)return;
+    if(activeSection&&!window.SiteAdmin.confirmDiscard(activeSection)){
+      window.history.replaceState(null,"",activeRoute?.hash||"#"+activeSection);return;
     }
-
-    if (activeSection && activeSection !== nextSection) {
-      window.SiteAdmin.discardSection(activeSection);
-    }
-
-    activeSection = nextSection;
-
-    elements.adminSections.forEach((section) => {
-      section.hidden = section.dataset.adminSection !== activeSection;
+    if(activeSection){saveNavState(activeSection);window.SiteAdmin.discardSection(activeSection);}
+    hideMessage();
+    activeRoute=route;activeSection=route.section;
+    if(window.location.hash!==route.hash)window.history.replaceState(null,"",route.hash);
+    elements.adminSections.forEach(section=>section.hidden=section.dataset.adminSection!==activeSection);
+    elements.sectionLinks.forEach(link=>{
+      if(link.dataset.sectionLink===(activeSection==="tournament"?"calendar":activeSection))link.setAttribute("aria-current","page");
+      else link.removeAttribute("aria-current");
     });
-
-    elements.sectionLinks.forEach((link) => {
-      if (link.dataset.sectionLink === activeSection) {
-        link.setAttribute("aria-current", "page");
-      } else {
-        link.removeAttribute("aria-current");
-      }
-    });
-
-    window.SiteAdmin.activateSection(activeSection);
+    document.getElementById("admin-current-section").textContent=routes.labels[activeSection];
+    updateNavDisclosure(false);
+    if(route.id!=null)routes.remember(route);
+    const token=++routeGeneration;
+    await window.SiteAdmin.activateSection(activeSection,route,()=>token===routeGeneration);
+    if(token!==routeGeneration)return;
+    if(route.id==null)restoreNavState(activeSection);
   }
 
   function showOnly(panel) {

@@ -73,10 +73,11 @@
   let working = false;
 
   bindEvents();
-  api.registerSection(sectionName, { activate, reset, discardChanges });
+  api.registerSection(sectionName, { activate, openRoute, reset, discardChanges });
 
   function bindEvents() {
     elements.add.addEventListener("click", openCreateForm);
+    document.getElementById("calendar-program-copy")?.addEventListener("click",copyPreviousProgram);
     elements.close.addEventListener("click", () => closeEditor(true));
     elements.cancel.addEventListener("click", () => closeEditor(true));
     elements.addGroup.addEventListener("click", () => {
@@ -112,12 +113,34 @@
     });
   }
 
-  async function activate() {
-    if (!loaded) {
-      await loadItems();
-    } else {
-      renderList();
+  async function activate(){await loadItems();}
+  function openRoute(route,stillActive){
+    if(!loaded||!stillActive())return;
+    if(route.id==="new")openCreateForm();
+    else if(route.id!=null){
+      const item=items.find(x=>Number(x.id)===Number(route.id));
+      if(item&&stillActive())openEditForm(item);else api.showMessage("Событие не найдено.","error");
     }
+  }
+  function programOptions(show){
+    const panel=document.getElementById("calendar-copy-program"),select=document.getElementById("calendar-program-source");
+    if(!panel||!select)return;
+    panel.hidden=!show;panel.open=false;
+    const available=items.filter(e=>e.schedule?.length||e.participant_groups?.length||e.start_time||e.meeting_time);
+    select.replaceChildren(new Option("Выберите событие",""),...available.map(e=>new Option(formatEventDate(e)+" · "+e.title,String(e.id))));
+  }
+  function copyPreviousProgram(){
+    if(editingItem||elements.editor.hidden)return;
+    const source=items.find(x=>String(x.id)===document.getElementById("calendar-program-source").value);
+    if(!source)return;
+    const existing=elements.participantGroups.querySelector("input")&&[...elements.participantGroups.querySelectorAll("input")].some(x=>x.value.trim())||elements.scheduleRows.children.length||elements.startTime.value||elements.meetingTime.value;
+    if(existing&&!confirm("Подставить программу другого события вместо введённых групп и времён? Остальные поля и даты самого турнира не меняются."))return;
+    const copied=window.FFTOAdminRoute?.copyProgram(source);
+    if(!copied)return;
+    showParticipantGroups(copied.groups);showSchedule(copied.schedule);
+    elements.startTime.value=copied.start_time.slice(0,5);elements.meetingTime.value=copied.meeting_time.slice(0,5);elements.zone.value=copied.time_zone;
+    api.setDirty(sectionName,true);updatePreview();
+    api.showMessage("Программа подставлена. Укажите новые даты строк и проверьте часы/пояс.","success");
   }
 
   async function loadItems() {
@@ -125,6 +148,7 @@
     if (!client) {
       return;
     }
+    loaded=false;elements.add.disabled=true;
     elements.list.replaceChildren(api.createStateBlock("Загружаем события…", "loading-state"));
     elements.refresh.disabled = true;
     try {
@@ -145,7 +169,7 @@
       }
       items = Array.isArray(data) ? data : [];
       sports.options(season, items.map(sports.forEvent), season.value || sports.current());
-      loaded = true;
+      loaded = true;elements.add.disabled=false;
       renderList();
     } catch (error) {
       elements.list.replaceChildren(api.createStateBlock("Не удалось загрузить календарь."));
@@ -200,6 +224,7 @@
       link.rel = "noopener";
       actions.append(link);
     }
+    const materialLink=api.createElement("a",{text:"Материалы",className:"button button-secondary button-small"});materialLink.href="#tournament/"+item.id;actions.append(materialLink);
     actions.append(
       createButton(item.published ? "В черновик" : "Опубликовать", "button button-secondary button-small", () => togglePublished(item)),
       createButton("Изменить", "button button-secondary button-small", () => openEditForm(item)),
@@ -213,6 +238,7 @@
     if (!prepareForAnotherForm()) {
       return;
     }
+    api.stopDraft?.(sectionName);
     editingItem = null;
     elements.form.reset();
     elements.datePrecision.value = "exact";
@@ -226,6 +252,9 @@
     api.setDirty(sectionName, false);
     syncDateFields();
     updatePreview();
+    programOptions(true);
+    bindCalendarDraft();
+    window.FFTOAdminRoute?.remember({section:"calendar",id:"new"});
     focusEditor();
   }
 
@@ -233,6 +262,7 @@
     if (!prepareForAnotherForm()) {
       return;
     }
+    api.stopDraft?.(sectionName);
     editingItem = item;
     elements.form.reset();
     elements.title.value = item.title || "";
@@ -263,9 +293,18 @@
     api.setDirty(sectionName, false);
     syncDateFields();
     updatePreview();
+    programOptions(false);
+    bindCalendarDraft();
+    window.FFTOAdminRoute?.remember({section:"calendar",id:item.id});
     focusEditor();
   }
 
+  function bindCalendarDraft(){
+    api.bindDraft?.(sectionName,editingItem?.id??"new",elements.form,{version:editingItem?.updated_at??null,operationScope:"calendar:competition_events:"+(editingItem?.id??"new"),
+      capture:()=>({groups:[...elements.participantGroups.children].map(row=>{const [label,years]=row.querySelectorAll("input");return {label:label.value,birth_years:years.value};}),schedule:readSchedule().map(x=>x.entry)}),
+      restore:d=>{showParticipantGroups(d?.groups||[]);showSchedule(d?.schedule||[]);syncDateFields();updatePreview();}
+    });
+  }
   function showParticipantGroups(groups) {
     elements.participantGroups.replaceChildren();
     if (groups?.length) groups.forEach(appendParticipantGroup);
@@ -359,6 +398,7 @@
   }
 
   function discardChanges() {
+    api.stopDraft?.(sectionName);
     editingItem = null;
     elements.editor.hidden = true;
     elements.form.reset();
@@ -405,7 +445,7 @@
       return;
     }
 
-    const hasTime = Boolean(elements.startTime.value || elements.meetingTime.value);
+    const hasTime = Boolean(elements.startTime.value || elements.meetingTime.value || readSchedule().some(x=>x.entry.start_time||x.entry.meeting_time));
     const zone = elements.zone.value.trim();
     if (hasTime) {
       try {
@@ -475,23 +515,21 @@
     };
 
     setWorking(true, elements.save, "Сохраняем…");
-    api.hideMessage();
+    api.hideMessage();let returnEvent=null;
     try {
-      const query = editingItem
-        ? api.getClient().from("competition_events").update(payload).eq("id", editingItem.id)
-        : api.getClient().from("competition_events").insert(payload);
-      const { error } = await query.select("id").single();
-      if (error) {
-        throw error;
-      }
+      const saved=await api.saveRevision(sectionName,"competition_events",editingItem,payload);
+      if(!editingItem&&window.FFTOAdminRoute?.parse(location.hash).id==="new")returnEvent=saved.id;
+      window.FFTOAdminRoute?.remember({section:"tournament",id:saved.id});
+      api.clearDraft(sectionName);
       api.setDirty(sectionName, false);
       discardChanges();
       await loadItems();
       api.showMessage("Событие сохранено.", "success");
     } catch (error) {
-      api.showMessage(api.readableError(error, "Не удалось сохранить событие."), "error");
+      if(!(await api.showConflict(error,"competition_events",editingItem?.id,payload,elements.form)))api.showMessage(api.readableError(error,"Не удалось сохранить событие. Правки остались в форме."),"error");
     } finally {
       setWorking(false, elements.save, "Сохранить");
+      if(returnEvent)window.FFTOAdminRoute.navigate({section:"tournament",id:returnEvent});
     }
   }
 
@@ -507,13 +545,7 @@
     }
     setWorking(true);
     try {
-      const { error } = await api.getClient()
-        .from("competition_events")
-        .update({ published: !item.published })
-        .eq("id", item.id);
-      if (error) {
-        throw error;
-      }
+      await api.saveRevision(sectionName,"competition_events",item,{published:!item.published});
       await loadItems();
       api.showMessage(item.published ? "Событие снято с публикации." : "Событие опубликовано.", "success");
     } catch (error) {
@@ -524,25 +556,32 @@
   }
 
   async function deleteItem(item) {
-    if (working || !window.confirm(`Удалить событие «${item.title}»? Это действие нельзя отменить.`)) {
-      return;
-    }
+    if(working||!api.confirmDiscard(sectionName))return;
     setWorking(true);
-    try {
-      const { error } = await api.getClient().from("competition_events").delete().eq("id", item.id);
-      if (error) {
-        throw error;
+    try{
+      const client=api.getClient();
+      const links=await Promise.all([
+        client.from("competition_results").select("id,title").eq("event_id",item.id),
+        client.from("gallery_albums").select("id,title").eq("event_id",item.id),
+        client.from("competition_event_partners").select("partner_id").eq("event_id",item.id),
+        client.from("competition_event_news").select("news_id").eq("event_id",item.id)
+      ]);
+      const bad=links.find(x=>x.error);if(bad)throw bad.error;
+      const counts=links.map(x=>x.data?.length||0);
+      if(counts.some(Boolean)){
+        const summary="Связаны протоколы: "+counts[0]+", альбомы: "+counts[1]+", партнёры: "+counts[2]+", прямые новости: "+counts[3]+". "+[...links[0].data,...links[1].data].map(x=>x.title).join("; ");
+        if(item.published&&window.confirm(summary+" Скрыть событие вместо удаления?")){
+          await api.saveRevision(sectionName,"competition_events",item,{published:false});
+          await loadItems();api.showMessage("Событие скрыто, связанные материалы сохранены.","success");
+        }else api.showMessage(summary+" Удаление не выполнено.","error");
+        return;
       }
-      if (editingItem && String(editingItem.id) === String(item.id)) {
-        discardChanges();
-      }
-      await loadItems();
-      api.showMessage("Событие удалено.", "success");
-    } catch (error) {
-      api.showMessage(api.readableError(error, "Не удалось удалить событие."), "error");
-    } finally {
-      setWorking(false);
-    }
+      if(!window.confirm("Удалить событие «"+item.title+"»? Связанные материалы проверены."))return;
+      await api.deleteRevision(sectionName,"competition_events",item);
+      if(editingItem?.id===item.id){api.clearDraft(sectionName);discardChanges();}
+      await loadItems();api.showMessage("Событие удалено.","success");
+    }catch(error){api.showMessage(api.readableError(error,"Не удалось удалить событие."),"error");}
+    finally{setWorking(false);}
   }
 
   function createButton(text, className, handler) {

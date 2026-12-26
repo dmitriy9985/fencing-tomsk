@@ -38,24 +38,26 @@
   });
   fields.logo.addEventListener("change", showLogo);
   elements.form.addEventListener("submit", save);
-  api.registerSection(sectionName, { activate: load, reset, discardChanges });
+  api.registerSection(sectionName, { activate: load, openRoute, reset, discardChanges });
+  let partnerRows=[];
+  function openRoute(route,stillActive){if(elements.add.disabled||!stillActive())return;if(route.id==="new")openEditor();else if(route.id!=null){const partner=partnerRows.find(p=>Number(p.id)===Number(route.id));if(partner)openEditor(partner);else api.showMessage("Партнёр не найден.","error");}}
 
   async function load() {
     const client = api.getClient();
-    elements.add.disabled = true;
+    partnerRows=[];elements.add.disabled = true;
     elements.refresh.disabled = true;
     elements.list.replaceChildren(api.createStateBlock("Загружаем партнёров…", "loading-state"));
     try {
       const [partners, events] = await Promise.all([
         readAll(() => client.from("competition_partners")
-          .select("id,name,logo_path,website_url,sort_order,events:competition_event_partners(event_id)")
+          .select("id,name,logo_path,website_url,sort_order,updated_at,events:competition_event_partners(event_id)")
           .order("sort_order").order("id")),
         readAll(() => client.from("competition_events")
           .select("id,title,start_date,date_year,published")
           .order("sort_date", { ascending: false }).order("id"))
       ]);
       if (client !== api.getClient()) return;
-      competitions = events;
+      competitions = events;partnerRows=partners;
       elements.list.replaceChildren(...(partners.length ? partners.map(createRow)
         : [api.createStateBlock("Партнёров пока нет.")]));
       elements.add.disabled = false;
@@ -125,7 +127,9 @@
       return label;
     }));
     elements.editor.hidden = false;
+    api.bindDraft(sectionName,partner?.id??"new",elements.form,{version:partner?.updated_at??null,operationScope:"partners:"+(partner?.id??"new"),capture:()=>({name:fields.partner_name.value,address:fields.partner_website_url.value,order:fields.partner_sort_order.value,ids:new FormData(elements.form).getAll("event_id")}),restore:d=>{if(!d)return;fields.partner_name.value=d.name;fields.partner_website_url.value=d.address;fields.partner_sort_order.value=d.order;for(const c of elements.events.querySelectorAll("input"))c.checked=d.ids.includes(c.value);}});
     showLogo();
+    window.FFTOAdminRoute?.remember({section:"partners",id:partner?.id??"new"});
     fields.partner_name.focus();
   }
 
@@ -140,6 +144,7 @@
   }
 
   function discardChanges() {
+    api.stopDraft(sectionName);
     editing = null;
     elements.editor.hidden = true;
     elements.form.reset();
@@ -150,7 +155,7 @@
 
   function reset() {
     discardChanges();
-    competitions = [];
+    competitions = [];partnerRows=[];
     elements.list.replaceChildren();
     elements.add.disabled = true;
   }
@@ -177,15 +182,15 @@
       target_event_ids: new FormData(elements.form).getAll("event_id")
     };
     await run(async () => {
-      let path = partner?.logo_path;
-      if (file) {
-        const image = await api.prepareImage(file, "partner-logo");
-        path = api.createStoragePath("logos", image.type);
-        const { error } = await client.storage.from(bucket).upload(path, image, { contentType: image.type });
-        if (error) throw error;
+      let path=partner?.logo_path;
+      if(file)path=(await api.uploadAsset(bucket,"logos",file,"partner-logo")).path;
+      try{
+        await api.saveOperation("partners:"+(partner?.id??"new"),"partner",{id:partner?.id??null,expected:partner?.updated_at??null,fields:{...payload,partner_logo_path:path}});
+      }catch(error){
+        await api.showConflict(error,"competition_partners",partner?.id,{...payload,partner_logo_path:path},elements.form,"*,events:competition_event_partners(event_id)");
+        throw error;
       }
-      const { error } = await client.rpc("save_competition_partner", { ...payload, partner_logo_path: path });
-      if (error) throw error;
+      api.clearDraft(sectionName);
       discardChanges();
       return "Партнёр сохранён.";
     });
@@ -194,11 +199,7 @@
   async function remove(partner) {
     if (working || !api.confirmDiscard(sectionName) || !window.confirm(`Удалить партнёра «${partner.name}»?`)) return;
     await run(async () => {
-      const { error, data } = await api.getClient().from("competition_partners")
-        .delete().eq("id", partner.id).select("id");
-      if (["23001", "23503"].includes(error?.code)) throw new Error("Сначала отвяжите партнёра от соревнований.");
-      if (error) throw error;
-      if (!data.length) throw new Error("Партнёр не найден или недоступен.");
+      await api.deleteRevision(sectionName,"competition_partners",partner);
       discardChanges();
       return "Партнёр удалён.";
     });

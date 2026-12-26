@@ -8,6 +8,7 @@ on:
       - 'admin/**'
       - 'styles.css'
       - 'js/site-content.js'
+      - 'js/home-content.js'
       - 'js/sports-season.js'
       - 'js/results-page.js'
       - 'js/results-layout.css'
@@ -25,6 +26,24 @@ on:
       - 'supabase/functions/calendar-event-ics/**'
       - 'tests/event-calendar.test.*'
       - 'supabase/calendar-*.sql'
+      - 'supabase/results-*.sql'
+      - 'supabase/training-*.sql'
+      - 'tests/training-multi-day.test.mjs'
+      - 'tests/results-organizer-preview.test.mjs'
+      - 'supabase/admin-safety.sql'
+      - 'supabase/admin-home-review.sql'
+      - 'tests/home-review-a9.test.mjs'
+      - 'supabase/tournament-workspace.sql'
+      - 'supabase/event-material-requirements.sql'
+      - 'tests/browser/acceptance-tournament.mjs'
+      - 'supabase/protocol-versions.sql'
+      - 'supabase/news-private-drafts.sql'
+      - 'supabase/news-protocol-acknowledgements.sql'
+      - 'tests/news-private-drafts.test.mjs'
+      - 'tests/news-protocol-acknowledgements.test.mjs'
+      - 'tests/protocol-revisions.test.mjs'
+      - 'tests/tournament-workspace.test.mjs'
+      - 'tests/admin-safety.test.mjs'
       - 'tests/browser/**'
       - '.github/workflows/calendar-browser.yml'
   workflow_dispatch:
@@ -73,7 +92,7 @@ jobs:
         run: node --test tests/event-calendar.test.mjs tests/calendar-filter.test.cjs tests/sports-season.test.mjs
       - name: Install browser and test client
         run: |
-          npm install --no-save --no-package-lock playwright@1.57.0 @supabase/supabase-js@2.57.4
+          npm install --no-save --no-package-lock playwright@1.57.0 @supabase/supabase-js@2.57.4 @electric-sql/pglite@0.6.1
           npx playwright install --with-deps chromium --only-shell
       - name: Check sports seasons in calendar, results and admin
         if: env.QA_TARGET == 'fixture'
@@ -81,6 +100,35 @@ jobs:
           node tests/browser/calendar-seasons.mjs
           node tests/browser/results-archive.mjs
           node tests/browser/results-editor.mjs
+      - name: Check organizer and archive visibility in isolated PGlite and admin UI
+        if: env.QA_TARGET == 'fixture'
+        run: |
+          node --test tests/results-organizer-preview.test.mjs tests/admin-safety.test.mjs tests/tournament-workspace.test.mjs tests/protocol-revisions.test.mjs
+          PORT=8885 T2_TEST_FAULTS=1 T3_TEST_FAULTS=1 node tests/browser/t2-preview-server.mjs > "$RUNNER_TEMP/roadmap-fixture.log" 2>&1 &
+          fixture_pid=$!
+          trap 'kill "$fixture_pid" 2>/dev/null || true' EXIT
+          curl --retry 15 --retry-delay 1 --retry-connrefused --fail --silent 'http://127.0.0.1:8885/admin/' > /dev/null
+          A1_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/results-organizer-a1.mjs
+          T2_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/results-safety-t2.mjs
+          A8_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/training-a8-recovery.mjs
+          A8_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/training-a8-toggle.mjs
+          A9_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/home-a9-integrated.mjs
+          T3_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/acceptance-tournament.mjs
+          T3_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/tournament-workspace.mjs
+          T4_FIXTURE_URL=http://127.0.0.1:8885 node tests/browser/protocol-revisions.mjs
+          node tests/browser/admin-safety.mjs
+          node --test tests/home-review-a9.test.mjs
+          node tests/browser/home-review-a9.mjs
+      - name: Check gated T5 private draft and media plus confirmed protocol insertion
+        if: env.QA_TARGET == 'fixture'
+        run: |
+          node --test tests/news-private-drafts.test.mjs tests/news-protocol-acknowledgements.test.mjs
+          PORT=8894 T5_FIXTURE=1 node tests/browser/t2-preview-server.mjs > "$RUNNER_TEMP/t5-fixture.log" 2>&1 &
+          fixture_pid=$!
+          trap 'kill "$fixture_pid" 2>/dev/null || true' EXIT
+          curl --retry 15 --retry-delay 1 --retry-connrefused --fail --silent 'http://127.0.0.1:8894/admin/' > /dev/null
+          T5_FIXTURE_URL=http://127.0.0.1:8894 node tests/browser/news-t5.mjs
+          T5_FIXTURE_URL=http://127.0.0.1:8894 node tests/browser/news-protocol-insert.mjs
       - name: Check public UX and forms in isolated browsers
         if: env.QA_TARGET == 'fixture'
         run: |
@@ -89,6 +137,8 @@ jobs:
           node tests/browser/calendar-editor-phase.mjs
           node tests/browser/training-first-visit.mjs
           node tests/browser/training-day.mjs
+          node --test tests/training-multi-day.test.mjs
+          node tests/browser/training-multi-day.mjs
           node tests/browser/news-tables.mjs
           node tests/browser/news-block-editor.mjs
       - name: Start isolated database, API and static site

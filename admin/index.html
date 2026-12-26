@@ -8,28 +8,34 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://niyxpscxjqundylwzycv.supabase.co wss://niyxpscxjqundylwzycv.supabase.co; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>Управление сайтом — Федерация фехтования Томской области</title>
   <link rel="icon" type="image/png" sizes="16x16" href="../images/logo/logoffto-16.png"><link rel="icon" type="image/png" sizes="32x32" href="../images/logo/logoffto.png?v=3.1">
-  <link rel="stylesheet" href="admin.css?v=roster-1">
+  <link rel="stylesheet" href="admin.css?v=acceptance-1">
+  <link rel="stylesheet" href="workspace.css?v=acceptance-1">
   <link rel="stylesheet" href="../js/news-blocks.css?v=roster-1">
   <link rel="stylesheet" href="../js/news-cover.css?v=2">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js" integrity="sha384-sLWJsCmP+Z4Qn+HgF7Hi64Djta4fZMu0fcgi3uUL3GFV/ubx2G86LPOuMf7+ZIyX" crossorigin="anonymous"></script>
   <script defer src="../js/supabase-config.js"></script>
   <link rel="stylesheet" href="../training/training.css">
-  <script defer src="shared.js"></script>
+  <script defer src="shared.js?v=t3"></script>
+  <script defer src="workspace.js?v=acceptance-1"></script>
   <script defer src="../js/editor-markdown.js"></script>
   <script defer src="../js/competition-schedule.js"></script>
   <script defer src="text-format.js?v=news-blocks-1"></script>
   <script defer src="../js/competition-partners.js"></script>
-  <script defer src="partners.js"></script>
-  <script defer src="../js/cover-position.js?v=news-fit-1"></script><script defer src="cover-crop.js?v=1"></script>
-  <script defer src="../js/training-schedule.js?v=training-max-format"></script>
-  <script defer src="training.js?v=training-max-format"></script>
+  <script defer src="partners.js?v=t3"></script>
+  <script defer src="../js/cover-position.js?v=news-fit-1"></script><script defer src="cover-crop.js?v=admin-t2"></script>
+  <script defer src="../js/training-schedule.js?v=training-a8-1"></script>
+  <script defer src="training-multi.js?v=training-a8-toggle-2"></script>
+  <script defer src="training.js?v=training-a8-t3-1"></script>
   <script defer src="../js/sports-season.js?v=event-status-1"></script><script defer src="calendar-filter.js?v=event-status-1"></script>
-  <script defer src="calendar.js?v=event-status-1"></script>
-  <script defer src="../js/results-import.js?v=regions-1"></script><script defer src="results-batch.js?v=tomsk-origin-2"></script><script defer src="results.js?v=tomsk-origin-2"></script>
-  <script defer src="gallery.js?v=cover-position"></script>
-  <script defer src="home.js"></script>
-  <script defer src="../js/news-blocks.js?v=roster-1"></script><script defer src="news-block-editor.js?v=roster-1"></script>
-  <script defer src="admin.js?v=roster-1"></script>
+  <script defer src="calendar.js?v=t3"></script>
+  <script defer src="../js/results-import.js?v=t4"></script><script defer src="results-batch.js?v=t4"></script><script defer src="../js/protocol-revision.js?v=t4"></script><script defer src="protocol-revision.js?v=t4"></script><script defer src="results.js?v=t4"></script>
+  <script defer src="gallery.js?v=t3"></script>
+  <script defer src="home.js?v=a9-1"></script>
+  <script defer src="../js/news-blocks.js?v=roster-1"></script><script defer src="news-block-editor.js?v=t5-3"></script>
+  <script defer src="news-private-draft.js?v=t5-2"></script>
+  <script defer src="news-media-selection.js?v=t5-2"></script>
+  <script defer src="news-protocol-insert.js?v=t5-3"></script>
+  <script defer src="admin.js?v=t5-3"></script>
 </head>
 <body>
   <header class="admin-header">
@@ -74,22 +80,39 @@
           <h1>Управление сайтом</h1>
           <p id="account-label" class="muted"></p>
         </div>
-        <button id="logout-button" class="button button-secondary" type="button">Выйти</button>
+        <div class="t3-dashboard-actions"><button id="admin-search-open" class="button button-secondary" type="button">Поиск <span aria-hidden="true">⌘K</span></button><button id="logout-button" class="button button-secondary" type="button">Выйти</button></div>
       </div>
 
       <div class="admin-shell">
-        <nav class="admin-nav" aria-label="Разделы админ-панели">
+        <div class="t3-mobile-nav"><strong id="admin-current-section">Рабочий стол</strong><button type="button" id="admin-nav-toggle" class="button button-secondary button-small" aria-controls="admin-sections-nav" aria-expanded="false">Все разделы</button></div>
+        <nav class="admin-nav" id="admin-sections-nav" aria-label="Разделы админ-панели">
+          <a class="admin-nav-link" href="#desk" data-section-link="desk">Рабочий стол</a>
           <a class="admin-nav-link" href="#news" data-section-link="news">Новости</a>
           <a class="admin-nav-link" href="#training" data-section-link="training">Тренировки</a>
           <a class="admin-nav-link" href="#calendar" data-section-link="calendar">Календарь</a>
           <a class="admin-nav-link" href="#partners" data-section-link="partners">Партнёры</a>
           <a class="admin-nav-link" href="#results" data-section-link="results">Результаты</a>
           <a class="admin-nav-link" href="#gallery" data-section-link="gallery">Галерея</a>
-          <a class="admin-nav-link" href="#home" data-section-link="home">Главная</a>
+          <a class="admin-nav-link" href="#home" data-section-link="home">Главная страница сайта</a>
         </nav>
 
         <div class="admin-content">
-          <section class="admin-section" data-admin-section="news" aria-labelledby="news-section-title">
+          <section class="admin-section" data-admin-section="desk" aria-labelledby="desk-title" hidden>
+            <div class="section-heading"><div><p class="eyebrow">Рабочее пространство</p><h2 id="desk-title">Рабочий стол</h2><p>Только доступные вам записи и текущие задачи.</p></div><button id="desk-refresh" type="button" class="button button-secondary button-small">Обновить</button></div>
+            <div id="desk-content" class="t3-stack" aria-live="polite"></div>
+          </section>
+          <section class="admin-section" data-admin-section="tournament" aria-labelledby="tournament-title" hidden>
+            <div class="section-heading"><div><p class="eyebrow">Рабочее пространство</p><h2 id="tournament-title">Материалы турнира</h2><p>Один турнир, независимые публикации.</p></div><a href="#calendar" class="button button-secondary button-small">Календарь</a></div>
+            <p id="tournament-feedback" role="status" hidden></p>
+            <div id="tournament-content" class="t3-stack" aria-live="polite"></div>
+          </section>
+          <dialog id="admin-search-dialog" class="t3-search-dialog" aria-labelledby="admin-search-title">
+            <div class="editor-heading"><h2 id="admin-search-title">Поиск по админке</h2><button id="admin-search-close" class="icon-button" type="button" aria-label="Закрыть поиск">×</button></div>
+            <label>Название, дата, город или тип<input id="admin-search-input" type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="admin-search-results" placeholder="Например, Томск или протокол"></label>
+            <p id="admin-search-status" role="status" aria-live="polite"></p>
+            <div id="admin-search-results" role="listbox" aria-label="Результаты поиска"></div>
+          </dialog>
+          <section class="admin-section" data-admin-section="news" aria-labelledby="news-section-title" hidden>
             <div class="section-heading">
               <div>
                 <p class="eyebrow">Материалы сайта</p>
@@ -107,8 +130,15 @@
                 <button id="close-editor-button" class="icon-button" type="button" aria-label="Закрыть редактор">×</button>
               </div>
 
+              <div id="news-draft-tools" class="news-draft-tools" hidden>
+                <div class="news-draft-buttons"><button type="button" class="button button-secondary" data-draft-save>Черновик</button><button type="button" class="button button-secondary" data-draft-preview>Просмотр</button><button type="button" class="button button-secondary" data-draft-history>Версии</button><button type="button" class="button button-secondary" data-draft-published hidden>Сравнить с публикацией</button></div>
+                <p data-draft-status role="status">На устройстве</p>
+                <details><summary>Хранение на доверенном устройстве</summary><label class="checkbox-label"><input type="checkbox" data-draft-trusted><span>Хранить черновик до 7 дней, очистить при выходе.</span></label></details>
+                <div data-draft-review aria-live="polite"></div>
+              </div>
               <div class="editor-layout">
                 <form id="news-form" class="form-stack">
+                  <aside id="news-protocol-warning" class="t3-context" role="status" hidden></aside>
                   <label>
                     Заголовок
                     <input id="news-title" type="text" maxlength="200" required>
@@ -145,6 +175,15 @@
                       <textarea id="news-content" data-text-format="Полный текст" maxlength="20000" rows="8" required></textarea>
                     </label>
                   </div>
+                  <section id="news-media-sheet" class="news-media-sheet" hidden aria-label="Единая подборка фотографий">
+                    <h3>Единая подборка фотографий</h3><p>Выберите до 20 кадров один раз. До подтверждения доступности для публикации файлы остаются на устройстве.</p>
+                    <label>Фотографии<input type="file" multiple data-media-pick accept=".jpg,.jpeg,.png,.webp,.heic,.heif,image/jpeg,image/png,image/webp,image/heic,image/heif"></label>
+                    <label>Альбом<select data-media-album><option value="">Выберите существующий альбом</option></select></label>
+                    <div class="news-media-common"><label>Общий автор<input type="text" maxlength="150" data-media-author></label><label>Общий шаблон подписи<input type="text" maxlength="300" data-media-caption></label><button type="button" class="button button-secondary" data-media-common>Применить к разрешённым</button></div>
+                    <p data-media-status role="status"></p><div data-media-grid class="news-media-grid"></div>
+                    <div class="form-actions"><button type="button" class="button button-secondary" data-media-news>Применить к новости</button><button type="button" class="button button-primary" data-media-gallery>Опубликовать выбранное в альбоме</button></div>
+                    <p class="muted">Обложки и порядок независимы. Обложка альбома становится первым снимком. Кадрирование обложки новости — ниже, обложки альбома — в подборке. Публикация альбома не публикует новость.</p>
+                  </section>
                   <p class="form-section-title">Главное фото</p>
                   <label>
                     Обложка новости
@@ -217,19 +256,25 @@
 
           <section class="admin-section" data-admin-section="training" aria-labelledby="training-section-title" hidden>
             <div class="section-heading">
-              <div><h2 id="training-section-title">Тренировки</h2><p>Время Томска. Можно изменить отдельное занятие или целый день.</p></div>
+              <div><h2 id="training-section-title">Тренировки</h2><p>Время Томска. Можно изменить отдельное занятие, целый день или выбрать несколько дат.</p></div>
               <button type="button" class="button button-secondary" id="training-refresh">Обновить</button>
             </div>
             <div class="training-week-controls">
           <button type="button" class="training-control" data-training-step="-7" aria-label="Предыдущая неделя">←</button>
           <div>
             <strong class="training-week-range" data-training-week-range aria-live="polite"></strong>
-            <input type="date" data-training-date aria-label="Выбрать дату">
+            <input type="date" id="admin-training-date" data-training-date aria-label="Выбрать дату">
           </div>
           <button type="button" class="training-control" data-training-step="7" aria-label="Следующая неделя">→</button>
           <button type="button" class="training-control" data-training-today>Сегодня</button>
         </div>
         <p class="training-status" data-training-status role="status"></p>
+        <section class="training-notification" aria-labelledby="training-multi-title">
+          <h3 id="training-multi-title">Несколько дат</h3>
+          <p>Отметьте даты в карточках текущей или следующей недели. Выбор сохранится при переходе между неделями.</p>
+          <p id="training-multi-selected" role="status">Даты не выбраны.</p>
+          <div class="training-actions"><button type="button" class="button button-primary" id="training-multi-open" disabled>Проверить выбранные даты</button><button type="button" class="button button-secondary" id="training-multi-clear" disabled>Очистить выбор</button></div>
+        </section>
         <div class="training-grid" data-training-list></div>
             <section id="training-notice" class="training-notification" hidden>
               <h3>Сохранённое изменение</h3>
@@ -253,6 +298,7 @@
       <button type="button" data-copy>Скопировать текст</button>
       <p class="training-copy-status" role="status"></p>
     </section>
+    <p id="training-move-conflict" role="status" hidden></p>
     <p id="training-error" role="alert"></p>
     <div class="training-actions">
       <button type="button" data-close autofocus>Назад</button>
@@ -267,10 +313,11 @@
                 <label id="training-day-reason">
                   <span id="training-day-reason-label">Общая причина отмены</span>
                   <textarea name="reason" rows="2" maxlength="200" aria-describedby="training-day-reason-note" aria-labelledby="training-day-reason-label"></textarea>
-                  <small id="training-day-reason-note">Причина видна в публичном расписании и уведомлении MAX.</small>
+                  <small id="training-day-reason-note">Необязательная причина; если указана, видна в публичном расписании и уведомлении MAX.</small>
                 </label>
                 <section class="training-notification" hidden>
                   <h3>Предпросмотр уведомления MAX</h3>
+                  <p data-day-coverage role="status"></p>
                   <pre class="training-message"></pre>
                 </section>
                 <p role="alert" data-day-error></p>
@@ -278,6 +325,22 @@
                   <button type="button" class="button button-secondary" data-day-close>Закрыть</button>
                   <button type="button" class="button button-secondary" data-day-preview>Предпросмотр</button>
                   <button type="submit" class="button button-primary" data-day-submit disabled>Подтвердить</button>
+                </div>
+              </form>
+            </dialog>
+            <dialog id="training-multi-dialog" class="training-dialog" aria-labelledby="training-multi-dialog-title">
+              <form id="training-multi-form">
+                <h2 id="training-multi-dialog-title">Изменить несколько дат</h2>
+                <p>Для каждой даты — отдельное сохранение и не более одного уведомления MAX. Уже успешные даты не повторяются.</p>
+                <label>Общая причина отмены (необязательно)<textarea name="reason" rows="2" maxlength="200"></textarea></label>
+                <p data-multi-summary role="status"></p>
+                <div data-multi-items></div>
+                <p data-multi-error role="alert"></p>
+                <div class="training-actions">
+                  <button type="button" class="button button-secondary" data-multi-close>Закрыть</button>
+                  <button type="button" class="button button-secondary" data-multi-preview>Предпросмотр / перепроверить</button>
+                  <button type="button" class="button button-secondary" data-multi-status>Проверить статус MAX</button>
+                  <button type="submit" class="button button-primary" data-multi-submit disabled>Подтвердить</button>
                 </div>
               </form>
             </dialog>
@@ -300,6 +363,13 @@
               </div>
               <div class="editor-layout">
                 <form id="calendar-form" class="form-stack">
+                  <details id="calendar-copy-program" hidden class="t3-copy-program">
+                    <summary>Скопировать программу другого события</summary>
+                    <p class="muted">Только группы, время и программа. Даты строк остаются пустыми; старые ссылки, статусы и даты не копируются.</p>
+                    <label>Событие-источник<select id="calendar-program-source"><option value="">Выберите событие</option></select></label>
+                    <button class="button button-secondary button-small" id="calendar-program-copy" type="button">Подставить программу</button>
+                  </details>
+
                   <label>Название<input id="calendar-title" type="text" maxlength="200" required></label>
                   <label>Тип даты
                     <select id="calendar-date-precision">
@@ -489,11 +559,13 @@
                     <label>Город соревнования<input id="results-city" type="text" maxlength="200" placeholder="Необязательно"></label>
                     <label>Общая подпись категории<input id="results-category" type="text" maxlength="200" placeholder="Например, Юноши, шпага"></label>
                   </div>
+                  <label>Событие календаря<select id="results-event"><option value="">Не связано с календарём</option></select></label>
                   <label>Кто проводит соревнование<select id="results-scope" required>
                     <option value="">Выберите тип соревнования</option><option value="ffto">Проводит ФФТО: все участники</option>
                     <option value="away">Выездное: Томск и Томская область</option></select></label>
-                  <p>Тип общий для всех протоколов одного события календаря. При выборе типа архивные протоколы этого события тоже получат его. На выезде посетителям видны строки с точным городом Томск или регионом Томская область. Строки с другими, смешанными или неуточнёнными данными о происхождении остаются только в админке.</p>
-                  <label>Событие календаря<select id="results-event"><option value="">Не связано с календарём</option></select></label>
+                  <p class="muted">Тип наследуется из турнира или выбирается вручную.</p>
+                  <details id="results-scope-help"><summary>Подробнее о правилах публикации</summary><p>Место проведения не определяет организатора. На выезде публикуются только строки с точным городом Томск или регионом Томская область. Архивная видимость меняется только после отдельного подтверждения.</p></details>
+                  <p id="results-scope-source" class="muted" aria-live="polite"></p>
                   <label>Новость о соревновании<select id="results-news"><option value="">Без связанной новости</option></select></label>
                   <label>Ссылка на официальный протокол<input id="results-protocol" type="url" maxlength="2048" placeholder="https://..."></label>
                   <section class="result-entries-editor" aria-labelledby="results-entries-title">
@@ -501,13 +573,26 @@
                       <div><h3 id="results-entries-title">Участники и места</h3><p>Добавьте личные или командные результаты. Места ниже третьего также поддерживаются.</p></div>
                       <button id="results-add-entry" class="button button-secondary button-small" type="button">+ Добавить результат</button>
                     </div>
-                    <fieldset class="results-import"><legend>Импорт из Excel или CSV</legend>
+                    <fieldset class="results-import"><legend>Импорт из Excel, CSV или PDF</legend>
                       <p>Один лист .xlsx без формул или CSV в UTF-8. До 2 МиБ и 1000 строк. Обязательные колонки: Место, Участник, Город / регион (старое название «Город» также работает). Можно добавить Оружие, Возрастная категория, Формат и Состав.</p>
                       <p><a href="results-import-template.csv?v=regions-1" download>Скачать пример CSV</a></p>
-                      <label>Файл протокола<input type="file" id="results-import-file" accept=".xlsx,.csv"></label>
+                      <label>Файл протокола<input type="file" id="results-import-file" accept=".xlsx,.csv,.pdf"></label>
+                      <div id="results-import-pdf-fields" hidden><p>PDF обрабатывается только локально: извлеките текст на устройстве, проверьте колонки и вставьте таблицу с Tab и маркерами --- PAGE 1 ---. Для неоднозначного документа заполните строки вручную.</p>
+                        <label class="checkbox-label"><input type="checkbox" id="results-import-pdf-approval"><span>Источник разрешён к обработке; новых закрытых персональных данных нет.</span></label>
+                        <label>Проверенный текст PDF<textarea id="results-import-pdf-text" rows="5" autocomplete="off"></textarea></label>
+                        <button type="button" id="results-import-pdf-check" class="button button-secondary">Проверить PDF-текст</button></div>
                       <div id="results-import-output" aria-live="polite"></div>
                       <div class="results-editor-nav"><button type="button" class="button button-secondary" id="results-import-apply" hidden>Добавить проверенные строки в форму</button>
                       <button type="button" class="button button-secondary" id="results-import-cancel" hidden>Отменить импорт</button></div>
+                    </fieldset>
+                    <fieldset id="protocol-revision-panel" class="results-import" hidden><legend>Исправленная версия протокола</legend>
+                      <p>Сравнение с уже сохранёнными строками. Отсутствующие участники остаются в протоколе, спорные совпадения проверяются вручную. Исходный файл не загружается на сервер.</p>
+                      <label class="checkbox-label"><input type="checkbox" id="protocol-revision-approval"><span>Источник разрешён к обработке в текущем контуре; не содержит новых закрытых персональных данных.</span></label>
+                      <label>Исправленный файл CSV, XLSX или PDF<input type="file" id="protocol-revision-file" accept=".csv,.xlsx,.pdf"></label>
+                      <div id="protocol-pdf-fields" hidden><p>Извлеките текст PDF локально. Используйте табуляцию между проверенными столбцами и маркеры --- PAGE 1 --- между страницами. Если текст неоднозначен, сверяйте ячейки вручную.</p><label>Проверенный текст PDF<textarea id="protocol-pdf-text" rows="6" autocomplete="off"></textarea></label><button type="button" class="button button-secondary" id="protocol-revision-check">Проверить текст</button></div>
+                      <div id="protocol-revision-output" aria-live="polite"></div>
+                      <div class="results-editor-nav"><button type="button" class="button button-secondary" id="protocol-revision-apply" hidden>Применить проверенные изменения в форму</button><button type="button" class="button button-secondary" id="protocol-revision-cancel">Отменить сравнение</button></div>
+                      <details><summary>История подтверждённых версий</summary><div id="protocol-revision-history"></div></details>
                     </fieldset>
                     <p>Указывайте город или регион так, как он указан в протоколе. Если указано несколько мест, сохраните их через «/», не заменяя регион городом.</p>
                     <label>Найти в протоколе<input id="results-entry-search" type="search" placeholder="Участник, команда, город или регион"></label>
@@ -521,6 +606,15 @@
                     <input id="results-published" type="checkbox">
                     <span><b>Опубликовано</b><small>Выключите, чтобы сохранить результат как черновик.</small></span>
                   </label>
+                  <section id="results-scope-preview" class="result-entries-editor" aria-labelledby="results-scope-preview-title">
+                    <h3 id="results-scope-preview-title">Проверка видимости результатов</h3>
+                    <p id="results-scope-count" role="status" aria-live="polite">Укажите организатора.</p>
+                    <details id="results-scope-reasons" hidden><summary>Причины видимости строк</summary><ul id="results-scope-row-list"></ul></details>
+                    <div id="results-scope-archive" hidden>
+                      <h4>Изменения архивных протоколов</h4><ul id="results-scope-archive-list"></ul>
+                      <label class="checkbox-label"><input id="results-scope-confirm" type="checkbox"><span><b>Подтверждаю перечисленные изменения видимости архива</b><small>При изменении формы или данных сервера понадобится новое подтверждение.</small></span></label>
+                    </div>
+                  </section>
                   <div class="form-actions">
                     <button id="results-save-button" class="button button-primary" type="submit">Сохранить</button>
                     <button id="results-cancel-button" class="button button-secondary" type="button">Отмена</button>
@@ -633,36 +727,62 @@
           </section>
 
           <section class="admin-section" data-admin-section="home" aria-labelledby="home-section-title" hidden>
-            <div class="section-heading"><div><p class="eyebrow">Основной контент</p><h2 id="home-section-title">Главная</h2></div></div>
+            <div class="section-heading"><div><p class="eyebrow">Основной контент</p><h2 id="home-section-title">Главная страница сайта</h2></div></div>
             <section class="panel editor-panel home-editor-panel">
-              <div class="editor-layout">
-                <form id="home-form" class="form-stack">
-                  <p class="form-section-title">Главный экран</p>
-                  <label>Надзаголовок<input id="home-hero-kicker" type="text" maxlength="120"></label>
-                  <label>Заголовок<input id="home-hero-title" type="text" maxlength="200"></label>
-                  <label>Подзаголовок<textarea id="home-hero-subtitle" maxlength="700" rows="5"></textarea></label>
-                  <label>Главное изображение<input id="home-hero-image" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"><small>Оставьте поле пустым, чтобы сохранить текущее изображение. Исходный файл — до 10 МБ.</small></label>
-                  <p class="form-section-title">О федерации</p>
-                  <label>Заголовок раздела<input id="home-about-title" type="text" maxlength="200"></label>
-                  <label>Текст раздела<textarea id="home-about-text" maxlength="5000" rows="9"></textarea></label>
-                  <div class="form-actions">
-                    <button id="home-save-button" class="button button-primary" type="submit">Сохранить</button>
-                    <button id="home-cancel-button" class="button button-secondary" type="button">Отмена</button>
+              <form id="home-form" class="form-stack">
+                <p class="form-section-title">Главный экран</p>
+                <label>Надзаголовок<input id="home-hero-kicker" type="text" maxlength="120"></label>
+                <label>Заголовок<input id="home-hero-title" type="text" maxlength="200"></label>
+                <label>Подзаголовок<textarea id="home-hero-subtitle" maxlength="700" rows="5"></textarea><small>Поддерживается существующее форматирование Markdown.</small></label>
+                <label>Главное изображение<input id="home-hero-image" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"><small>Оставьте поле пустым, чтобы сохранить текущее изображение. Исходный файл — до 10 МБ.</small></label>
+                <label>Описание фотографии / подпись<textarea id="home-hero-alt" maxlength="300" rows="2"></textarea><small>Единое существующее поле: видимая подпись и текстовое описание изображения для доступности. Указывайте проверенные сведения.</small></label>
+                <p id="home-current-caption" class="muted" aria-live="polite"></p>
+                <label id="home-use-fallback-label" class="checkbox-label" hidden><input type="checkbox" id="home-use-fallback"><span><b>Использовать текущий статический кадр с новой подписью</b><small>Это явно сохраняет ссылку на уже существующее изображение без загрузки. Без выбора прежний статический кадр и его подпись не меняются.</small></span></label>
+                <label id="home-image-review-label" class="checkbox-label" hidden><input type="checkbox" id="home-image-reviewed"><span><b>Проверил подпись и соответствие новой фотографии</b><small>При выборе нового файла или изменении подписи необходимо подтвердить заново.</small></span></label>
+                <p class="form-section-title">О федерации</p>
+                <label>Заголовок раздела<input id="home-about-title" type="text" maxlength="200"></label>
+                <label>Текст раздела<textarea id="home-about-text" maxlength="5000" rows="9"></textarea><small>Разметка Markdown отображается как на действующем сайте.</small></label>
+                <section class="home-comparison" aria-labelledby="home-comparison-title">
+                  <h3 id="home-comparison-title">Сравнение перед сохранением</h3>
+                  <div id="home-change-list" aria-live="polite"></div>
+                </section>
+                <section class="home-full-preview" aria-labelledby="home-preview-title-heading">
+                  <h3 id="home-preview-title-heading">Предпросмотр обоих блоков</h3>
+                  <p class="muted">Та же разметка и оформление сайта. Ширина экрана задаётся точно, изображение предпросмотра при необходимости масштабируется для окна. Ссылки неактивны, ничего не публикуется.</p>
+                  <div class="home-preview-toolbar" role="group" aria-label="Версия для сравнения">
+                    <button type="button" class="button button-secondary button-small" id="home-preview-before" aria-pressed="false">Было</button>
+                    <button type="button" class="button button-secondary button-small" id="home-preview-after" aria-pressed="true">Стало</button>
+                    <label>Ширина<select id="home-preview-viewport"><option value="1440">ПК — 1440</option><option value="390">Телефон — 390</option><option value="320">Телефон — 320</option></select></label>
                   </div>
-                </form>
-                <aside class="preview-wrap">
-                  <p class="preview-label">Предпросмотр hero-блока</p>
-                  <article class="hero-preview">
-                    <img id="home-preview-image" alt="" hidden>
-                    <div id="home-preview-image-placeholder" class="hero-preview-placeholder">Главное изображение</div>
-                    <div class="hero-preview-overlay"></div>
-                    <div class="hero-preview-content">
-                      <p id="home-preview-kicker">Надзаголовок</p>
-                      <h3 id="home-preview-title">Заголовок главного экрана</h3>
-                      <span id="home-preview-subtitle">Подзаголовок появится здесь.</span>
-                    </div>
-                  </article>
-                </aside>
+                  <p id="home-preview-status" role="status">Загружаем предпросмотр…</p>
+                  <div id="home-preview-stage"><iframe id="home-preview-frame" title="Предпросмотр главного экрана и раздела о федерации" src="/admin/home-preview.html?v=a9-1" tabindex="-1"></iframe></div>
+                </section>
+                <p class="home-live-warning"><b>Важно:</b> сохранение изменит опубликованную главную напрямую. Отложенная публикация не создаётся.</p>
+                <div class="form-actions">
+                  <button id="home-save-button" class="button button-primary" type="submit" disabled>Сохранить</button>
+                  <button id="home-cancel-button" class="button button-secondary" type="button">Отмена</button>
+                </div>
+              </form>
+            </section>
+            <section class="panel home-reference-map" aria-labelledby="home-reference-title">
+              <h3 id="home-reference-title">Что и где менять</h3>
+              <p>Проверена структура исходников 25.12.2026. Это карта редактируемости, а не проверка достоверности всех опубликованных сведений. Владельца данных требуется подтвердить федерации. Статические поля не редактируются через формы до отдельной согласованной миграции.</p>
+              <div class="home-reference-grid">
+                <article><h4>Тренеры</h4><p><span class="tag">Статический источник</span> <code>coaches/index.html</code>, <code>images/coaches/</code>.</p><p>Имена, полномочия и фото: подтверждение федерации и законное основание; будущий единый реестр без дублирования. Сейчас — заметка для проверки.</p></article>
+                <article><h4>Организации и площадки</h4><p><span class="tag">Статический источник</span> <code>organizations/index.html</code>, ссылки из тренеров и записи.</p><p>Подтверждает ответственное лицо площадки/федерации. Сначала согласуйте T3 связи и идентификаторы, затем отдельная миграция.</p></article>
+                <article><h4>Контакты</h4><p><span class="tag">Статический источник</span> <code>contacts/index.html</code>, шапка/подвал и ссылки других страниц.</p><p>Проверяет федерация; не создавайте дубликаты. До канонического справочника — отдельная правка источника после согласования.</p></article>
+                <article><h4>Документы</h4><p><span class="tag">Частично редактируется</span> Публичные материалы соревнований — «Календарь» и «Результаты» (существующие ссылки). Общие страницы/политика статические.</p><p>Подтверждает организатор или федерация; сверка общих связей в T3. Не копировать закрытые или неподтверждённые документы.</p></article>
+                <article><h4>Экипировка</h4><p><span class="tag">Статический источник</span> <code>equipment/index.html</code>, <code>images/equipment/</code>.</p><p>Технические сведения сверяет тренер/федерация; фото только с основанием. Сначала заметка, затем согласованная публикация.</p></article>
+                <article><h4>Регулярное расписание</h4><p><span class="tag">Существующая база</span> <code>training_slots</code>, <code>training_exceptions</code>; статический резерв <code>js/training-schedule.js</code>.</p><p>«Тренировки» меняют только исключения. Регулярную сетку — после T6, с датой действия, площадкой, проверкой уже созданных исключений. Подтверждает ответственный за расписание.</p></article>
+              </div>
+              <h4>Заметка о возможном изменении</h4>
+              <p class="muted">Только локальный текст для ручного согласования. Не вводите личные данные, телефоны спортсменов, закрытые ссылки или пароли. Заметка не передаётся в базу, не изменяет сайт и не создаёт заявку.</p>
+              <div id="home-reference-request" class="form-stack">
+                <label>Раздел<select id="home-reference-area"><option>Тренеры</option><option>Организации и площадки</option><option>Контакты</option><option>Документы</option><option>Экипировка</option><option>Регулярное расписание</option></select></label>
+                <label>Что проверить / изменить<textarea id="home-reference-change" maxlength="300" rows="2" placeholder="Например, проверить актуальность времени занятий"></textarea></label>
+                <label>Публичный источник или ответственная роль<input id="home-reference-source" maxlength="200" placeholder="Например, подтверждение организации"></label>
+                <div class="form-actions"><button type="button" class="button button-secondary" id="home-reference-generate">Сформировать заметку</button><button type="button" class="button button-secondary" id="home-reference-copy" disabled>Копировать заметку</button></div>
+                <label>Текст заметки<textarea id="home-reference-note" readonly rows="5"></textarea></label><p id="home-reference-status" role="status"></p>
               </div>
             </section>
           </section>

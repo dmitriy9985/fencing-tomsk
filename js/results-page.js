@@ -15,6 +15,7 @@
   const formatSelect = document.getElementById("results-format");
   const search = document.getElementById("results-search");
   const pageSize = 25;
+  const compactHomeLimit = 40;
   const resetButton = document.getElementById("results-reset");
   const count = document.getElementById("results-count");
   const activeFilters = document.getElementById("results-active-filters");
@@ -480,6 +481,10 @@
     const sections = document.createElement("div");
     sections.className = "result-sections";
     const resultGroups = [];
+    // Use the entire tournament, not filtered rows, so a large event never
+    // becomes a compact event just because a filter reduced its visible list.
+    const compactHome = items.every(item => item.result_scope === "ffto" && regionsApi.isTomskOrigin(item.city))
+      && items.reduce((total, item) => total + item.entries.length, 0) <= compactHomeLimit;
     const additionalSections = [];
     for (const item of visible) {
       const groups = groupEntries(item.entries);
@@ -517,7 +522,8 @@
         const description = [first.weapon || "Оружие не указано", first.age_category || "Возрастная категория не указана"].join(" · ");
         // Explicit away scope or audited legacy geography may open only a confirmed
         // Tomsk city/region place from 1 to 8. Mixed, unknown and foreign labels never qualify.
-        const topEight = away ? entries.filter(entry => regionsApi.isTomskOrigin(entry.participant_city)
+        const topEight = (away || compactHome) ? entries.filter(entry =>
+          (!away || regionsApi.isTomskOrigin(entry.participant_city))
           && [1, 2, 3, 4, 5, 6, 7, 8].includes(Number(entry.place))) : [];
         const preview = !query && topEight.length > 0 && topEight.length < entries.length;
         const previewKey = JSON.stringify([id, first.competition_format, first.weapon || "", first.age_category || ""]);

@@ -104,6 +104,12 @@ try {
           item(207,null, [row(8,"Архивный восьмой","Томская область"),row(9,"Архивный девятый","Томск"),row(1,"Архивный смешанный","Томск / Омск"),row(2,"Архивный неизвестный",null)],{city:"Уфа"})
         ];
       }
+      if (location.search === "?home-preview") {
+        const row = (place, name, category, origin = "Томская область") => ({...rows[0].entries[0],place,participant_name:name,participant_city:origin,age_category:category});
+        const group = (count, label) => Array.from({length:count}, (_,i)=>row(i===3?3:i+1, `${label} ${i+1}`,label,i===1?"Омск":"Томская область"));
+        const item = (id, entries, city="Томск") => ({...rows[0],id,title:"Домашний "+id,event_id:null,event:null,result_scope:"ffto",city,entries});
+        stub.data = [item(301,[...group(21,"Мужчины"),...group(9,"Женщины")]), item(302,group(41,"Крупный")),item(303,group(40,"Граница")),item(304,group(9,"Не дома"),"Омск")];
+      }
       window.supabase = {createClient: () => ({from: () => stub})};
     }, data);
     await page.route("**/*", async r => {
@@ -383,6 +389,30 @@ try {
     assert.deepEqual(await places(large),["1-е место","8-е место"]);
     assert.equal(await large.locator(".result-pagination").count(),0);
     assert.ok(await master.locator(".result-preview-toggle").evaluate(el=>el.getBoundingClientRect().height>=44));
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await page.goto(origin + "/results/?home-preview");
+    await page.waitForFunction(()=>document.querySelectorAll(".result-tournament").length===4);
+    const compact=list.locator("#result-301");
+    const men=compact.locator(".result-section").filter({hasText:"Мужчины"});
+    const women=compact.locator(".result-section").filter({hasText:"Женщины"});
+    assert.equal(await men.evaluate(el=>el.open),true);
+    assert.equal(await women.evaluate(el=>el.open),true);
+    assert.deepEqual(await places(men),["1-е место","2-е место","3-е место","3-е место","5-е место","6-е место","7-е место","8-е место"]);
+    assert.deepEqual(await places(women),await places(men));
+    assert.match(await men.textContent(),/Омск/); // no origin restriction for home
+    assert.equal(await list.locator("#result-302 .result-section").evaluate(el=>el.open),false);
+    assert.equal(await list.locator("#result-303 .result-section").evaluate(el=>el.open),true);
+    assert.equal(await list.locator("#result-304 .result-section").evaluate(el=>el.open),false);
+    await men.getByRole("button",{name:"Показать все результаты"}).click();
+    assert.equal((await places(men)).length,21);
+    await women.getByRole("button",{name:"Показать все результаты"}).click();
+    assert.equal((await places(women)).length,9);
+    await men.getByRole("button",{name:"Свернуть до первых 8 мест"}).click();
+    assert.equal((await places(men)).length,8);
+    await search.fill("Мужчины 21");
+    assert.deepEqual(await places(men),["21-е место"]);
+    await search.fill("");
+    assert.equal((await places(men)).length,8);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     await page.goto(origin + "/results/?offline");
     await page.waitForFunction(()=>document.querySelector("#results-count").textContent.includes("Не удалось загрузить"));

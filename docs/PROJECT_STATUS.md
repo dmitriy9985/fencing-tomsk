@@ -2,6 +2,11 @@
 
 Обновлено 26 декабря 2026 года по Томску.
 
+## 26.12.2026 19:28 Томск — девять production migrations применены, выпуск продолжается
+
+Владелец повторно разрешил 5 оставшихся миграций после разъяснения. T3 tournament workspace, T4 protocol versions, T5 private drafts (disabled), T5 acknowledgement и T8 material requirements применены последовательно. После каждой совпали count/MD5 всех ранее имевшихся полей/связей и Storage. 433 results, 13 news, 35 news-photo rows, 128 gallery photos, 149 storage objects, 7 albums, 17 events сохранены. Новые draft versions, optional preferences, protocol versions и private news links пусты; server drafts gate=false. Media gate в frontend выключен; anon EXECUTE для новых RPC запрещён, auth RPC проверяет admin_users/uid (черновики через guarded helper); anon SELECT и authenticated direct UPDATE requirements запрещены. Advisors: прежний WARN leaked-password protection неизменён, новые INFO RLS no-policy в закрытых таблицах и 7 authenticated SECURITY DEFINER RPC warnings проверены на admin guards; не выдавать privileges. Live Pages ещё 4a6fa91; A1–A9 release candidate b767e85, runtime 4dd37f9, old front-end временно не использовать для записи. Отдельная правка photo gestures не включена.
+
+
 ## 26.12.2026 19:22 Томск — выпуск A1–A9 приостановлен по запросу владельца
 
 Runtime 4dd37f9, предрелизный b767e85, 93/93; актуальный live Pages 4a6fa91. Свежий encrypted app snapshot 19:12:34: 90 частей, восстановлено 21 таблица/2843 строки/9 sequences, 433 публичных результата (MD5 ID 3e1f174f21275a0d323aa9a294101d85), 13 новостей, 35 news-photo rows, 7 альбомов/128 фото, 17 событий, 1 партнёр и связь; 149 объектов Storage (61 137 132 B) зашифрованы и расшифрованы с совпадением SHA/ETag. Restore manifest SHA 1b306752230fd6809fdcb73f8fcc04e42cb3758e4039a1144867d974e0880c18; storage manifest SHA 897266b4d1ae7545ab64b6b950572bfc7e82938b9fdfbc51f1c5db0661bc7f2f. Ключ отдельно; вне Git. Managed Auth/Vault/Cron остаются у провайдера и не затрагиваются. Все 9 exact SQL отрепетированы с идентичностью ранее имевшихся данных и правами; gate false.

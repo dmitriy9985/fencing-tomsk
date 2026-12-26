@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import { buildPublicPages } from "../tools/build-public-pages.mjs";
+import "./news-share.test.mjs";
 
 const origin = "https://fencing-tomsk.ru";
 const photo = "/images/awards/shutova2026/shutova2026-960.webp";
@@ -91,6 +92,12 @@ test("separate public HTML, metadata, sitemap, and fingerprint on successive bui
   }
   for (const html of [first, eighth]) assert.ok(html.includes(`property="og:image" content="${origin + photo}"`));
   for (const html of [ninth, tenth]) assert.doesNotMatch(html, /property="og:image"/);
+  assert.ok(first.includes(`property="og:image:secure_url" content="${origin + photo}"`));
+  assert.match(first,/property="og:image:type" content="image\/webp"/);
+  assert.match(first,/name="twitter:card" content="summary_large_image"/);
+  assert.ok(first.includes(`name="twitter:image" content="${origin + photo}"`));
+  assert.match(ninth,/name="twitter:card" content="summary"/);
+  assert.doesNotMatch(ninth,/name="twitter:image"/);
   assert.doesNotMatch(first, /<script> &/);
   assert.doesNotMatch(await readFile(join(initial, "index.html"), "utf8"), /PRIVATE_NEWS_SENTINEL|\/news\/2\//);
   await assert.rejects(readFile(join(initial, "news/2/index.html")), { code: "ENOENT" });

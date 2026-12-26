@@ -12,6 +12,11 @@ on:
       - 'js/sports-season.js'
       - 'js/results-page.js'
       - 'js/results-layout.css'
+      - 'js/results-compact.css'
+      - 'js/results-regions.js'
+      - 'js/news-share.js'
+      - 'tests/results-regions.test.mjs'
+      - 'tests/news-share.test.mjs'
       - 'js/site.js'
       - 'js/ux-navigation.css'
       - 'js/training-schedule.js'
@@ -99,6 +104,8 @@ jobs:
         run: |
           node tests/browser/calendar-seasons.mjs
           node tests/browser/results-archive.mjs
+          node --test tests/results-regions.test.mjs tests/news-share.test.mjs
+          node tests/browser/news-share.mjs
           node tests/browser/results-editor.mjs
       - name: Check organizer and archive visibility in isolated PGlite and admin UI
         if: env.QA_TARGET == 'fixture'

@@ -336,6 +336,8 @@
     deleteButton.textContent = "Удалить";
     deleteButton.addEventListener("click", () => deleteNews(item.id));
 
+    if (item.published && window.FFTONewsShare) actions.append(window.FFTONewsShare.button(item.id,
+      window.FFTONewsShare.expected(item), message => showMessage(message, message.startsWith("Постоянная ссылка скопирована") ? "success" : "error")));
     actions.append(editButton, deleteButton);
     row.append(imageWrap, content, actions);
     return row;

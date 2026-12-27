@@ -395,7 +395,7 @@
         ? await import("./event-calendar.mjs?v=calendar-export").catch(() => null)
         : null;
       if (signal?.aborted) return;
-      const related = await import("./competition-links.mjs");
+      const related = await import("./competition-links.mjs?v=album-share-1");
       if (signal?.aborted) return;
       renderCard(item, target, exportModule, related);
       return item.title;
@@ -882,6 +882,7 @@
 
   async function loadGallery() {
     const partners = window.FFTOCompetitionPartners;
+    const directId = document.body.dataset.publicationId;
     const albumsResult = await partners.read(fields => client
       .from("gallery_albums")
       .select(fields)
@@ -905,7 +906,9 @@
       return;
     }
 
-    const albumIds = albumsResult.data.map((album) => album.id);
+    const selected = directId ? albumsResult.data.filter(album => String(album.id) === directId) : albumsResult.data;
+    if (!selected.length) { container.replaceChildren(createEmptyState("Альбом не найден или недоступен.")); return; }
+    const albumIds = selected.map((album) => album.id);
     const photosResult = await window.FFTOCover.read(fields => client
       .from("gallery_photos")
       .select(fields)
@@ -921,17 +924,19 @@
       throw new Error("Получен некорректный ответ для фотографий.");
     }
 
-    const related = await import("./competition-links.mjs?v=gallery-albums-v5");
+    const related = await import("./competition-links.mjs?v=album-share-1");
     const list = document.createElement("div");
     list.className = "gallery-album-list";
     const fragment = document.createDocumentFragment();
     fragment.append(list);
-    albumsResult.data.forEach((album) => {
+    selected.forEach((album) => {
       const photos = photosResult.data.filter((photo) => photo.album_id === album.id);
-      const section = createAlbum(album, photos, related);
+      const section = createAlbum(album, photos, related, Boolean(directId));
+      if (directId) { fragment.replaceChildren(section); document.title = album.title + " · Федерация фехтования Томской области"; return; }
       const card = document.createElement("a");
       card.className = "gallery-album-card";
-      card.href = "#" + section.id;
+      const route = publications?.href("album", album.id);
+      card.href = route && !route.includes("#album-") ? route : "#" + section.id;
       const coverUrl = photos.length ? resolveUrl(photos[0].image_url) : "";
       if (coverUrl) {
         const cover = document.createElement("img");
@@ -952,17 +957,17 @@
     container.dispatchEvent(new Event("gallery:ready"));
   }
 
-  function createAlbum(album, photos, related) {
+  function createAlbum(album, photos, related, direct = false) {
     const section = document.createElement("section");
     section.className = "gallery-album gallery-album-detail";
     section.id = "album-" + album.id;
-    section.hidden = true;
+    section.hidden = !direct;
     const back = document.createElement("a");
     back.className = "start-link";
-    back.href = "#albums";
+    back.href = direct ? "/gallery/" : "#albums";
     back.textContent = "← Все альбомы";
     section.append(back);
-    section.append(createAlbumHeading(album, photos.length));
+    section.append(createAlbumHeading(album, photos.length, false, direct));
     if (album.event) {
       related.appendCompetitionLinks(section, related.competitionLinks({
         event: album.event, results: album.event.results
@@ -980,10 +985,10 @@
     return section;
   }
 
-  function createAlbumHeading(album, count, compact = false) {
+  function createAlbumHeading(album, count, compact = false, direct = false) {
     const heading = document.createElement("div");
     heading.className = "gallery-album-heading";
-    const title = document.createElement("h2");
+    const title = document.createElement(direct ? "h1" : "h2");
     title.textContent = album.title || "Фотоальбом";
     heading.append(title);
 

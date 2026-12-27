@@ -838,7 +838,7 @@
       actions.append(createLink(publicationHref("event", event.id), "Карточка соревнований", false));
       const albums = event.albums || [];
       for (const album of albums) {
-        const link = createLink(`/gallery/#album-${encodeURIComponent(album.id)}`, "Фотоальбом", false);
+        const link = createLink(window.FFTO_PUBLICATIONS?.href("album", album.id) || `/gallery/#album-${encodeURIComponent(album.id)}`, "Фотоальбом", false);
         if (albums.length !== 1) link.firstChild.textContent = "Фотоальбом · " + album.title;
         else {
           const label = document.createElement("span");

@@ -56,7 +56,11 @@
   function showAlbumRoute() {
     initializeGrids();
     const list = albums.querySelector(".gallery-album-list");
-    if (!list) return;
+    if (!list) {
+      const active = albums.querySelector(".gallery-album-detail:not([hidden])");
+      if (active) [...active.querySelectorAll(".gallery-photo img")].slice(0, 8).forEach(image => { image.loading = "eager"; });
+      return;
+    }
     const id = location.hash.slice(1);
     let active;
     albums.querySelectorAll(".gallery-album-detail").forEach((album) => {

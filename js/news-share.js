@@ -3,9 +3,9 @@
 (function (root) {
   "use strict";
   const origin = "https://fencing-tomsk.ru";
-  function canonical(id) {
+  function canonical(id,kind="news") {
     const value = String(id);
-    return /^[1-9]\d*$/.test(value) ? `${origin}/news/${value}/` : null;
+    return /^[1-9]\d*$/.test(value) ? `${origin}/${kind === "album" ? "gallery" : "news"}/${value}/` : null;
   }
   function description(value) {
     const chars = [...String(value ?? "").replace(/\s+/g, " ").trim()];
@@ -17,9 +17,9 @@
   function normalizeImage(value) {
     try { const url=new URL(value,origin); return value && url.protocol==="https:"&&!url.username&&!url.password&&!url.search&&!url.hash?url.href:""; } catch {return "";}
   }
-  function isReady(id,meta,expected={}) {
-    const url=canonical(id), image=normalizeImage(meta.image);
-    return Boolean(url&&meta.canonical===url&&meta.url===url&&meta.type==="article"&&meta.title?.trim()&&meta.description?.trim()&&image
+  function isReady(id,meta,expected={},kind="news") {
+    const url=canonical(id,kind), image=normalizeImage(meta.image);
+    return Boolean(url&&meta.canonical===url&&meta.url===url&&meta.type===(kind==="album"?"website":"article")&&meta.title?.trim()&&meta.description?.trim()&&image
       && (!expected.title||meta.title===expected.title)
       && (!expected.description||meta.description===expected.description)
       && (!expected.image||image===normalizeImage(expected.image)));
@@ -28,8 +28,8 @@
     const text=root.FFTOMarkdown?.plainText(item.summary||item.content||"");
     return {title:item.title,description:text!==undefined?description(text||item.title):undefined,image:item.image_url};
   }
-  async function verifiedUrl(id, want={}) {
-    const url=canonical(id);
+  async function verifiedUrl(id, want={},kind="news") {
+    const url=canonical(id,kind);
     if(!url) return null;
     try {
       const path=new URL(url).pathname;
@@ -39,19 +39,28 @@
       const document=new root.DOMParser().parseFromString(await response.text(),"text/html");
       const og=key=>document.querySelector(`meta[property="og:${key}"]`)?.content||"";
       const meta={canonical:document.querySelector('link[rel="canonical"]')?.getAttribute('href'),url:og('url'),type:og('type'),title:og('title'),description:og('description'),image:og('image')};
-      return isReady(id,meta,want)?url:null;
+      return isReady(id,meta,want,kind)?url:null;
     } catch {return null;}
   }
-  function button(id,want={},notify=message=>root.alert(message)) {
+  function button(id,want={},notify=message=>root.alert(message),kind="news") {
     const el=root.document.createElement('button'); el.type='button'; el.className='button button-secondary button-small news-share-button';el.textContent='Ссылка для MAX';
     el.addEventListener('click',async()=>{el.disabled=true;el.textContent='Проверяем ссылку…';try{
-      const url=await verifiedUrl(id,want);
-      if(!url){notify('Постоянная страница с фотографией ещё не готова. Дождитесь очередной публикации сайта и повторите. Временную ссылку ?id= не отправляйте.');return;}
+      const fresh=typeof want==="function"?await want():want;
+      const url=fresh?await verifiedUrl(id,fresh,kind):null;
+      if(!url){notify('Постоянная страница с фотографией ещё не готова. Дождитесь очередной публикации сайта и повторите. Временную ссылку не отправляйте.');return;}
       try{await root.navigator.clipboard.writeText(url);notify('Постоянная ссылка скопирована. Можно отправить в MAX.');}catch{root.prompt('Скопируйте постоянную ссылку для MAX:',url);}
-    }finally{el.disabled=false;el.textContent='Ссылка для MAX';}});
+    }catch{notify('Не удалось проверить постоянную страницу. Повторите позже.');}finally{el.disabled=false;el.textContent='Ссылка для MAX';}});
     return el;
   }
-  const api={canonical,description,imageType,isReady,expected,verifiedUrl,button};
+  function albumExpected(item,cover,plain) {
+    const text=plain ?? root.FFTOMarkdown?.plainText(item.description||"") ?? "";
+    return {title:item.title,description:description(text||item.title+" — фотоальбом Федерации фехтования Томской области."),image:cover};
+  }
+  const album={canonical:id=>canonical(id,"album"),expected:albumExpected,
+    isReady:(id,meta,want)=>isReady(id,meta,want,"album"),
+    verifiedUrl:(id,want)=>verifiedUrl(id,want,"album"),
+    button:(id,want,notify)=>button(id,want,notify,"album")};
+  const api={canonical,description,imageType,isReady,expected,verifiedUrl,button,album};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
-  else root.FFTONewsShare=api;
+  else { root.FFTONewsShare=api; root.FFTOAlbumShare=album; }
 })(typeof window!=="undefined"?window:globalThis);

@@ -255,7 +255,7 @@
     const article = detailContainer.querySelector("article");
     if (!article) return;
     if (!partnerOnly && related.data.length) {
-      const { appendCompetitionLinks, newsCompetitionLinks, groupRelatedResults } = await import("./competition-links.mjs?v=news-related-order");
+      const { appendCompetitionLinks, newsCompetitionLinks, groupRelatedResults } = await import("./competition-links.mjs?v=album-share-1");
       const links = newsCompetitionLinks(groupRelatedResults(related.data), publications?.href);
       appendCompetitionLinks(article, links, { before: article.querySelector(".news-protocol-nav, .news-detail-cover, .news-detail-content"), heading: true });
     }

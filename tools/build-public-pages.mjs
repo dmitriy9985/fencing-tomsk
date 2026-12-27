@@ -28,7 +28,7 @@ const newsFields = "id,published,title,date,date_label,summary,content,image_url
 const eventFields = "id,published,title,start_date,end_date,date_precision,date_month,date_year,location,category_label,status_override,eligibility_note,description,start_time,meeting_time,time_zone,organizer_contact,regulation_url,document_title,document_url,participant_groups,weapon_label,schedule,updated_at,results:competition_results(id,news_id,published,competition_date)" + competitionPartners.relation;
 const escaped = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => escaped[char]);
-const route = (kind, id) => `/${kind === "news" ? "news" : "calendar/event"}/${id}/`;
+const route = (kind, id) => `/${kind === "news" ? "news" : kind === "album" ? "gallery" : "calendar/event"}/${id}/`;
 const dateFormat = new Intl.DateTimeFormat("ru", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 function absoluteHttps(value) {
@@ -41,11 +41,11 @@ function absoluteHttps(value) {
   }
 }
 
-function publicImage(value, sourceFiles) {
+function publicImage(value, sourceFiles, bucket = "news-images") {
   const url = absoluteHttps(value);
   if (!url || url.search || url.hash) return "";
   if (url.origin === origin && decodePublicImagePath(url, sourceFiles)) return url.href;
-  if (url.origin === projectOrigin && url.pathname.startsWith("/storage/v1/object/public/news-images/")) return url.href;
+  if (url.origin === projectOrigin && url.pathname.startsWith("/storage/v1/object/public/" + bucket + "/")) return url.href;
   return "";
 }
 
@@ -103,7 +103,7 @@ function detailPage(template, { item, kind, description, image, content }) {
     description, url: canonical };
   if (image) {
     Object.assign(og, { image, "image:alt": item.title });
-    if (kind === "news") {
+    if (kind !== "event") {
       og["image:secure_url"] = image;
       const type = newsShare.imageType(image);
       if (type) og["image:type"] = type;
@@ -114,7 +114,7 @@ function detailPage(template, { item, kind, description, image, content }) {
     `<link rel="canonical" href="${canonical}">`,
     ...Object.entries(og).map(([key, value]) => `<meta property="og:${key}" content="${escape(value)}">`)
   ];
-  if (kind === "news") {
+  if (kind !== "event") {
     meta.push(`<meta name="twitter:card" content="${image ? "summary_large_image" : "summary"}">`,
       `<meta name="twitter:title" content="${escape(item.title)}">`,
       `<meta name="twitter:description" content="${escape(description)}">`);
@@ -123,13 +123,17 @@ function detailPage(template, { item, kind, description, image, content }) {
   let page = template.replace(/^\s*<link rel="canonical"[^>]+>/m, "");
   page = replaceRequired(page, /<meta name="description" content="[^"]*">/, meta.join("\n  "));
   page = replaceRequired(page, /<title>[^<]*<\/title>/, `<title>${escape(item.title)} · ${federation}</title>`);
-  const bodyAttributes = kind === "news" ? 'class="news-detail-mode" data-page="news"' : 'data-page="calendar"';
+  const bodyAttributes = kind === "news" ? 'class="news-detail-mode" data-page="news"' : kind === "album" ? 'class="gallery-detail-open" data-page="gallery"' : 'data-page="calendar"';
   page = replaceRequired(page, /<body[^>]*>/, `<body data-publication-id="${item.id}" ${bodyAttributes}>`);
   if (kind === "news") {
     page = replaceRequired(page, /<section class="page-hero">[^]*?<\/section>/, "");
     page = replaceRequired(page, /<div class="news-page-list" id="news-list"[^>]*>[\s\S]*?<!-- PUBLIC_NEWS_END -->\s*<\/div>/, '<div id="news-list" hidden></div>');
     return replaceRequired(page, /<div class="news-detail-view" id="news-detail"[^>]*><\/div>/,
       `<div class="news-detail-view" id="news-detail" aria-live="polite">${content}</div>`);
+  }
+  if (kind === "album") {
+    page = replaceRequired(page, /<section class="page-hero">[^]*?<\/section>/, "");
+    return replaceRequired(page, /<!-- PUBLIC_GALLERY_START -->[\s\S]*?<!-- PUBLIC_GALLERY_END -->/, content);
   }
   return replaceRequired(page, /<article id="event-detail"[^>]*>[\s\S]*?<\/article>/,
     `<article id="event-detail" class="tournament-card" data-build-snapshot="true" aria-live="polite">${content}</article>`);
@@ -219,6 +223,44 @@ ${archived ? "" : times}${program}${competitionPartners.render(item.partners, pr
   };
 }
 
+// Only published album rows and photos exposed by the anonymous read policy.
+function galleryPhotos(item, files) {
+  return [...(item.photos || [])].sort((a,b) => (a.sort_order ?? 0)-(b.sort_order ?? 0)
+    || (a.created_at || "").localeCompare(b.created_at || "") || a.id-b.id)
+    .map(photo => ({...photo, url: publicImage(photo.image_url, files, "gallery-images")}));
+}
+function galleryHeading(item, count, event, compact = false) {
+  const title = compact ? "h2" : "h1";
+  const date = formattedDate(item.event_date);
+  const facts = (date ? `<time datetime="${escape(item.event_date)}">${escape(date)} г.</time>` : "")
+    + `<span class="gallery-photo-count">${count} фото</span>`;
+  return `<div class="gallery-album-heading"><${title}>${escape(item.title)}</${title}><p class="gallery-album-facts">${facts}</p>`
+    + (!compact && event?.location ? `<p class="gallery-event-location">${escape(event.location)}</p>` : "")
+    + (!compact && item.description?.trim() ? `<div class="gallery-album-description">${markdown.render(item.description, {firstHeading:3})}</div>` : "") + "</div>";
+}
+function galleryDetails(item, files, event, links) {
+  const photos = galleryPhotos(item, files);
+  const grid = photos.length ? `<div class="gallery-grid">${photos.map(photo => {
+    const alt = escape(photo.alt_text || markdown.plainText(photo.caption) || item.title);
+    const img = `<img loading="lazy" decoding="async" alt="${alt}"${photo.url ? ' src="'+escape(photo.url)+'"' : ""}>`;
+    return `<figure class="gallery-photo">${photo.url ? '<a class="gallery-photo-frame" href="'+escape(photo.url)+'">'+img+'</a>' : '<div class="gallery-photo-frame">'+img+'</div>'}<figcaption>${markdown.inline(photo.caption || "")}</figcaption></figure>`;
+  }).join("")}</div>` : '<p class="empty-state">В этом альбоме пока нет фотографий.</p>';
+  return {
+    description: newsShare.album.expected(item, photos[0]?.url, markdown.plainText(item.description || "")).description,
+    image: photos[0]?.url,
+    content: `<section class="gallery-album gallery-album-detail" id="album-${item.id}"><a class="start-link" href="/gallery/">← Все альбомы</a>${galleryHeading(item, photos.length, event)}${relatedMarkup(links)}${grid}${competitionPartners.render(event?.partners, projectOrigin)}</section>`
+  };
+}
+function galleryList(items, files) {
+  const sorted = [...items].sort((a,b)=>(a.sort_order??0)-(b.sort_order??0)||(b.event_date||"").localeCompare(a.event_date||"")||(b.created_at||"").localeCompare(a.created_at||"")||b.id-a.id);
+  if (!sorted.length) return '<p class="empty-state">Пока нет опубликованных альбомов.</p>';
+  return `<div class="gallery-album-list">${sorted.map(item=>{
+    const photos=galleryPhotos(item,files),cover=photos[0],pos=cover?.cover_position;
+    const valid=Array.isArray(pos)&&pos.length===2&&pos.every(v=>Number.isInteger(v)&&v>=0&&v<=100);
+    return `<a class="gallery-album-card" href="${route("album",item.id)}">${cover?.url?'<img src="'+escape(cover.url)+'" alt="" loading="lazy" data-gallery-cover-fit="'+(valid?'cover':'contain')+'"'+(valid?' data-cover-position="'+pos.join(",")+'"':"")+'>':""}${galleryHeading(item,photos.length,null,true)}</a>`;
+  }).join("")}</div>`;
+}
+
 function newsList(items, sourceFiles, home) {
   const sorted = [...items].sort((a, b) => (b.date || "").localeCompare(a.date || "") || b.id - a.id);
   const [first, ...rest] = home ? sorted.slice(0, 3) : sorted;
@@ -271,7 +313,7 @@ async function publishedRows(table, fields, publicKey, request) {
       headers: { apikey: publicKey, "Cache-Control": "no-cache" }, signal: AbortSignal.timeout(20_000)
     });
     if (!response.ok) {
-      const optionalFields = table === "news" ? ["cover_position", "cover_fit", "content_blocks"] : table === "competition_events" ? ["schedule", "status_override", "eligibility_note"] : [];
+      const optionalFields = table === "news" ? ["cover_position", "cover_fit", "content_blocks"] : table === "competition_events" ? ["schedule", "status_override", "eligibility_note"] : table === "gallery_albums" ? ["cover_position"] : [];
       if (optionalFields.length && response.status === 400) {
         const error = await response.json().catch(() => null);
         if (table === "competition_events" && fields.includes(competitionPartners.relation)
@@ -350,7 +392,7 @@ export async function buildPublicPages(output, request = fetch, sourceRoot = roo
   const [news, events, albums, standaloneResults] = await Promise.all([
     publishedRows("news", newsFields, key, request),
     publishedRows("competition_events", eventFields, key, request),
-    publishedRows("gallery_albums", "id,title,published,event_id", key, request),
+    publishedRows("gallery_albums", "id,title,published,event_id,description,event_date,sort_order,created_at,photos:gallery_photos(id,image_url,caption,alt_text,sort_order,created_at,cover_position)", key, request),
     publishedRows("competition_results", "id,title,published,news_id,competition_date", key, request)
   ]);
   const stage = await mkdtemp(join(dirname(target), ".ffto-pages-"));
@@ -368,9 +410,9 @@ export async function buildPublicPages(output, request = fetch, sourceRoot = roo
       await mkdir(dirname(join(stage, file)), { recursive: true });
       await copyFile(source, join(stage, file));
     }
-    const ids = { news: news.map(item => item.id), event: events.map(item => item.id) };
+    const ids = { news: news.map(item => item.id), event: events.map(item => item.id), album: albums.map(item => item.id) };
     const routesScript = await readFile(join(stage, "js/publication-routes.js"), "utf8");
-    const routeCode = replaceRequired(routesScript, /\/\* GENERATED_PUBLICATION_IDS \*\/ \{ news: \[\], event: \[\] \}/, JSON.stringify(ids));
+    const routeCode = replaceRequired(routesScript, /\/\* GENERATED_PUBLICATION_IDS \*\/ \{ news: \[\], event: \[\], album: \[\] \}/, JSON.stringify(ids));
     await write("js/publication-routes.js", routeCode);
     const routeVersion = createHash("sha256").update(routeCode).digest("hex").slice(0, 16);
     for (const path of ["index.html", "news/index.html", "calendar/index.html", "calendar/event/index.html", "gallery/index.html", "results/index.html"]) {
@@ -379,8 +421,11 @@ export async function buildPublicPages(output, request = fetch, sourceRoot = roo
     }
     const newsTemplate = await readFile(join(stage, "news/index.html"), "utf8");
     const eventTemplate = await readFile(join(stage, "calendar/event/index.html"), "utf8");
+    const galleryTemplate = await readFile(join(stage, "gallery/index.html"), "utf8");
     const newsById = new Map(news.map(item => [item.id, item]));
     const eventLinks = new Map();
+    const albumEventLinks = new Map();
+    const eventsById = new Map(events.map(item => [item.id,item]));
     const resultsByNews = new Map();
     function registerResult(result) {
       if (!result.news) return;
@@ -394,6 +439,7 @@ export async function buildPublicPages(output, request = fetch, sourceRoot = roo
         .map(result => ({ ...result, event, news: newsById.get(result.news_id) }));
       results.forEach(registerResult);
       eventLinks.set(item.id, competitionLinks({ event, results, albums: event.albums }, { exclude: "event" }));
+      albumEventLinks.set(item.id, competitionLinks({ event, results }, { exclude: "album", compact: true }));
     }
     standaloneResults.forEach(result => registerResult({ ...result, news: newsById.get(result.news_id) }));
     const newsDetails = new Map(news.map(item => {
@@ -412,6 +458,11 @@ export async function buildPublicPages(output, request = fetch, sourceRoot = roo
         await write(route(kind, item.id).slice(1) + "index.html", detailPage(template, { item, kind, ...parts }));
       }
     }
+    for (const item of albums) {
+      const parts = galleryDetails(item, files, eventsById.get(item.event_id), albumEventLinks.get(item.event_id) || []);
+      await write(route("album", item.id).slice(1) + "index.html", detailPage(galleryTemplate,{item,kind:"album",...parts}));
+    }
+    await write("gallery/index.html", replaceRequired(galleryTemplate,/<!-- PUBLIC_GALLERY_START -->[\s\S]*?<!-- PUBLIC_GALLERY_END -->/,galleryList(albums,files)));
     for (const file of ["index.html", "news/index.html"]) {
       const template = await readFile(join(stage, file), "utf8");
       const marker = /<!-- PUBLIC_NEWS_START -->[\s\S]*?<!-- PUBLIC_NEWS_END -->/;
@@ -429,7 +480,7 @@ export async function buildPublicPages(output, request = fetch, sourceRoot = roo
     const hash = digest.digest("hex");
     await write("publication-build.json", JSON.stringify({ hash }) + "\n");
     await rename(stage, target);
-    return { news: news.length, events: events.length, urls: mainPaths.length + detailUrls.length, hash };
+    return { news: news.length, events: events.length, albums: albums.length, urls: mainPaths.length + detailUrls.length, hash };
   } catch (error) {
     await rm(stage, { recursive: true, force: true });
     throw error;

@@ -189,6 +189,13 @@
       createButton("Изменить", "button button-secondary button-small", () => openEditAlbum(album)),
       createButton("Удалить", "button button-danger button-small", () => deleteAlbum(album))
     );
+    if (album.published && window.FFTOAlbumShare) actions.append(window.FFTOAlbumShare.button(album.id, async () => {
+      // Check the current cover, not the snapshot held by the album list.
+      const {data,error} = await api.getClient().from("gallery_photos").select("id,image_url,sort_order,created_at")
+        .eq("album_id",album.id).order("sort_order",{ascending:true}).order("created_at",{ascending:true}).order("id",{ascending:true}).limit(1);
+      const cover = data?.[0]?.image_url;
+      return error || !cover ? null : window.FFTOAlbumShare.expected(album,cover);
+    }, message => api.showMessage(message,message.startsWith("Постоянная ссылка скопирована")?"success":"error")));
     row.append(content, actions);
     return row;
   }

@@ -19,3 +19,12 @@ test('crawler readiness fetches only public canonical HTML, no auth, no fallback
   for(const response of [{ok:false,url},{ok:true,url:origin+'/news/?id=18'},{ok:true,url:'https://example.test/news/18/'},Error('offline')])assert.equal(await check(response,meta),null);
   assert.equal(await check({ok:true,url},{...meta,description:'Старое описание'}),null);
 });
+
+test("album uses its own canonical route, title, description and current first photo",()=>{
+ const id=9, albumUrl=origin+"/gallery/9/",want=api.album.expected({title:"Праздник",description:"Игры"},image,"Игры");
+ const head={canonical:albumUrl,url:albumUrl,type:"website",title:"Праздник",description:"Игры",image};
+ assert.equal(api.album.canonical(id),albumUrl);
+ assert.ok(api.album.isReady(id,head,want));
+ for(const mismatch of [{canonical:origin+"/gallery/"},{type:"article"},{image:origin+"/images/other.webp"},{description:"Старый текст"},{title:"Старый заголовок"}])assert.equal(api.album.isReady(id,{...head,...mismatch},want),false);
+ assert.equal(api.album.isReady(id,{...head,image:""},want),false);
+});

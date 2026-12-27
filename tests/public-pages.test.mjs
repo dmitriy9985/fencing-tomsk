@@ -180,9 +180,9 @@ test("generated detail pages link only published materials and one result per to
   const eventHtml = await readFile(join(output, "calendar/event/8/index.html"), "utf8");
   const newsHtml = await readFile(join(output, "news/14/index.html"), "utf8");
   for (const html of [eventHtml, newsHtml]) {
-    assert.equal((html.match(/href="\/gallery\/#album-4"/g) || []).length, 1);
+    assert.equal((html.match(/href="\/gallery\/4\/"/g) || []).length, 1);
     assert.equal((html.match(/href="\/results\/#result-9"/g) || []).length, 1);
-    assert.doesNotMatch(html, /#album-[56]|#result-(7|10|99)|href="\/news\/15\//);
+    assert.doesNotMatch(html, /\/gallery\/[56]\/|#result-(7|10|99)|href="\/news\/15\//);
   }
   assert.match(eventHtml, /href="\/news\/14\/"/);
   assert.match(newsHtml, /href="\/calendar\/event\/8\/"/);
@@ -227,14 +227,18 @@ test("API failure or unexpected draft refuses to produce a deployable artifact",
 test("legacy links follow generated routes with UTM and fragment, or continue to the live loader", async (t) => {
   const dir = await tempDirectory(t);
   const target = join(dir, "site");
-  await buildPublicPages(target, fixture({ newsRows: [news(1)], eventRows: [event(10)] }));
+  await buildPublicPages(target, fixture({ newsRows: [news(1)], eventRows: [event(10)], albumRows:[{id:9,title:"Праздник",published:true}] }));
   const script = await readFile(join(target, "js/publication-routes.js"), "utf8");
   for (const [path, expected] of [
     ["/news/index.html?id=1&utm_source=max&utm_medium=messenger#main-content", "/news/1/?utm_source=max&utm_medium=messenger#main-content"],
     ["/calendar/event/?id=10", "/calendar/event/10/"],
     ["/news/?id=2", null],
     ["/news/?id=1&id=1", null],
-    ["/news/1/?id=2", null]
+    ["/news/1/?id=2", null],
+    ["/gallery/#album-9", "/gallery/9/"],
+    ["/gallery/?utm_source=max#album-9", "/gallery/9/?utm_source=max"],
+    ["/gallery/#album-10", null],
+    ["/gallery/9/", null]
   ]) {
     let redirect = null;
     const location = new URL(origin + path);
@@ -244,6 +248,8 @@ test("legacy links follow generated routes with UTM and fragment, or continue to
     assert.equal(redirect, expected && origin + expected);
     assert.equal(window.FFTO_PUBLICATIONS.redirecting, Boolean(expected));
     assert.equal(window.FFTO_PUBLICATIONS.href("news", 2), "/news/?id=2");
+    assert.equal(window.FFTO_PUBLICATIONS.href("album", 9), "/gallery/9/");
+    assert.equal(window.FFTO_PUBLICATIONS.href("album", 10), "/gallery/#album-10");
   }
 });
 
@@ -450,4 +456,36 @@ test("news partner cards use published explicit event/result links and are appen
   for(const file of ["news/18/index.html","news/19/index.html","index.html","news/index.html","calendar/index.html"]) {
     assert.doesNotMatch(await readFile(join(dir,file),"utf8"),/class="event-partners"/);
   }
+});
+
+test("gallery canonical pages, ordered cover, published-only snapshots and updated rebuild", async t=>{
+  const dir=await tempDirectory(t),path=join(dir,"album");
+  const cover="https://niyxpscxjqundylwzycv.supabase.co/storage/v1/object/public/gallery-images/example.webp";
+  const draft={id:10,title:"PRIVATE_ALBUM_SENTINEL",published:false,photos:[{id:4,image_url:cover}]};
+  const item={id:9,title:"Праздник & друзья",published:true,event_id:null,description:"Новогодний праздник",event_date:"2026-12-27",photos:[
+    {id:3,sort_order:2,image_url:"https://example.test/foreign.webp"},
+    {id:2,sort_order:1,image_url:photo},
+    {id:1,sort_order:0,image_url:cover,cover_position:[30,20]}
+  ]};
+  const r=await buildPublicPages(path,fixture({albumRows:[item,draft]}));
+  assert.equal(r.albums,1);
+  const html=await readFile(join(path,"gallery/9/index.html"),"utf8");
+  checkMarkup(html,"/gallery/9/","Праздник &amp; друзья","Новогодний праздник");
+  assert.match(html,/property="og:description" content="Новогодний праздник"/);
+  assert.ok(html.includes('property="og:image" content="'+cover+'"'));
+  assert.match(html,/property="og:image:type" content="image\/webp"/);
+  assert.match(html,/href="\/gallery\/">← Все альбомы/);
+  assert.doesNotMatch(html,/foreign\.webp|Ссылка для MAX|PRIVATE_ALBUM_SENTINEL/);
+  assert.equal((html.match(/class="gallery-photo-frame" href=/g)||[]).length,2);
+  assert.ok(html.indexOf('href="'+cover+'"')<html.indexOf('href="'+origin+photo+'"'));
+  const list=await readFile(join(path,"gallery/index.html"),"utf8");
+  assert.match(list,/class="gallery-album-card" href="\/gallery\/9\/"/);
+  assert.match(list,/data-cover-position="30,20"/);
+  assert.doesNotMatch(list,/PRIVATE_ALBUM_SENTINEL|shutova2026\/shutova2026\.webp/);
+  await assert.rejects(readFile(join(path,"gallery/10/index.html")),{code:"ENOENT"});
+  assert.match(await readFile(join(path,"sitemap.xml"),"utf8"),/gallery\/9\//);
+  const next=join(dir,"next");
+  const changed=await buildPublicPages(next,fixture({albumRows:[{...item,published:false},{...draft,published:true,title:"Новый альбом"}]}));
+  assert.notEqual(changed.hash,r.hash);await assert.rejects(readFile(join(next,"gallery/9/index.html")),{code:"ENOENT"});
+  assert.match(await readFile(join(next,"gallery/10/index.html"),"utf8"),/Новый альбом/);
 });

@@ -1932,7 +1932,7 @@ body.news-detail-mode .news-page-section {
   gap: 12px 20px;
 }
 
-.gallery-album-heading h2 {
+.gallery-album-heading :is(h1,h2) {
   margin: 0;
   font-size: 24px;
 }
@@ -4617,7 +4617,7 @@ body[data-page="gallery"] .gallery-album-detail {
   display: block;
 }
 
-.gallery-album-heading h2 + p {
+.gallery-album-heading :is(h1,h2) + p {
   margin-top: 5px;
 }
 
